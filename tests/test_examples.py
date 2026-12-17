@@ -81,8 +81,31 @@ def test_replay(tmp_path):
     values = pd.read_parquet(tmp_path / "export" / "forecast.parquet")
     assert len(values) == 1 and values.iloc[0].time == pd.Timestamp("2026-01-01T01:00Z")
     assert values.complete.all()
+    assert run.metadata["versions"]["parameters"] == 2
+    with pytest.raises(ValueError, match="member columns"):
+        report(values, pd.DataFrame(), tmp_path / "wrong-members", "synthetic", 1)
     assert values.iloc[0].run_id == run.metadata["id"]
     assert values.issue_time.isna().all()
+    replay(
+        [run.path],
+        network,
+        register,
+        tmp_path / "conditions",
+        "natural",
+        1,
+        conditions=True,
+        through=2,
+    )
+    condition = pd.read_parquet(tmp_path / "conditions" / "forecast.parquet")
+    assert condition.lead_hours.tolist() == [1, 2]
+    assert condition.p_wet_subzero.tolist() == [1, 1]
+    with run.open("natural/members") as road:
+        for key, mask in [("wet", 2), ("ice", 16), ("snow", 32)]:
+            field = road.conditions.isel(sample=0, time=[3, 7]).values
+            assert (
+                condition["p_" + key].tolist()
+                == ((field & mask) != 0).mean(axis=0).tolist()
+            )
     for baseline, expected in (
         ("native_air_temperature", 0.35),
         ("native_ground_temperature", -1.15),

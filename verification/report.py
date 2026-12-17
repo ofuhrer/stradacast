@@ -8,6 +8,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .analysis import breakdown, cases, compare
+from .cohort import FOLDS, validate_fold
+from .hazards import conditions, episodes
 from .scores import bootstrap, continuous, crps_losses, events, match
 
 
@@ -16,7 +19,14 @@ def demo() -> tuple[pd.DataFrame, pd.DataFrame]:
     x = pd.DataFrame({"time": time.repeat(4), "site": np.tile(list("ABCD"), len(time))})
     i = np.tile(np.arange(4), len(time))
     base = 3 * np.sin(np.arange(len(x)) * np.pi / 48) + i - 1.5
-    f = x.assign(complete=True, forecast_minutes=0, baseline=base + 0.75)
+    f = x.assign(
+        complete=True,
+        forecast_minutes=0,
+        baseline=base + 0.75,
+        p_wet=(np.arange(len(x)) // 4 % 11) / 10,
+        p_ice=np.clip(0.4 - base * 0.2, 0, 1),
+        p_snow=np.clip(0.2 - base * 0.15, 0, 1),
+    )
     for m in range(11):
         f[f"m{m}"] = base + (m - 5) * 0.2
     obs = x.assign(
@@ -32,6 +42,9 @@ def demo() -> tuple[pd.DataFrame, pd.DataFrame]:
         lon=7.1 + i * 0.85,
     )
     obs.loc[::17, "quality_ok"] = False
+    for n, key in enumerate(("wet", "ice", "snow")):
+        obs["observed_" + key] = (np.arange(len(x)) // 4 % (9 + n)) < 3
+        obs["observed_" + key + "_ok"] = obs.quality_ok
     return f, obs
 
 
@@ -43,15 +56,22 @@ def summarize(data: pd.DataFrame, columns: list[str]) -> dict:
     err = abs(x.mean(1) - y) - abs(baseline - y)
     lineages = data["lineage"] if "lineage" in data else data.site
     target = y < 0
-    baseline_event = (baseline < 0).astype(float)
+    ref = (
+        data[["ref_" + c for c in columns]].values
+        if "ref_run_id" in data
+        else baseline[:, None]
+    )
+    baseline_event = (ref < 0).mean(1)
     brier_diff = (p - target) ** 2 - (baseline_event - target) ** 2
+    trajectories = data.assign(p_subzero=p, observed_subzero=target)
     return dict(
+        subzero_timing=episodes(trajectories, "p_subzero", "observed_subzero"),
         temperature=continuous(x, y),
-        baseline=continuous(baseline[:, None], y),
-        subzero=events(p, y < 0, (baseline < 0).astype(float)),
+        baseline=continuous(ref, y),
+        subzero=events(p, y < 0, baseline_event),
         paired_mae_delta=bootstrap(err, lineages, data.time),
         paired_crps_delta=bootstrap(
-            crps_losses(x, y) - abs(baseline - y), lineages, data.time
+            crps_losses(x, y) - crps_losses(ref, y), lineages, data.time
         ),
         paired_brier_delta=bootstrap(brier_diff, lineages, data.time)
         if np.unique(target).size == 2
@@ -61,7 +81,15 @@ def summarize(data: pd.DataFrame, columns: list[str]) -> dict:
 
 
 def report(
-    f: pd.DataFrame, o: pd.DataFrame, root: Path, label: str, expected: int
+    f: pd.DataFrame,
+    o: pd.DataFrame,
+    root: Path,
+    label: str,
+    expected: int,
+    *,
+    fold: str = "development",
+    sources: dict | None = None,
+    reference: pd.DataFrame | None = None,
 ) -> dict:
     columns = [f"m{i}" for i in range(expected)]
     f = f.copy()
@@ -69,10 +97,27 @@ def report(
         f.baseline_name.isna().any() or f.baseline_name.nunique() != 1
     ):
         raise ValueError("Require one named comparator per report")
-    if "reserved_site" in f and f["reserved_site"].fillna(True).any():
-        raise ValueError(
-            "Separate reserved sites before producing an exploratory scorecard"
-        )
+    validate_fold(f, fold)
+    if {k for k in f.columns if k.startswith("m") and k[1:].isdigit()} != set(columns):
+        raise ValueError("Require exactly the declared member columns")
+    if "reserved_site" in f and "fold" not in f and "lineage" not in f:
+        raise ValueError("Require physical lineage for site partitioning")
+    if any(
+        f[k].isna().any() or f[k].nunique() != 1
+        for k in ("model", "scenario", "initialization", "network_version")
+        if k in f
+    ):
+        raise ValueError("One model, scenario, initialization and network per report")
+    if "fold" in f:
+        if (
+            not pd.MultiIndex.from_frame(o[["site", "time"]])
+            .isin(pd.MultiIndex.from_frame(f[["site", "time"]]))
+            .all()
+        ):
+            raise ValueError("Observation outside selected cohort")
+    if reference is not None:
+        f = compare(f, reference, columns, fold)
+    hazards = conditions(f, o)
     f["complete"] = f.complete & np.isfinite(f[columns + ["baseline"]]).all(axis=1)
     valid, counts = match(f, o)
     groups = {}
@@ -83,7 +128,13 @@ def report(
             ("near_freezing", group[group.observed.abs() <= 2]),
         ):
             if len(frame):
-                groups[f"{treatment} / {name}"] = summarize(frame, columns)
+                row = summarize(frame, columns)
+                row["cases"] = cases(frame, columns)
+                if name == "all":
+                    row["strata"] = breakdown(frame, columns)
+                if name == "near_freezing":
+                    del row["subzero_timing"]
+                groups[f"{treatment} / {name}"] = row
         for site, sub in group.groupby("site"):
             sites.append(
                 dict(
@@ -97,9 +148,28 @@ def report(
             )
     data = dict(
         label=label,
+        fold=fold,
+        conditions=hazards,
+        sources=sources or {},
+        time_basis="retrospective",
+        selection={
+            k: str(f[k].iloc[0])
+            for k in (
+                "model",
+                "scenario",
+                "initialization",
+                "network_version",
+                "reserved_winter",
+                "reserved_summer",
+            )
+            if k in f
+        },
         comparator=str(f.baseline_name.iloc[0])
         if "baseline_name" in f
         else "supplied baseline",
+        comparison_runs=sorted(f.ref_run_id.dropna().unique().tolist())
+        if reference is not None
+        else [],
         runs=sorted(f.run_id.unique().tolist()) if "run_id" in f else [],
         protocol=hashlib.sha256(
             Path(__file__).with_name("PROTOCOL.md").read_bytes()
@@ -125,18 +195,40 @@ def main() -> None:
     parser.add_argument("--forecasts", type=Path)
     parser.add_argument("--members", type=int, choices=(1, 11, 21))
     parser.add_argument("--label")
+    parser.add_argument("--reference", type=Path)
+    parser.add_argument("--fold", choices=FOLDS, default="development")
     args = parser.parse_args()
-    if any([args.forecasts, args.observations, args.members, args.label]):
+    if any(
+        [args.forecasts, args.observations, args.members, args.label, args.reference]
+    ):
         if not all([args.forecasts, args.observations, args.members, args.label]):
             parser.error(
                 "Supply both tables, expected member count and immutable run label."
             )
+        from stradacast.ogd import checksum
+
+        forecasts = pd.read_parquet(args.forecasts)
+        if "fold" not in forecasts:
+            parser.error("Select forecast keys with verification.cohort before scoring")
+        validate_fold(forecasts, args.fold)
+        sources = {
+            "forecast": checksum(args.forecasts),
+            "observations": checksum(args.observations),
+        }
+        ref = None
+        if args.reference:
+            ref = pd.read_parquet(args.reference)
+            sources["reference"] = checksum(args.reference)
+            validate_fold(ref, args.fold)
         report(
-            pd.read_parquet(args.forecasts),
+            forecasts,
             pd.read_parquet(args.observations),
             args.output,
             args.label,
             args.members,
+            fold=args.fold,
+            sources=sources,
+            reference=ref,
         )
     else:
         report(

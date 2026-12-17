@@ -26,19 +26,29 @@ def match(
         frame["time"] = frame.time.dt.tz_convert("UTC")
         frames.append(frame)
     f, o = frames
+    if any(frame[keys].isna().any().any() for frame in frames):
+        raise ValueError("Missing site or valid time")
     if f.duplicated(keys).any():
         raise ValueError("Ambiguous forecast mapping")
     o["duplicate"] = o.duplicated(keys, keep=False)
+    if "lineage" in o and "lineage" in f:
+        o = o.rename(columns={"lineage": "observed_lineage"})
     data = o.merge(f, on=keys, how="left", validate="many_to_one", indicator=True)
+    if "observed_lineage" in data:
+        data["mapping_ok"] = data.mapping_ok.eq(True) & data.observed_lineage.eq(
+            data.lineage
+        )
     reasons = {
         "duplicate": data.duplicate,
         "unmapped": data["_merge"] != "both",
         "quality": ~data.quality_ok.eq(True),
         "physical_site": ~data.mapping_ok.eq(True),
-        "footprint": data.distance_m.abs().gt(50)
+        "treatment": ~data.treatment.isin(["treated", "untreated", "unknown"]),
+        "footprint": ~data.distance_m.between(0, 50)
         | data.elevation_difference_m.abs().gt(10)
         | data.depth_difference_m.abs().gt(0.01),
-        "interval": data.observation_minutes != data.forecast_minutes,
+        "interval": data.observation_minutes.ne(data.forecast_minutes)
+        | data.observation_minutes.lt(0),
         "missing": data[
             [
                 "distance_m",

@@ -78,3 +78,55 @@ def test_storage_rounding_at_phase_boundaries():
         False,
         True,
     ]
+
+
+def test_shared_member_policy_and_population():
+    from stradacast.products import event_products
+
+    class ControlExperiment:
+        def description(self):
+            return dict(probability="test control")
+
+        def fraction(self, event, valid):
+            return np.where(valid[:, 0], event[:, 0].astype(float), np.nan)
+
+        def statistics(self, values, valid, spec):
+            return {"mean": np.where(valid[:, 0], values[:, 0], np.nan)}
+
+    x = raw()
+    x.surface_temperature.values[:, 1:] = 2
+    x.ice.values[:, 0] = 1
+    supported = np.array([True, False])
+    d = classify(x, supported)
+    reduction = Reduction(
+        name="cold",
+        all_of=(Predicate(variable="surface_temperature", operator="le", threshold=0),),
+    )
+    opts = Output(
+        products="both",
+        variables=("surface_temperature", "state", "conditions"),
+        members=(2,),
+        reductions=(reduction,),
+    )
+    summary = select(d, opts, supported)["summaries"]
+    assert summary.surface_temperature_mean[0, 0] == pytest.approx(20 / 11)
+    assert summary.probability_has_ice[0, 0] == pytest.approx(1 / 11)
+    assert event_products(d, opts).cold[0, 0] == pytest.approx(1 / 11)
+    policy = ControlExperiment()
+    control = select(d, opts, supported, policy=policy)["summaries"]
+    assert control.surface_temperature_mean[0, 0] == 0
+    assert np.isnan(control.surface_temperature_mean[1, 0])
+    assert control.probability_has_ice[0, 0] == 1
+    assert control.state_probability.sel(class_id=8)[0, 0] == 1
+    events = event_products(d, opts, policy=policy)
+    assert events.cold[0, 0] == 1
+    assert events.attrs["probability"] == control.attrs["probability"] == "test control"
+    for invalid in (
+        d.isel(member=slice(1, None)),
+        d.isel(member=[0, 0, 1]),
+        d.isel(member=[1, 0]),
+    ):
+        with pytest.raises(ValueError, match="member IDs"):
+            select(invalid, opts, supported)
+        with pytest.raises(ValueError, match="member IDs"):
+            event_products(invalid, opts)

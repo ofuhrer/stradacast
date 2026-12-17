@@ -24,7 +24,7 @@ VERSIONS = {
     "state": 1,
     "configuration": 1,
     "classification": 1,
-    "parameters": 1,
+    "parameters": 2,
     "schema": 1,
 }
 

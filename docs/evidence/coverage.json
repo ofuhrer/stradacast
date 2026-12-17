@@ -1,24 +1,24 @@
 {
   "groups": {
     "python": {
-      "covered": 1541,
-      "total": 1780,
-      "percent": 86.57
+      "covered": 1567,
+      "total": 1807,
+      "percent": 86.72
     },
     "native": {
-      "covered": 307,
+      "covered": 308,
       "total": 312,
-      "percent": 98.4
+      "percent": 98.72
     },
     "science": {
-      "covered": 869,
-      "total": 910,
-      "percent": 95.49
+      "covered": 887,
+      "total": 927,
+      "percent": 95.69
     },
     "total": {
-      "covered": 1848,
-      "total": 2092,
-      "percent": 88.34
+      "covered": 1875,
+      "total": 2119,
+      "percent": 88.49
     }
   },
   "files": {
@@ -31,16 +31,16 @@
       70
     ],
     "config.py": [
-      182,
-      199
+      190,
+      207
     ],
     "downscaling.py": [
       85,
       87
     ],
     "execution.py": [
-      197,
-      206
+      198,
+      208
     ],
     "exposure.py": [
       103,
@@ -71,8 +71,8 @@
       84
     ],
     "products.py": [
-      211,
-      214
+      228,
+      231
     ],
     "resources.py": [
       37,
@@ -91,7 +91,7 @@
       83
     ],
     "column.rs": [
-      238,
+      239,
       239
     ],
     "lib.rs": [

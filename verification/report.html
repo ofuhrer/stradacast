@@ -1,29 +1,86 @@
 <!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>StradaCast verification</title><style>
-body{margin:3em auto;max-width:900px;padding:0 20px;font:16px/1.5 system-ui;color:#102e38;background:#f3f7f5}
-h1{letter-spacing:-.04em}h2{font-size:18px}select{font:inherit;padding:.4em}svg{background:white;width:100%;border:1px solid #cbdad7}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:2rem}
+body{margin:2em auto;max-width:990px;padding:0 18px;font:16px/1.5 system-ui;color:#102e38;background:#f4f7f7}
+.panel,section>div{background:white;padding:1.2rem;border:1px solid #dce6e5;border-radius:12px;margin-top:.9rem}
+header{border-top:4px solid #08786b;padding-top:1rem}
+h1,h2,p{margin:.35rem 0 .6rem}h1{line-height:1.15}
+.eyebrow{font:700 .75rem/1.5 system-ui;letter-spacing:.11em;color:#00645b;text-transform:uppercase}
+.wrap{overflow:auto}
+summary{cursor:pointer;color:#016e60;font-weight:650}
+td{font-variant-numeric:tabular-nums}
+select{max-width:100%}
+a{color:#006658}
+#label{overflow-wrap:anywhere}
+th{font-size:.85rem}tbody tr:nth-child(2n+1){background:#f4f8f7}
+@media(max-width:430px){.panel,section>div{padding:.75rem}body{padding:0 .6rem}h1{font-size:1.7rem}}
+
+h1{letter-spacing:-.04em}h2{font-size:18px}select{font:inherit;padding:.4em;color:inherit;background:white;border-radius:.4rem;border:1px solid #a1bbb8}svg{background:white;width:100%;border:1px solid #cbdad7}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:1rem}
 small{color:#48616b}table{border-collapse:collapse;background:white;width:100%;text-align:right}td,th{padding:8px;border-bottom:1px solid #ddd}th:first-child,td:first-child{text-align:left}
-</style><h1>StradaCast verification</h1><p id="label"></p><p id="counts"></p>
+</style><header><div class="eyebrow" id="scope"></div><h1>StradaCast verification</h1><p id="label"></p>
+<small id="counts"></small></header>
+<div class="panel"><h2>Pavement temperature</h2>
 <label>Evaluation group <select id="group"></select></label><p id="events"></p>
-<table><thead><tr><th>Forecast</th><th>Bias °C</th><th>MAE K</th><th>RMSE K</th><th>CRPS K</th></tr></thead><tbody></tbody></table>
-<section><div><h2>Below 0 °C</h2><svg id="rel" viewBox="0 0 360 260"><path d="M32 12V230H340" fill="none" stroke="#345"/><path d="M32 230L340 12" stroke="#678" stroke-dasharray="4 4"/></svg><small>Observed frequency against forecast probability, from 0 to 1. The diagonal indicates perfect reliability. Hover for bin counts.</small></div>
+<div class="wrap"><table><thead><tr><th>Forecast</th><th>Bias °C</th><th>MAE K</th><th>RMSE K</th><th>CRPS K</th></tr></thead><tbody></tbody></table></div><p id="uncertainty"></p></div>
+<section><div><h2>Below 0 °C</h2><svg id="rel" viewBox="0 0 360 260"><path d="M32 12V230H340" fill="none" stroke="#345"/><path d="M32 230L340 12" stroke="#678" stroke-dasharray="4 4"/>
+<g font-size="11" fill="#365460">
+<text x="12" y="235">0</text><text x="7" y="124">0.5</text><text x="12" y="19">1</text>
+<text x="29" y="247">0</text><text x="178" y="247">0.5</text><text x="336" y="247">1</text>
+</g></svg><small>Observed frequency against forecast probability, from 0 to 1. The diagonal indicates perfect reliability. Hover for bin counts.</small></div>
 <div><h2>Site bias by location</h2><svg id="sites" viewBox="0 0 360 260"></svg><small>All temperatures in the selected treatment group. Blue is cold bias and orange is warm bias. Axes show longitude and latitude in degrees.</small></div></section>
-<p id="uncertainty"></p><a href="scores.json">Download full scores</a>
+<div class="panel"><h2>Road conditions and event timing</h2>
+<label>Treatment <select id="treatment"></select></label>
+<p><small>All temperatures. Events start at a member fraction of 0.5. Hours with verified observations count towards the Brier score. Gaps split trajectories. Timing uses uncensored boundaries.</small></p>
+<div class="wrap"><table><thead><tr><th>Event</th><th>Hours</th><th>Positive</th><th>Brier</th><th>Matched</th><th>Missed</th><th>False</th><th>Onset MAE, min</th><th>Clearance MAE, min</th></tr></thead><tbody id="hazards"></tbody></table></div>
+<small id="note"></small></div>
+<div class="panel"><details><summary>Largest absolute temperature errors in the selected group</summary>
+<p><small>Up to three cases on each side of 0 °C, ranked by absolute error. Times are UTC.</small></p>
+<div class="wrap"><table><thead><tr><th>Site</th><th>Time</th><th>Observed °C</th><th>Mean °C</th><th>Baseline °C</th></tr></thead><tbody id="cases"></tbody></table></div>
+</details></div>
+<p><a href="scores.json">Download full scores and breakdowns</a></p>
 <script>
 const data=DATA_SLOT;
 const get=id=>document.getElementById(id), group=get('group');
+get('scope').textContent=data.time_basis+' · '+data.fold+' · experimental';
 get('label').textContent=data.label+' · '+data.comparator;
-get('counts').textContent=Object.entries(data.inclusion).map(([k,v])=>k+' '+v).join(' · ');
-for(const key of Object.keys(data.scores))group.add(new Option(key,key));
+get('counts').textContent='Temperature screening · '+Object.entries(data.inclusion).map(([k,v])=>k+' '+v).join(' · ');
+for(const key of Object.keys(data.scores))group.add(new Option(key.replace("near_freezing","within ±2 °C"),key));
 function circle(svg,x,y,r,color,title){
  const c=document.createElementNS(svg.namespaceURI,'circle'),t=document.createElementNS(svg.namespaceURI,'title');
  for(const [name,value] of Object.entries({cx:x,cy:y,r,fill:color}))c.setAttribute(name,value);
  t.textContent=title;c.appendChild(t);svg.appendChild(c);
 }
+function tableRow(target, cells){
+ const row=get(target).insertRow();
+ for(const cell of cells)row.insertCell().textContent=cell;
+}
+const treatment=get('treatment');
+const keys=new Set([...Object.keys(data.scores).map(k=>k.split(' / ')[0]), ...Object.values(data.conditions).flatMap(x=>Object.keys(x.groups))]);
+for(const key of keys)treatment.add(new Option(key.replace("near_freezing","within ±2 °C"),key));
+function showEvents(){
+ const t=treatment.value,body=get('hazards');
+ body.replaceChildren();
+ const all=data.scores[t+' / all'];
+ const categories=[['Subzero',all?.subzero,all?.subzero_timing]];
+ for(const key of ['wet','ice','snow']){
+  const score=data.conditions[key]?.groups[t];
+  categories.push([key[0].toUpperCase()+key.slice(1),score,score?.timing]);
+ }
+ for(const [name,score,times] of categories){
+  if(!score||!times)continue;
+  const mae=k=>times[k].n?times[k].mae_minutes.toFixed(1)+' ('+times[k].n+')':'—';
+  tableRow('hazards',[name,score.n,score.positive,score.brier.toFixed(3),times.matched,times.missed,times.false_events,mae('onset'),mae('clearance')]);
+ }
+ get('note').textContent=body.rows.length?'Parentheses give the number of uncensored edges. A dash means no eligible edges.':'No eligible event observations.';
+}
+treatment.onchange=showEvents;
+showEvents();
 function show(){
  const g=data.scores[group.value];if(!g){get('events').textContent='No eligible pairs';return}
  const e=g.subzero,u=g.paired_mae_delta;
- get('events').textContent=e.n+' pairs · '+e.positive+' subzero events · Brier score '+e.brier.toFixed(3);
+ treatment.value=group.value.split(' / ')[0];showEvents();
+ get('cases').replaceChildren();
+ for(const c of g.cases)tableRow('cases',[c.site,c.time.slice(0,16).replace('T',' '),c.observed.toFixed(2),c.estimate.toFixed(2),c.baseline.toFixed(2)]);
+ get('events').textContent=e.n+' pairs · '+e.positive+' subzero hours · Brier score '+e.brier.toFixed(3);
  const body=document.querySelector('tbody');body.replaceChildren();
  for(const [name,s] of [['Ensemble',g.temperature],['Baseline',g.baseline]]){
   const row=body.insertRow();row.insertCell().textContent=name;

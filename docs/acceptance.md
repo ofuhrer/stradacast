@@ -23,7 +23,8 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 3 | GEO-06 | Partial | [High roads in GR and ID subset](evidence/selection.json). National vector counts exist. A complete national terrain preparation remains untested. |
 | 4 | GEO-03, SCI-04 | Checked | [Mapped inversions](evidence/profiles.json) and [synthetic profile checks](../tests/test_metadata.py). Sensitivity only. |
 | 4 | SCI-01 | Checked | [Model interface](../src/stradacast/physics.py) and [uncoupled comparison](comparison.md). |
-| 4 | SCI-02, SCI-03, SCI-06 | Partial | [Equations](decisions/003-physics.md), [parameters](../src/stradacast/config.py) and [conservation cases](../tests/test_physics.py). Material provenance and process sensitivity need further evaluation. |
+| 4 | SCI-02, SCI-03 | Checked | [Named profile assumptions](guide/materials.md), [36-hour budgets](evidence/thermal-cycle.json) and [controlled tests](../tests/test_physics.py) cover sparse overrides, storage, phase change and deck exchange. |
+| 4 | SCI-06 | Partial | [Equations and tolerances](decisions/003-physics.md). Full process replacement within a single kernel remains limited. |
 | 4 | SCI-05, FUNC-02 | Checked | [Four scenarios](evidence/horizons.jsonl) and [timed actions](../tests/test_physics.py). |
 | 4 | INIT-01, INIT-02, INIT-03 | Checked | [History and restart equivalence](../tests/test_workflow.py) and [cold start sensitivity](evidence/first-hour.json). |
 | 4 | ROAD-01, ROAD-02, ROAD-03 | Checked | [Stores and transitions](../tests/test_physics.py) and [per-sample depths](../tests/test_metadata.py). |
@@ -36,21 +37,21 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 5 | API-02, OUT-03 | Checked | [Lazy reads and partitioned writes](../src/stradacast/storage.py), [resource tests](../tests/test_resources.py). |
 | 5 | OUT-01 | Checked | [Browser measurements](evidence/browser-pilot.json) on a small network. |
 | 5 | PROB-01, PROB-02, PROB-03, PROB-04, PROB-05 | Checked | [Member-wise statistics](../tests/test_products.py), [coverage and mask checks](../tests/test_metadata.py), [control comparison](evidence/horizons.jsonl). |
-| 5 | PROB-06 | Partial | [Reductions](../src/stradacast/products.py) use equal weighting. Alternative weight policies have no tested implementation. |
+| 5 | PROB-06 | Checked | [Policy substitution test](../tests/test_products.py) covers state, condition, continuous and joint reductions. Only the equal-weight policy is used in forecasts. |
 | 5 | PROB-07, PROB-08, PROB-09 | Checked | [Raw statistics](guide/data.md), [joint events](../tests/test_products.py) and [physical units](../tests/test_metadata.py). |
 | 5 | TIME-01, TIME-02 | Partial | [Independent full synthetic horizons](evidence/horizons.jsonl) and [timestamp checks](../tests/test_metadata.py). Full real horizons have yet to run. |
 | 5 | TIME-03 | Checked | [Mass and flux checks](../tests/test_metadata.py) for 10, 15, 30 and 60 minutes. |
 | 5 | OUT-04, PROV-01 | Checked | [Run metadata](../src/stradacast/execution.py) and [consumer checks](../tests/test_metadata.py) include explicit unknown issue time. |
 | 5 | RUN-04 | Checked | [Failure and retry tests](../tests/test_workflow.py). |
 | 6 | FUNC-03, VER-02, VER-03 | Partial | [Reviewed-register replay](../verification/replay.py) and [protocol](../verification/PROTOCOL.md). No admissible independent matches. |
-| 6 | VER-04 | Partial | [Native and adjusted comparators](../tests/test_examples.py), [slab and RoadSurf](comparison.md). No matched independent comparison or issue-time persistence evidence. |
+| 6 | VER-04 | Partial | [Native and adjusted comparators](../tests/test_examples.py), [slab and RoadSurf](comparison.md). [Persistence](../verification/cohort.py) handles late reports. No independent comparator results. |
 | 6 | VER-05 | Pending | [Season and holdout plan](../verification/PROTOCOL.md) awaits verified overlap. |
-| 6 | VER-06, VER-08 | Partial | [Known-answer tests](../tests/test_verification.py) and [exploratory reports](../verification/README.md). Complete hazard reporting and independent case studies remain outstanding. |
+| 6 | VER-06, VER-08 | Partial | [Known-answer tests](../tests/test_verification.py) and [exploratory reports](../verification/README.md). [Hazards and episode timing](../verification/hazards.py) include gap handling. Independent case studies remain outstanding. |
 | 7 | SCALE-01, PERF-06 | Partial | [National vector inventory](evidence/network.json) and [regional timings](pilot.md). Full-scale stage timings remain unknown. |
 | 7 | PERF-01, PERF-02 | Pending | [Workloads](../benchmarks/WORKLOADS.md) define the two national timing targets. Neither has been measured. |
 | 7 | PERF-04, PERF-05 | Checked | [Thread results](pilot.md) and [batch planning](../tests/test_resources.py) on regional workloads. No hard process memory guarantee. |
 | 8 | PROD-01, QA-02, QA-03 | Checked | [Source builds](builds.md), [CI](../.github/workflows/test.yml) and [combined coverage](evidence/coverage.json). |
-| 8 | DOC-01 | Partial | [User guide](guide/usage.md), [dictionary](guide/data.md) and [developer notes](guide/development.md). Full parameter rationale remains incomplete. |
+| 8 | DOC-01 | Partial | [User guide](guide/usage.md), [dictionary](guide/data.md) and [developer notes](guide/development.md). [Material assumptions](guide/materials.md) documented. Complete reference for the programmatic components remains open. |
 | 8 | DOC-02 | Checked | [Runnable examples and full plan validation](../tests/test_examples.py). National execution remains separate. |
 | 8 | REL-03, REL-04 | Partial | [Development changes](../CHANGELOG.md) and [versioned files](../src/stradacast/storage.py). No tagged releases or 1.0 compatibility history. |
 | 8 | REL-05 | Deferred | [Local distribution checks](builds.md). Publication restricted to public source by the owner. |

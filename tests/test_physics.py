@@ -137,3 +137,70 @@ def test_solar():
     assert flag[0, 144] == 2 and flag[1, 144] == 1
     assert (beam[1] == 0).all()
     assert beam[0, 144:156].mean() == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("name", ["asphalt", "heavy_asphalt", "concrete", "deck"])
+def test_sparse_material_override(tmp_path, name):
+    from stradacast.config import Config
+
+    (tmp_path / "base.toml").write_text(f"[physics.{name}]\nretention_mm = 0.6\n")
+    cfg = tmp_path / "case.toml"
+    cfg.write_text(f'include=["base.toml"]\n[physics.{name}]\nroughness_m=0.004\n')
+    profile = Config.load(
+        cfg, physics={"material": name, name: {"emissivity": 0.94}}
+    ).physics
+    expected = getattr(Physics(), name).model_copy(
+        update=dict(retention_mm=0.6, roughness_m=0.004, emissivity=0.94)
+    )
+    assert getattr(profile, name) == expected
+    assert Physics.model_validate(profile.model_dump()) == profile
+    with pytest.raises(ValueError):
+        Physics.model_validate({name: dict(unknown=1)})
+    f, p = setup(4.0, hours=4, direct=300.0)
+    explicit = Physics.model_validate({"material": name, name: expected})
+    for config in [profile, explicit]:
+        ds, _ = solve(f, p, config)
+        assert ds.retention_capacity[0].item() == 0.6
+        assert ds.retention_capacity[1].item() == (0.6 if name == "deck" else 0.3)
+    np.testing.assert_array_equal(solve(f, p, profile)[1], solve(f, p, explicit)[1])
+
+
+def test_material_sensitivity_and_shading():
+    f, p = setup(5.0, hours=6, direct=650.0)
+    datasets = {
+        name: solve(f, p, Physics.model_validate(dict(material=name)))[0]
+        for name in ("asphalt", "heavy_asphalt", "concrete", "deck")
+    }
+    for ds in datasets.values():
+        np.testing.assert_array_equal(
+            ds.surface_temperature[1], datasets["deck"].surface_temperature[0]
+        )
+        assert float(ds.energy_error.max()) < 1.0e-5
+    assert (
+        datasets["asphalt"].surface_temperature[0, 0, -1]
+        > datasets["concrete"].surface_temperature[0, 0, -1]
+    )
+    assert (
+        datasets["asphalt"].surface_temperature[0, 0, 0]
+        > datasets["heavy_asphalt"].surface_temperature[0, 0, 0]
+    )
+    f["beam_factor"][:] = 0
+    shaded = solve(f, p)[0]
+    np.testing.assert_allclose(shaded.surface_temperature, 5.0, atol=1.0e-10)
+    assert (datasets["asphalt"].surface_temperature > shaded.surface_temperature).all()
+
+
+def test_full_cold_and_warm_cycle():
+    from examples.thermal_cycle import experiment
+
+    rows = experiment()
+    assert len(rows) == 10
+    for row in rows:
+        for key in ("first_ice_min", "snow_clearance_min"):
+            assert abs(row["coarse"][key] - row["fine"][key]) <= 10
+        for case in (row["coarse"], row["fine"]):
+            salted = case["scenario"] in ("preventive_salting", "winter_maintenance")
+            assert case["salt_added_g_m2"] == pytest.approx(12 if salted else 0)
+            assert (case["ploughed_mm"] > 0) == (
+                case["scenario"] == "winter_maintenance"
+            )

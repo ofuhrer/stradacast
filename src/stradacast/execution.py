@@ -210,6 +210,10 @@ def _write_batch(
                 output.interval_minutes,
                 workers,
             )
+            if not np.array_equal(
+                road.member.values, c.request.members
+            ) or not np.array_equal(road["sample"].values, points.sample_id):
+                raise ValueError("Model changed sample or native member identity")
             times["simulation"] += perf_counter() - mark
             if c is not cycles[-1]:
                 continue

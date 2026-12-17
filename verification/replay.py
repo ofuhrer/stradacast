@@ -1,4 +1,4 @@
-"""Offline extraction from saved, immutable runs for one lead and scenario."""
+"""Offline extraction from saved, immutable runs for one scenario and selected hourly leads."""
 
 import argparse
 import json
@@ -28,8 +28,10 @@ def extract(
     scenario: str,
     lead: int,
     baseline: str = "ground_temperature",
+    conditions: bool = False,
+    through: int | None = None,
 ):
-    """Extract one forecast per site at one hourly lead. Never use observations here."""
+    """Extract consecutive hourly forecasts in time-major order. Never use observations here."""
     meta = run.metadata
     if lead < 1 or scenario not in meta["config"]["execution"]["scenarios"]:
         raise ValueError("Expected a positive hourly lead and a simulated scenario")
@@ -53,39 +55,85 @@ def extract(
             "Require unique reviewed site, lineage and sample on this network"
         )
     points = pd.read_parquet(
-        network / "samples.parquet", columns=["sample_id", "supported"]
+        network / "samples.parquet",
+        columns=[
+            "sample_id",
+            "supported",
+            "category",
+            "structure",
+            "elevation",
+            "sky_view",
+        ],
     )
     indices = pd.Index(points.sample_id).get_indexer(mapping.sample_id)
     if (indices < 0).any() or not points.supported.iloc[indices].all():
         raise ValueError("Register includes missing or unsupported sample")
-    when = pd.Timestamp(meta["init_time"]) + pd.Timedelta(hours=lead)
-    if when > pd.Timestamp(meta["state_time"]):
+    end = lead if through is None else through
+    if not 1 <= lead <= end <= 120:
+        raise ValueError("Invalid lead bounds")
+    start = pd.Timestamp(meta["init_time"]).tz_convert("UTC")
+    when = pd.date_range(
+        start + pd.Timedelta(hours=lead), periods=end - lead + 1, freq="h"
+    )
+    if when[-1] > pd.Timestamp(meta["state_time"]):
         raise ValueError("Lead beyond forecast end")
-    instant = when.tz_convert("UTC").tz_localize(None).to_datetime64()
+    instants = when.tz_localize(None)
 
-    def values(group, variable):
+    def values(group, variable, units="degC"):
         with run.open(group + "/members") as ds:
             np.testing.assert_array_equal(ds.member.values, meta["expected_members"])
             np.testing.assert_array_equal(ds["sample"].values, np.arange(len(points)))
             field = ds[variable]
+            if variable == "precipitation":
+                minutes = meta["time_axis"]["interval_minutes"]
+                if (
+                    field.attrs.get("units") != "mm"
+                    or field.attrs.get("statistic") != "sum"
+                    or field.attrs.get("interval_minutes") != minutes
+                    or minutes not in (10, 15, 30, 60)
+                ):
+                    raise ValueError(
+                        "Require complete interval amounts for threshold classifier"
+                    )
+                steps = 60 // minutes
+                intervals = pd.date_range(
+                    end=instants[-1], periods=len(when) * steps, freq=f"{minutes}min"
+                )
+                raw = (
+                    field.sel(time=intervals)
+                    .isel(sample=indices)
+                    .transpose("time", "sample", "member")
+                    .values
+                )
+                hourly = raw.reshape(len(when), steps, len(indices), -1).sum(
+                    axis=1, dtype=float
+                )
+                return hourly.reshape(-1, len(meta["expected_members"]))
             if (
-                field.attrs.get("units") != "degC"
+                field.attrs.get("units") != units
                 or field.attrs.get("support") != "valid instant"
             ):
-                raise ValueError("Require instantaneous temperatures in Celsius")
+                raise ValueError(f"Require instantaneous {variable} in {units}")
+            if variable == "conditions":
+                if field.attrs.get(
+                    "flag_meanings"
+                ) != "damp wet standing_water has_frost has_ice has_snow slush" or list(
+                    field.attrs.get("flag_masks", [])
+                ) != [1, 2, 4, 8, 16, 32, 64]:
+                    raise ValueError("Unrecognized condition flags")
             return (
-                field.sel(time=instant)
+                field.sel(time=instants)
                 .isel(sample=indices)
-                .transpose("sample", "member")
-                .values
+                .transpose("time", "sample", "member")
+                .values.reshape(-1, len(meta["expected_members"]))
             )
 
     road = values(scenario, "pavement_temperature")
     if baseline not in BASELINES:
         raise ValueError("Unknown temperature baseline")
     reference = values("weather", baseline)
-    out = mapping[["site", "lineage"]].reset_index(drop=True)
-    out["time"] = when
+    out = pd.concat([mapping[["site", "lineage"]]] * len(when), ignore_index=True)
+    out["time"] = when.repeat(len(mapping))
     out["forecast_minutes"] = 0
     out["complete"] = np.isfinite(road).all(axis=1) & np.isfinite(reference).all(axis=1)
     out["baseline"] = reference.mean(axis=1)
@@ -94,6 +142,34 @@ def extract(
     out["issue_time"] = meta["issue_time"]
     out["init_time"] = pd.Timestamp(meta["init_time"])
     out["reserved_site"] = out.lineage.map(holdout)
+    out["scenario"] = scenario
+    out["model"] = meta["model"]
+    out["lead_hours"] = np.repeat(np.arange(lead, end + 1), len(mapping))
+    out["initialization"] = meta["config"]["execution"]["initialization"]
+    out["network_version"] = network.name
+    for field, name in (
+        ("category", "road_category"),
+        ("structure", "structure"),
+        ("elevation", "elevation_m"),
+        ("sky_view", "sky_view"),
+    ):
+        out[name] = np.tile(points[field].to_numpy()[indices], len(when))
+    if "region" in register:
+        out["region"] = np.tile(register.region.to_numpy(), len(when))
+    if conditions:
+        bits = values(scenario, "conditions", "1")
+        if (
+            not np.issubdtype(bits.dtype, np.integer)
+            or (bits > 127).any()
+            or (bits < 0).any()
+        ):
+            raise ValueError("Invalid condition codes")
+        for name, mask in (("wet", 2), ("ice", 16), ("snow", 32)):
+            out["p_" + name] = ((bits & mask) != 0).mean(1)
+        ground = values("weather", "ground_temperature")
+        rain = values("weather", "precipitation")
+        out["p_wet_subzero"] = ((rain >= 0.1) & (ground < 0)).mean(1)
+        out.loc[~np.isfinite(ground + rain).all(1), "p_wet_subzero"] = np.nan
     for member, column in enumerate(road.T):
         out[f"m{member}"] = column
     return out
@@ -107,10 +183,15 @@ def replay(
     scenario: str,
     lead: int,
     baseline: str = "ground_temperature",
+    conditions: bool = False,
+    through: int | None = None,
 ):
     """Pin experiments by run ID. Mixing models or initialization strategies is an error."""
     if not paths:
         raise ValueError("No runs supplied")
+    end = lead if through is None else through
+    if not 1 <= lead <= end <= 120:
+        raise ValueError("Expected ordered positive lead bounds")
     sites = pd.read_parquet(register)
     records = []
     frames = []
@@ -140,7 +221,9 @@ def replay(
                     or checksum(item) != expected
                 ):
                     raise ValueError("Run checksum mismatch")
-        frames.append(extract(run, network, sites, scenario, lead, baseline))
+        frames.append(
+            extract(run, network, sites, scenario, lead, baseline, conditions, end)
+        )
         records.append(
             dict(
                 run=meta["id"],
@@ -163,6 +246,8 @@ def replay(
         members=len(meta["expected_members"]),
         scenario=scenario,
         lead_hours=lead,
+        through_hours=end,
+        conditions=conditions,
         network=network.name,
         runs=records,
         register_sha256=checksum(register),
@@ -181,6 +266,8 @@ def main():
     parser.add_argument(
         "--baseline", choices=tuple(BASELINES), default="ground_temperature"
     )
+    parser.add_argument("--conditions", action="store_true")
+    parser.add_argument("--through", type=int)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("runs", type=Path, nargs="+")
     args = parser.parse_args()
@@ -192,6 +279,8 @@ def main():
         args.scenario,
         args.lead,
         args.baseline,
+        args.conditions,
+        args.through,
     )
 
 

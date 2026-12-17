@@ -2,11 +2,12 @@
 
 import operator
 import warnings
+from typing import Protocol
 
 import numpy as np
 import xarray as xr
 
-from .config import Output, Reduction
+from .config import Output, Reduction, Statistics
 from .metadata import (
     CODE_LABELS,
     COVERAGE,
@@ -267,15 +268,70 @@ def units(name: str) -> str:
     }.get(name, "1" if name in CODES else "mm")
 
 
-def fraction(event: np.ndarray, valid: np.ndarray) -> np.ndarray:
-    n = valid.sum(axis=1)
-    return np.divide(
-        (event & valid).sum(axis=1), n, out=np.full(n.shape, np.nan), where=n > 0
-    )
+class MemberPolicy(Protocol):
+    """All reductions operate on native member axis 1 before export selection."""
+
+    def description(self) -> dict[str, object]: ...
+    def fraction(self, event: np.ndarray, valid: np.ndarray) -> np.ndarray: ...
+    def statistics(
+        self, values: np.ndarray, valid: np.ndarray, spec: Output | Statistics
+    ) -> dict[str, np.ndarray]: ...
 
 
-def joint(data: xr.Dataset, reduction: Reduction) -> tuple[np.ndarray, np.ndarray]:
+class EqualMembers:
+    """The sole policy used in published forecasts. No fitted parameters."""
+
+    def description(self) -> dict[str, object]:
+        return dict(
+            probability="raw equal-weight fractions including control",
+            std_ddof=0,
+            quantile_method="linear",
+        )
+
+    def fraction(self, event: np.ndarray, valid: np.ndarray) -> np.ndarray:
+        n = valid.sum(axis=1)
+        return np.divide(
+            (event & valid).sum(axis=1), n, out=np.full(n.shape, np.nan), where=n > 0
+        )
+
+    def statistics(
+        self, values: np.ndarray, valid: np.ndarray, spec: Output | Statistics
+    ) -> dict[str, np.ndarray]:
+        x = np.where(valid, values, np.nan)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            result: dict[str, np.ndarray] = {
+                stat: getattr(np, "nan" + stat)(x, axis=1) for stat in spec.statistics
+            }
+            if spec.quantiles:
+                q = np.nanquantile(x, spec.quantiles, axis=1, method="linear")
+                result.update(
+                    {
+                        f"q{str(level).replace('.', '_')}": v
+                        for level, v in zip(spec.quantiles, q, strict=True)
+                    }
+                )
+        return result
+
+
+RAW_MEMBERS = EqualMembers()
+
+
+def check_members(data: xr.Dataset) -> None:
+    m = data.coords.get("member")
+    if (
+        m is None
+        or not data.sizes["member"]
+        or not np.array_equal(m.values, np.arange(data.sizes["member"]))
+    ):
+        raise ValueError("Require ordered native member IDs starting with control 0")
+
+
+def joint(
+    data: xr.Dataset, reduction: Reduction, *, policy: MemberPolicy = RAW_MEMBERS
+) -> tuple[np.ndarray, np.ndarray]:
     """Predicates align within a member and share a complete-case denominator."""
+    check_members(data)
     shape = tuple(data.sizes[k] for k in DIMS)
     valid = np.ones(shape, dtype=bool)
     event = valid.copy()
@@ -285,19 +341,21 @@ def joint(data: xr.Dataset, reduction: Reduction) -> tuple[np.ndarray, np.ndarra
         x = data[p.variable].transpose(*DIMS).values
         valid &= np.isfinite(x)
         event &= OPS[p.operator](x, p.threshold)
-    return fraction(event, valid), valid.sum(axis=1).astype("u1")
+    return policy.fraction(event, valid), valid.sum(axis=1).astype("u1")
 
 
-def summarize(data: xr.Dataset, options: Output, supported: np.ndarray) -> xr.Dataset:
+def summarize(
+    data: xr.Dataset,
+    options: Output,
+    supported: np.ndarray,
+    *,
+    policy: MemberPolicy = RAW_MEMBERS,
+) -> xr.Dataset:
+    check_members(data)
     axes = ("sample", "time")
     out = xr.Dataset(coords={"sample": data["sample"], "time": data.time})
     count = data.sizes["member"]
-    out.attrs.update(
-        expected_members=count,
-        probability="raw equal-weight fractions including control",
-        std_ddof=0,
-        quantile_method="linear",
-    )
+    out.attrs.update(expected_members=count, **policy.description())
     prefs = {item.variable: item for item in options.by_variable}
     for name, arr in data.data_vars.items():
         if not isinstance(name, str):
@@ -315,7 +373,7 @@ def summarize(data: xr.Dataset, options: Output, supported: np.ndarray) -> xr.Da
         )
         if name == "state":
             probs = np.stack(
-                [fraction(x == i, valid) for i in range(1, len(STATES))], axis=-1
+                [policy.fraction(x == i, valid) for i in range(1, len(STATES))], axis=-1
             )
             out["state_probability"] = ((*axes, "class_id"), probs)
             out["class_id"] = np.arange(1, len(STATES), dtype="u1")
@@ -330,24 +388,22 @@ def summarize(data: xr.Dataset, options: Output, supported: np.ndarray) -> xr.Da
             for bit, label in enumerate(PROCESSES if name == "process" else FLAGS):
                 out[f"probability_{label}"] = (
                     axes,
-                    fraction((x & (1 << bit)) != 0, valid),
+                    policy.fraction((x & (1 << bit)) != 0, valid),
                 )
         elif name in ("phase", "snowfall_limit_flag", "sun"):
             for value in range({"phase": 5, "snowfall_limit_flag": 4, "sun": 3}[name]):
-                out[f"probability_{name}_{value}"] = (axes, fraction(x == value, valid))
+                out[f"probability_{name}_{value}"] = (
+                    axes,
+                    policy.fraction(x == value, valid),
+                )
         elif name != "wind_direction":
             spec = prefs.get(name, options)
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", RuntimeWarning)
-                for stat in spec.statistics:
-                    out[f"{name}_{stat}"] = (axes, getattr(np, "nan" + stat)(x, axis=1))
-                    out[f"{name}_{stat}"].attrs["units"] = units(name)
-                if spec.quantiles:
-                    q = np.nanquantile(x, spec.quantiles, axis=1, method="linear")
-                    for level, values in zip(spec.quantiles, q, strict=True):
-                        key = f"{name}_q{str(level).replace('.', '_')}"
-                        out[key] = (axes, values)
-                        out[key].attrs.update(units=units(name), quantile=level)
+            for suffix, values in policy.statistics(x, valid, spec).items():
+                key = f"{name}_{suffix}"
+                out[key] = (axes, values)
+                out[key].attrs["units"] = units(name)
+                if suffix.startswith("q"):
+                    out[key].attrs["quantile"] = float(suffix[1:].replace("_", "."))
         for key in set(out.data_vars) - previous:
             attrs = out[key].attrs
             attrs.update(
@@ -365,16 +421,16 @@ def summarize(data: xr.Dataset, options: Output, supported: np.ndarray) -> xr.Da
     return out
 
 
-def event_products(data: xr.Dataset, options: Output) -> xr.Dataset:
+def event_products(
+    data: xr.Dataset, options: Output, *, policy: MemberPolicy = RAW_MEMBERS
+) -> xr.Dataset:
     """Evaluate each predicate on full precision values before member export."""
     axes = ("sample", "time")
     events = xr.Dataset(coords={"sample": data["sample"], "time": data.time})
     n = data.sizes["member"]
-    events.attrs.update(
-        expected_members=n, probability="raw equal-weight fractions including control"
-    )
+    events.attrs.update(expected_members=n, **policy.description())
     for rule in options.reductions:
-        prob, count = joint(data, rule)
+        prob, count = joint(data, rule, policy=policy)
         events[rule.name] = (axes, prob)
         events[rule.name].attrs.update(
             units="1",
@@ -434,8 +490,13 @@ def member_metadata(name: str, minutes: int) -> dict:
 
 
 def select(
-    data: xr.Dataset, options: Output, supported: np.ndarray
+    data: xr.Dataset,
+    options: Output,
+    supported: np.ndarray,
+    *,
+    policy: MemberPolicy = RAW_MEMBERS,
 ) -> dict[str, xr.Dataset]:
+    check_members(data)
     names = [
         k
         for k in data.data_vars
@@ -454,5 +515,5 @@ def select(
             subset.sel(member=list(options.members)) if options.members else subset
         )
     if options.products != "members":
-        result["summaries"] = summarize(subset, options, supported)
+        result["summaries"] = summarize(subset, options, supported, policy=policy)
     return result

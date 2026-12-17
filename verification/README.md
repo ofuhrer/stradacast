@@ -15,7 +15,7 @@ Open .work/demo/index.html locally. The scorecard contains synthetic temperature
 
 1. For each initial time, freeze raw inputs, grid constants, configuration, network version, treatment schedule, solver revision and any initialization history. Use the directory loader for replays. Include pavement_temperature and ground_temperature for every native member. Store immutable run directories. Capture historical publication times separately where available.
 2. Create a reviewed private Parquet register with non-null site, lineage, sample_id and network_version strings and a reviewed boolean. One row represents a single physical lineage, site and sample for the selected period. Review correspondence to the carriageway, structure and sensor manually. Split the register by dates when installations move. Never mark a nearest neighbour as reviewed based on distance alone.
-3. Export one scenario and lead at a time. Use explicit version paths, with a new output directory per experiment. This avoids mixing overlapping cycles. The command checks the run digest index and listed files, the network, all members, target, units, timestamps, scenario, physics, version and registration. Capture noneligible cases and reasons in a private screening log.
+3. Export one scenario and either a fixed lead or a contiguous hourly lead range at a time. Use explicit version paths, with a new output directory per experiment. This avoids mixing overlapping cycles. The command checks the run digest index and listed files, the network, all members, target, units, timestamps, scenario, physics, version and registration. Capture noneligible cases and reasons in a private screening log.
 
 ```sh
 uv run --locked python -m verification.replay \
@@ -26,16 +26,45 @@ uv run --locked python -m verification.replay \
 
 The export includes the lineage split marker and the member pavement temperatures in °C. The default comparator is the ensemble mean of elevation-adjusted ICON ground temperature. Use --baseline air_temperature, native_air_temperature or native_ground_temperature for separate comparisons on the same runs. Include the chosen member variable in the forecast. Both native choices require diagnostics enabled. Each scorecard records one comparator and the contributing run IDs. Match site-times across comparisons and check issue times separately before making claims about availability. An unknown issue time precludes an issue-time persistence comparison. No measured variable is used to generate the replay.
 
+For timing studies add `--conditions --through 12` to the replay command to include every hour from the first lead through +12 h. Supply only runs with disjoint site-hours. For overlapping cycles make separate exports. Include `conditions`, `precipitation` and `ground_temperature` for all members. A single lead from one run cannot establish event duration. The optional register field `region` is copied for breakdowns. To stratify by weather, add a documented `weather_regime` field in the screened observation table.
+
+## Select one cohort before reading observations
+
+Choose and freeze the years, register, permitted comparison set and issue policy before retrieving target values. The following years illustrate the interface. They do not imply archive coverage.
+
+```sh
+uv run --locked python -m verification.cohort .private/replay-h01/forecast.parquet \
+    .private/development --winter 2026 --summer 2025 --fold development
+```
+
+The winter year identifies January. December 2025 through February 2026 and June through August 2025 are reserved in this example. The development period includes only earlier winters preceding both reservations. All other dates are outside this experiment. The site split uses the frozen lineage rule. Moved installations retain their common lineage.
+
+| Fold | Lineages | Periods |
+|---|---|---|
+| development | Development | Earlier winters |
+| site | Reserved | Earlier winters |
+| period | Development | Reserved winter and summer |
+| intersection | Reserved | Reserved winter and summer |
+
+Read cohort.json for selection counts and input hashes. Request only approved observations corresponding to keys.parquet. Keep the site, lineage and UTC instant. The report rechecks the fold and rejects observations outside the selected site-hours. The selection command reads the forecast table alone unless explicitly supplied history. It cannot enforce the one-use policy across separate private experiments. Keep an access ledger and leave reserved observations sealed during tuning.
+
+For an observation persistence comparator, also pass `--issues issues.parquet --history history.parquet`. The reviewed issue ledger has one unique run_id and timezone-aware issue_time per run. Initialization must precede or equal issue, and issue must precede the target instant. Never infer issuance from a local replay time. Supply screened temperature history with lineage and timezone-aware available_time. Only instantaneous, nonduplicate, quality-approved and physically matched observations available by issue can contribute. Pick the latest measurement even when a delayed older measurement arrived later. Missing history excludes the pair. Both input hashes, selected measurement times and arrival times remain available for audit. This comparison uses extra information unavailable to the forecast.
+
 ## Score screened inputs
 
-Separate the reserved lineages and seasons on the private side before retrieving observation values. Keep the register hash and a dated split ledger. The exploratory report rejects forecasts marked reserved_site. The operator must independently enforce the time split. Retain excluded rows in screening totals without exposing restricted observations.
-
-The forecast table includes site, aware UTC time, forecast_minutes (zero for an instantaneous target), complete, baseline, m0 through m10 or m20, and optionally lineage and reserved_site. The observation table uses site, time, observed (°C), quality_ok, mapping_ok, distance_m, elevation_difference_m, depth_difference_m, observation_minutes, treatment, lat and lon. Use the reviewed lineage as the resampling unit. Compare genuinely untreated sites with the natural scenario. Preserve unknown treatment as its own stratum. A temperature sign change is not verified surface ice.
+The forecast table includes site, lineage, timezone-aware time, forecast_minutes, complete, baseline and m0 through m10 or m20. The observation table uses site, lineage, time, observed (°C), quality_ok, mapping_ok, distance_m, elevation_difference_m, depth_difference_m, observation_minutes, treatment, lat and lon. Supply an instantaneous pavement target and explicitly classify treatment as treated, untreated or unknown. The primary comparison uses the natural scenario and confirmed untreated surfaces. Keep other treatment strata descriptive. Never translate a measured temperature sign into observed ice.
 
 ```sh
 uv run --locked python -m verification.report .private/development-scores \
-    --forecasts "$DEVELOPMENT_FORECASTS" --observations "$DEVELOPMENT_OBSERVATIONS" \
-    --members 11 --label "$EXPERIMENT_ID"
+    --forecasts .private/development/forecast.parquet --observations "$DEVELOPMENT_OBSERVATIONS" \
+    --fold development --members 11 --label "$EXPERIMENT_ID"
 ```
 
-Inspect scores.json for counts and paired loss differences. Negative deltas favour the road model. Unsupported intervals are null. The report labels comparisons with no reconstructed issue time as retrospective through the replay manifest. It does not decide publication, certify independence or estimate treatment effects.
+For a paired version or configuration comparison pass `--reference` with a second selected forecast Parquet table. Require the same sampling policy, target, model, initialization times, member count and leads. Pair on reviewed physical site, lineage, valid instant, interval and cycle. Missing reference predictions reduce the common population. The reference ensemble contributes its full distribution to CRPS and Brier comparisons. The comparison remains retrospective. Check the issue cut-off and comparability of differing initialization and treatment assumptions separately.
+
+## Secondary endpoints and interpretation
+
+- Supply independent binary labels observed_wet, observed_ice or observed_snow only when the definitions are compatible. Each supplied field needs its own boolean quality flag, for example observed_ice_ok. Missing or unknown labels do not establish absence. Include a nullable observed temperature column and its quality flag even when screening only states. Confirm the same geometry and time support for each target or run separate experiments.
+- Classify wet, ice and snow from the forecast condition bits. These events can overlap. The simple comparison for ice uses at least 0.1 mm total precipitation over the preceding hour and adjusted ICON ground temperature below 0 °C in the same member. It has no road memory. Sum all required subinterval amounts. This is an experimental comparator with no operational meaning.
+- An episode starts at probability ≥0.5. Match overlapping episodes once, in order. Split trajectories at gaps, site changes and cycle boundaries. Report misses and false events separately. Time errors in minutes are forecast minus observed. Exclude boundary-censored edges and require both edges for duration. Never infer timing from the near-freezing subset.
+- Inspect scores.json for counts, rejection reasons, matched losses, case identifiers, strata and uncertainty. Negative paired loss differences favour the candidate. Undefined ratios, censored metrics and unsupported intervals are null. Require two or more lineages and UTC week blocks for a paired interval, with both classes for a Brier difference interval. Each marginal breakdown is descriptive. The interactive HTML shows the largest absolute temperature errors on each side of zero for inspection. Those selected extremes do not estimate overall performance.

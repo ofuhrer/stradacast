@@ -5,7 +5,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from .grib import MODELS, Request
 
@@ -107,6 +114,16 @@ class Physics(Settings):
     deck: Material = Material(
         thickness_m=(0.02, 0.04, 0.06, 0.08), conductivity=(1.5, 1.5, 2.0, 2.0)
     )
+
+    @field_validator("asphalt", "heavy_asphalt", "concrete", "deck", mode="before")
+    @classmethod
+    def inherit_profile(cls, value: Any, info: ValidationInfo) -> Any:
+        """Sparse mappings override the named profile. Material objects replace it."""
+        if isinstance(value, dict) and info.field_name:
+            default = cls.model_fields[info.field_name].default
+            if isinstance(default, Material):
+                return {**default.model_dump(), **value}
+        return value
 
     mode: Literal["standard", "advanced"] = "standard"
     material: Literal["asphalt", "heavy_asphalt", "concrete", "deck"] = "asphalt"
