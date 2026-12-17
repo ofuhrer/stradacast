@@ -25,7 +25,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 4 | GEO-03, SCI-04 | Checked | [Mapped inversions](evidence/profiles.json) and [synthetic profile checks](../tests/test_metadata.py). Sensitivity only. |
 | 4 | SCI-01 | Checked | [Model interface](../src/stradacast/physics.py) and [uncoupled comparison](comparison.md). |
 | 4 | SCI-02, SCI-03 | Checked | [Named profile assumptions](guide/materials.md), [36-hour budgets](evidence/thermal-cycle.json) and [controlled tests](../tests/test_physics.py) cover sparse overrides, storage, phase change and deck exchange. |
-| 4 | SCI-06 | Partial | [Equations and tolerances](decisions/003-physics.md). Full process replacement within a single kernel remains limited. |
+| 4 | SCI-06 | Checked | [Equations and tolerances](decisions/003-physics.md), [replaceable process laws and tests](../native/processes.rs), [build example](guide/materials.md) and [restart checks](../tests/test_workflow.py). Individual laws are selected at compile time. |
 | 4 | SCI-05, FUNC-02 | Checked | [Four scenarios](evidence/horizons.jsonl) and [timed actions](../tests/test_physics.py). |
 | 4 | INIT-01, INIT-02, INIT-03 | Checked | [History and restart equivalence](../tests/test_workflow.py) and [cold start sensitivity](evidence/first-hour.json). |
 | 4 | ROAD-01, ROAD-02, ROAD-03 | Checked | [Stores and transitions](../tests/test_physics.py) and [per-sample depths](../tests/test_metadata.py). |

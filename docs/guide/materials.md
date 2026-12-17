@@ -49,3 +49,25 @@ All terms below describe the experimental column-1 model. Positive heat flux ent
 ## Reproducing the checks
 
 Run `python examples/thermal_cycle.py` from an installed checkout. The script drives a pre-wetted approach and bridge with generated cold air, precipitation and a warm interval. It recomputes integrated energy, salt and water residuals independently from the saved endpoint states and fluxes. The script includes four materials, all four scenarios, two integration steps and 10 minute output. It uses no observations. These tests do not estimate treatment effectiveness.
+
+## Replacing a physical process
+
+The Rust trait `Processes` in `native/processes.rs` supplies the reference laws. The integrator in `native/column.rs` owns time stepping, storage, mass limits, phase transfers and budget diagnostics. A source build selects one implementation at compile time for all threads. No Python callback runs inside the time loop.
+
+For example, to study the traffic heat term alone, add the following implementation in `native/processes.rs` and change the existing `Active` alias to the one shown here. Leave the prescribed traffic multiplier and spray calculation unchanged.
+
+```rust
+pub(crate) struct NoTrafficHeat;
+impl Processes for NoTrafficHeat {
+    const VERSION: &'static str = "experimental-no-traffic-heat-1";
+    fn traffic_heat(_: f64) -> f64 { 0. }
+}
+
+pub(crate) type Active = NoTrafficHeat;
+```
+
+Use a new version for each distinct set of laws. Rebuild with `uv run --locked maturin develop --release --locked`. Inspect `restart_contract.engine` in the manifest before comparing two forecasts. Validation rejects a checkpoint made with another engine. Use the same cold start or repeat the full spin-up for both experiments. Keep the source revision, resolved configuration and forcing fixed apart from the change under study.
+
+The unit test `one_law_can_change_without_replacing_the_integrator` exercises both choices in one build. With all other heat fluxes balanced, removing 12 W/m² for 60 s lowers the temperature of a top cell with 50,000 J/(m² K) heat capacity by 0.0144 K. Run `cargo test --locked` in the development environment. Additional tests check the radiation derivative, saturation, brine equilibrium and snow ageing.
+
+A replacement must respect the integrator's assumptions. Return radiation together with the negative temperature derivative in W/(m² K). Keep the turbulent exchange coefficient within the stability bounds used by the solver. Return nonnegative drainage and spray demand in kg/m² per step. Salt loss cannot exceed the salt present. The phase solver assumes a 0 °C fresh-water freezing point and monotone brine equilibrium. Recheck stability and conservation when changing these laws. Use a separate Python model implementation for experiments that change state variables or the integration scheme.

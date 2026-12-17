@@ -1,8 +1,5 @@
 //! SI units. Temperatures relative to 273.15 K, fluxes positive into the road.
-const FREEZE: f64 = 334000.;
-const CP: f64 = 1005.;
-const SIGMA: f64 = 5.670374419e-8;
-const LV: f64 = 2.50e6;
+use crate::processes::{FREEZE, LV, Processes, SnowProperties};
 pub const STATE: usize = 11;
 pub const MET: usize = 11;
 pub const MATERIAL: usize = 13;
@@ -28,40 +25,6 @@ fn conduction<const N: usize>(
     gain
 }
 
-fn sat(t: f64, p: f64) -> f64 {
-    let e = 611.2 * (17.67 * t / (243.5 + t)).exp();
-    0.622 * e / (p - 0.378 * e)
-}
-fn freezing(w: f64, s: f64) -> f64 {
-    if s <= 0. {
-        0.
-    } else {
-        -(63.65 * s / w.max(1e-12)).min(21.1)
-    }
-}
-fn adjust(t: f64, c: f64, water: f64, solid: f64, salt: f64) -> f64 {
-    // Positive transfer melts solid. A brine becomes less concentrated as it melts.
-    if salt == 0. {
-        return (t * c / FREEZE).clamp(-water, solid);
-    }
-    let residual = |x: f64| t - x * FREEZE / c - freezing(water + x, salt);
-    if residual(-water) <= 0. {
-        return -water;
-    }
-    if residual(solid) >= 0. {
-        return solid;
-    }
-    let (mut lo, mut hi) = (-water, solid);
-    for _ in 0..48 {
-        let mid = (lo + hi) * 0.5;
-        if residual(mid) > 0. {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    0.5 * (lo + hi)
-}
 fn remove(store: &mut f64, amount: f64) -> f64 {
     let used = amount.max(0.).min(*store);
     *store -= used;
@@ -74,7 +37,7 @@ pub struct Run<'a> {
 }
 
 impl Run<'_> {
-    pub fn advance(
+    pub fn advance<P: Processes>(
         &self,
         state: &mut [f64],
         met: &[f64],
@@ -137,20 +100,14 @@ impl Run<'_> {
             }
             snow += solid;
             age = if snow > 0. { age + dt } else { 0. };
-            let coverage = (snow / 2.).min(1.);
-            let alb = albedo + coverage * (0.55 + 0.25 * (-age / 172800.).exp() - albedo);
-            let density = 100. + 250. * (1. - (-age / 172800.).exp());
-            let resistance = snow / density / (0.08 + 0.0004 * density);
+            let SnowProperties {
+                alb,
+                density,
+                resistance,
+            } = P::snow_properties(snow, age, albedo);
             let previous_skin = skin;
-            let tk = skin + 273.15;
-            let speed = wind.max(0.5);
-            let ri = 19.62 * (air - skin) / ((air + 273.15) * speed * speed);
-            let stability =
-                (1. / (1. + 5. * ri.max(0.)) + (1. - 12. * ri.min(0.)).sqrt() - 1.).clamp(0.2, 2.);
-            let density_air = p / (287.05 * (air + 273.15));
-            let bulk = 0.16 / ((10. / rough).ln() * (2. / rough).ln());
-            let h = (density_air * CP * bulk * speed * stability).clamp(3., 90.);
-            let raw = h / CP * (q - sat(skin, p)) * dt;
+            let h = P::exchange(air, skin, p, wind, rough);
+            let raw = P::vapour(h, q, skin, p, dt);
             let mut vapour = raw;
             let mut frost = 0.;
             let mut sub = 0.;
@@ -162,18 +119,18 @@ impl Run<'_> {
                 let loss = remove(&mut f, demand);
                 sub += loss + remove(&mut i, demand - loss);
                 vapour = -sub - (old_water + rain - w);
-            } else if skin < freezing(w, salt) {
+            } else if skin < P::freezing(w, salt) {
                 frost = raw;
                 f += frost;
             } else {
                 w += raw;
             }
             let latent = (LV * vapour + FREEZE * (frost - sub)) / dt;
-            let precip = (4180. * rain * wet_bulb + 2100. * solid * wet_bulb.min(0.)) / dt;
-            let radiation = (1. - alb) * sw + emis * (lw - SIGMA * tk.powi(4));
-            let traffic_heat = vehicles * 12.;
+            let precip = P::precipitation_heat(rain, solid, wet_bulb, dt);
+            let (radiation, radiative_slope) = P::radiation(skin, alb, emis, sw, lw);
+            let traffic_heat = P::traffic_heat(vehicles);
             let external = radiation + h * (air - skin) + latent + precip + traffic_heat;
-            let slope = h + 4. * emis * SIGMA * tk.powi(3);
+            let slope = h + radiative_slope;
             let candidate =
                 (t + resistance * (external + slope * skin)) / (1. + resistance * slope);
             let top = if snow > 0. { candidate.min(0.) } else { t };
@@ -184,13 +141,13 @@ impl Run<'_> {
                 0.
             };
             w += surface_melt;
-            let underside = deck * 8. * (air - d);
+            let underside = P::underside(deck, air, d);
             let gain = conduction([t, a, b, d], &[g1, g2, g3], flux, underside);
             a += dt * gain[1] / ca;
             b += dt * gain[2] / cb;
             d += dt * gain[3] / cd;
             t += (dt * gain[0] - surface_melt * FREEZE) / ct;
-            let phase = adjust(t, ct, w, i + f + snow, salt);
+            let phase = P::adjust(t, ct, w, i + f + snow, salt);
             if phase < 0. {
                 w += phase;
                 i -= phase;
@@ -203,16 +160,9 @@ impl Run<'_> {
             t -= phase * FREEZE / ct;
             skin = if snow > 0. { top } else { t };
             let before = w;
-            let runoff = remove(
-                &mut w,
-                ((before - retain).max(0.) * (1. - (-dt / 180.).exp())) + (before - 3.).max(0.),
-            );
-            let spray = remove(&mut w, vehicles * dt * before / 1200.);
-            let salt_loss = if before > 0. {
-                salt * ((runoff + spray) / before).clamp(0., 1.)
-            } else {
-                0.
-            };
+            let runoff = remove(&mut w, P::drainage(before, retain, dt));
+            let spray = remove(&mut w, P::spray(vehicles, before, dt));
+            let salt_loss = P::salt_loss(salt, before, runoff + spray);
             salt -= salt_loss;
             let mass_error = (w + i + f + snow - initial_water - rain - solid - vapour
                 + ploughed
@@ -227,7 +177,7 @@ impl Run<'_> {
             let weight = 1. / self.stride as f64;
             for (slot, value) in acc[11..18].iter_mut().zip([
                 flux,
-                radiation + 4. * emis * SIGMA * tk.powi(3) * (previous_skin - top),
+                radiation + radiative_slope * (previous_skin - top),
                 h * (air - top),
                 latent,
                 precip,
@@ -258,7 +208,7 @@ impl Run<'_> {
             acc[29] = ((acc[29] as u8) | flags) as f64;
             if (k + 1) % self.stride == 0 {
                 acc[..STATE].copy_from_slice(&[t, a, b, d, w, i, f, snow, salt, age, skin]);
-                acc[30] = freezing(w, salt);
+                acc[30] = P::freezing(w, salt);
                 acc[31] = density;
                 let pos = k / self.stride * OUTPUT;
                 out[pos..pos + OUTPUT].copy_from_slice(&acc);

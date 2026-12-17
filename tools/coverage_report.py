@@ -13,6 +13,7 @@ science = {
     "forcing.py",
     "exposure.py",
     "column.rs",
+    "processes.rs",
     "lib.rs",
 }
 data = {}

@@ -6,19 +6,19 @@
       "percent": 87.05
     },
     "native": {
-      "covered": 308,
-      "total": 312,
-      "percent": 98.72
+      "covered": 348,
+      "total": 352,
+      "percent": 98.86
     },
     "science": {
-      "covered": 887,
-      "total": 927,
-      "percent": 95.69
+      "covered": 927,
+      "total": 967,
+      "percent": 95.86
     },
     "total": {
-      "covered": 1935,
-      "total": 2181,
-      "percent": 88.72
+      "covered": 1975,
+      "total": 2221,
+      "percent": 88.92
     }
   },
   "files": {
@@ -91,12 +91,16 @@
       83
     ],
     "column.rs": [
-      239,
-      239
+      197,
+      197
     ],
     "lib.rs": [
-      69,
-      73
+      70,
+      74
+    ],
+    "processes.rs": [
+      81,
+      81
     ]
   }
 }

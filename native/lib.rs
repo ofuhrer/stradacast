@@ -1,8 +1,10 @@
 mod column;
+mod processes;
 use column::{MATERIAL, MET, OUTPUT, Run, STATE};
 use numpy::{
     PyReadonlyArray2, PyReadonlyArray3, PyReadwriteArray2, PyReadwriteArray3, PyUntypedArrayMethods,
 };
+use processes::{Active, Processes};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use rayon::prelude::*;
 
@@ -69,7 +71,7 @@ fn advance(
                 .zip(beam.par_chunks_exact(hours * 12))
                 .zip(params.par_chunks_exact(MATERIAL))
                 .zip(result.par_chunks_exact_mut(count / stride * OUTPUT))
-                .for_each(|((((s, w), b), m), o)| run.advance(s, w, b, m, o));
+                .for_each(|((((s, w), b), m), o)| run.advance::<Active>(s, w, b, m, o));
         })
     });
     Ok(())
@@ -77,6 +79,7 @@ fn advance(
 
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add("MODEL_VERSION", Active::VERSION)?;
     m.add("STATE_VERSION", 1)?;
     m.add_function(wrap_pyfunction!(advance, m)?)?;
     Ok(())

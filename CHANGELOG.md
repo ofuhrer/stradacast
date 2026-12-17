@@ -11,4 +11,5 @@
 - A single ensemble policy now covers continuous statistics, conditions, states and joint events. Invalid member coordinates are rejected before selection.
 - Added offline cohort selection, paired model comparisons, issue-time persistence and wetness, ice and snow event verification. Select a cohort before passing private tables to the report CLI.
 - Preflight checks minimum checkpoint and temporary storage and validates material stability. CLI errors include affected inputs and a remedy. A tested Python guide covers both orchestration and individual components.
+- Separated surface process laws from the native integrator. Research builds can replace individual laws and identify their engine in the restart contract. Default equations and engine identity are unchanged.
 - National throughput and independent skill remain unverified. No operational release.

@@ -123,7 +123,7 @@ def cold_start(forcing: xr.Dataset) -> np.ndarray:
 
 
 class ColumnModel:
-    version = "column-1"
+    version = _core.MODEL_VERSION
 
     def __init__(self, physics: Physics):
         self.cfg = physics

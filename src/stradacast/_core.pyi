@@ -1,5 +1,6 @@
 import numpy as np
 
+MODEL_VERSION: str
 STATE_VERSION: int
 
 def advance(

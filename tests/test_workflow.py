@@ -112,7 +112,8 @@ def test_unfinished_state(tmp_path):
         Result(Path(tmp_path)).open("members")
 
 
-def test_history_equivalence(tmp_path, request_ch1):
+def test_history_equivalence(tmp_path, request_ch1, monkeypatch):
+    from stradacast import _core
     from stradacast.grib import GRID
 
     r = replace(request_ch1, hours=1)
@@ -132,6 +133,11 @@ def test_history_equivalence(tmp_path, request_ch1):
     resumed = Forecast.from_config(
         file, execution=dict(initialization="restart", restart=initial.path)
     )
+    assert initial.metadata["restart_contract"]["engine"] == _core.MODEL_VERSION
+    with monkeypatch.context() as patch:
+        patch.setattr(resumed.model, "version", "test-no-traffic-heat")
+        with pytest.raises(StorageError, match="Incompatible restart"):
+            resumed.validate(later.model, later.cycle)
     a = resumed.run(later.model, later.cycle)
     b = spin.run(later.model, later.cycle)
     np.testing.assert_array_equal(
