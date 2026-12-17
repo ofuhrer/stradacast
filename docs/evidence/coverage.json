@@ -1,9 +1,9 @@
 {
   "groups": {
     "python": {
-      "covered": 1567,
-      "total": 1807,
-      "percent": 86.72
+      "covered": 1627,
+      "total": 1869,
+      "percent": 87.05
     },
     "native": {
       "covered": 308,
@@ -16,9 +16,9 @@
       "percent": 95.69
     },
     "total": {
-      "covered": 1875,
-      "total": 2119,
-      "percent": 88.49
+      "covered": 1935,
+      "total": 2181,
+      "percent": 88.72
     }
   },
   "files": {
@@ -27,8 +27,8 @@
       1
     ],
     "cli.py": [
-      67,
-      70
+      105,
+      108
     ],
     "config.py": [
       190,
@@ -39,8 +39,8 @@
       87
     ],
     "execution.py": [
-      198,
-      208
+      220,
+      232
     ],
     "exposure.py": [
       103,

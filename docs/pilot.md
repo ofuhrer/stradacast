@@ -45,3 +45,11 @@ These were member-only replays. No remote acquisition or summary reductions ran 
 ## Graubünden road selection
 
 Run `python tools/selection.py .work/geo` using the cached 2026-02 road network and 2026-01 administrative boundaries. Combining GR with the four road classes in the [selection record](evidence/selection.json) and a minimum sample elevation of 1,000 m returned 984 samples on 413 distinct roads. Of these, 835 samples supported forecasts. Filtering again to 25 source IDs reproduced all 60 corresponding rows, including portal flags. The 74.81 km total is weighted by selected intervals. Elevation filtering uses their midpoints. No terrain rays or weather inputs are required to reproduce this selection.
+
+## Crossings at different heights
+
+The [crossing audit](evidence/crossings.json) checks the regional network and two 2 h member runs from source revision `b75a1fc`. Reproduce with `python tools/crossings.py "$NETWORK_VERSION" "$CH1_RUN" "$CH2_RUN"` using immutable paths. These checks assume the pilot geometry, unique clipped road IDs, standard materials and four exported member scenarios. Source geometry and elevations come from swisstopo. Weather comes from MeteoSwiss.
+
+Of 62 pairs of intersecting road interiors, 28 included a bridge, 32 a covered structure and two a tunnel. Use the interval containing the crossing according to distance along each road. Merely choosing the closest sample centre can pick a short neighbouring interval. In all 28 bridge cases the deck sample was higher and had a different sky-view factor. The median elevation difference was 6.99 m and the range was 4.60–10.11 m. These are differences between sample centres up to 46.93 m from an intersection. They do not measure engineering clearance at the crossing itself.
+
+Both systems retained all 44 unsupported samples with explicit tunnel or covered reasons. Across the four scenarios, 3,872 CH1 and 7,392 CH2 masked sample-member-hours carried state 0 and unavailable surface temperatures. Every supported sample-member-hour had a finite surface temperature and a known state. This checks geometry and masking independently of skill.

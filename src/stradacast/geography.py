@@ -7,6 +7,7 @@ from pathlib import Path
 
 import geopandas as gp
 import numpy as np
+import pandas as pd
 import pyogrio
 import shapely as sh
 from pyproj import Transformer
@@ -105,7 +106,7 @@ def compact_roads(cache: Path) -> Path:
     return target
 
 
-def eligible_roads(frame: gp.GeoDataFrame):
+def eligible_roads(frame: gp.GeoDataFrame) -> pd.Series:
     """Apply the same pavement and drivability rules to all workloads."""
     eligible = frame.OBJEKTART.isin(CATEGORIES) | (
         (frame.OBJEKTART == "2m Weg") & (frame.BEFAHRBARK == "Wahr")
@@ -127,7 +128,6 @@ def _selection_with_tunnels(
     if area is not None and area.is_empty:
         raise ValueError("Empty selection")
     root = compact_roads(cache)
-    import pandas as pd
 
     partitions = json.loads((root / "index.json").read_text())
     # Include nearby portal endpoints even when just beyond the clipping boundary.

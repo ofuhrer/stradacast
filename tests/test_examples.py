@@ -149,3 +149,58 @@ def test_replay(tmp_path):
         doc = run.path / "manifest.json"
         doc.write_text(doc.read_text().replace('"schema": 1', '"schema": 4'))
         run.open("weather/members")
+
+
+def test_component_guide(tmp_path):
+    """Execute the published code blocks outside the checkout with only local GRIBs."""
+    import re
+    import shutil
+
+    examples = tmp_path / "examples"
+    examples.mkdir()
+    for name in ("point.toml", "offline.toml", "synthetic.py"):
+        shutil.copy(EXAMPLES / name, examples)
+    subprocess.run([sys.executable, "examples/synthetic.py"], check=True, cwd=tmp_path)
+    guide = (EXAMPLES.parent / "docs/guide/components.md").read_text()
+    blocks = re.findall(r"```python\n(.*?)```", guide, re.DOTALL)
+    assert len(blocks) == 2
+    script = tmp_path / "guide.py"
+    script.write_text("\n".join(blocks))
+    subprocess.run([sys.executable, str(script)], check=True, cwd=tmp_path)
+
+
+def test_dictionary_and_annotations():
+    import ast
+    import re
+
+    from stradacast.products import ROAD_FIELDS, WEATHER_FIELDS
+
+    root = EXAMPLES.parent
+    dictionary = (root / "docs/guide/data.md").read_text().lower()
+    names = set(re.findall(r"[a-z][a-z0-9_]*", dictionary))
+    assert (WEATHER_FIELDS | ROAD_FIELDS) <= names
+    for file in (root / "src/stradacast").glob("*.py"):
+        tree = ast.parse(file.read_text())
+        for item in tree.body:
+            for f in item.body if isinstance(item, ast.ClassDef) else [item]:
+                if (
+                    not isinstance(f, ast.FunctionDef)
+                    or f.name.startswith("_")
+                    and f.name != "__init__"
+                ):
+                    continue
+                args = f.args
+                params = [
+                    *args.posonlyargs,
+                    *args.args,
+                    *args.kwonlyargs,
+                    args.vararg,
+                    args.kwarg,
+                ]
+                assert all(
+                    arg.annotation
+                    for arg in params
+                    if arg and arg.arg not in ("self", "cls")
+                ), (file.name, f.name)
+                if f.name != "__init__":
+                    assert f.returns, (file.name, f.name)

@@ -64,3 +64,21 @@ variables = ["surface_temperature", "state"]
 :members:
 :undoc-members:
 ```
+
+## Failed runs and resource checks
+
+`validate` returns a disk estimate in bytes. It checks available space in the output directory or its nearest existing parent. It includes the final state payload, a 1 MiB staging allowance and the sum of simultaneous temporary forcing spills. It excludes downloaded assets, static preparation, actual compression, published forecast arrays and other concurrent writes. Leave additional headroom on the local volume. A successful preflight cannot reserve capacity or guarantee completion.
+
+CLI failures emit a JSON record on stderr with stage, category, inputs, message and remedy. Each progress record is a separate line. Set execution.log_level to DEBUG, INFO, WARNING or ERROR. Argument errors use exit status 2 and the arguments stage. Other failures use status 1 and the requested command as stage. Normal completion uses 0. The CLI suppresses sensitive error details. Keep configuration and local paths free of credentials.
+
+| Category | Python exception | Typical response |
+|---|---|---|
+| configuration | ValueError, including validation errors | Correct the named fields or command arguments. Check that numerical steps divide 300 seconds. |
+| inputs | stradacast.grib.InputError | Restore a complete cycle, grid and native members. Identify duplicates by message metadata. |
+| acquisition | stradacast.ogd.AcquisitionError | Confirm cycle availability or explicitly configure the local loader. |
+| storage | stradacast.storage.StorageError or an out-of-space write | Check the checkpoint and network versions. Select a volume with enough space and retry. |
+| simulation | stradacast.physics.SimulationError | Check state bounds, mass budgets, stability and forcing validity. |
+| filesystem | OSError | Check paths and permissions. Prepare the configured network if it has no current version. |
+| internal | Unexpected exception | Reproduce with a minimal example and retain the software version. |
+
+In Python, catch InputError before ValueError. After failure, read the existing CURRENT pointer only if one was previously published. Never read a staging directory as a forecast.

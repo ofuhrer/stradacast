@@ -26,7 +26,7 @@ from .geography import grid_map
 from .grib import Request
 from .metadata import quality
 from .ogd import checksum
-from .physics import STATE, ColumnModel, Model
+from .physics import STATE, ColumnModel, Model, parameters
 from .products import (
     FLAGS,
     PROCESSES,
@@ -50,11 +50,14 @@ class Cycle:
     mapping: np.ndarray
     decoded: xr.Dataset | None = None
 
+    def bytes_per_cell(self) -> int:
+        fields = 360 if self.request.advanced else 28
+        return 8 * fields * len(self.request.members) * (self.request.hours + 1)
+
     def decode(self, budget: int, scratch: Path) -> None:
         """Normalize native cells once, spilling large selections into local arrays."""
         selected = np.unique(self.mapping)
-        fields = 360 if self.request.advanced else 28
-        unit = 8 * fields * len(self.request.members) * (self.request.hours + 1)
+        unit = self.bytes_per_cell()
         batch = max(1, budget // unit)
         if len(selected) <= batch:
             self.decoded = normalized(self.request, self.inventory, selected)
@@ -236,6 +239,41 @@ def _write_batch(
                 write(f"{scenario}/events", start, events)
 
 
+def _disk_plan(
+    cfg: Config, cycles: list[Cycle], resources: Resources, count: int
+) -> dict[str, int]:
+    """Account for simultaneous forcing spills and final state before any integration."""
+    volume = cfg.output.path
+    while not volume.exists() and volume.parent != volume:
+        volume = volume.parent
+    if not volume.is_dir():
+        raise StorageError("Output path must be a local directory")
+    available = shutil.disk_usage(volume).free
+    state = (
+        count
+        * len(cfg.execution.scenarios)
+        * len(cycles[-1].request.members)
+        * len(STATE)
+        * 8
+    )
+    spill = 0
+    for cycle in cycles:
+        size = cycle.bytes_per_cell() * len(np.unique(cycle.mapping))
+        if size > resources.forcing_bytes_per_cycle:
+            spill += size
+    required = state + spill + 1024**2
+    if required > available:
+        raise StorageError(
+            f"Insufficient disk space on output volume. Need {required} bytes for checkpoint, spill allowance and staging, have {available}. Forecast arrays require extra space."
+        )
+    return dict(
+        available_bytes=available,
+        checkpoint_bytes=state,
+        estimated_spill_bytes=spill,
+        staging_reserve_bytes=1024**2,
+    )
+
+
 class Forecast:
     """Forecast entry point. A custom loader or model is optional."""
 
@@ -243,6 +281,14 @@ class Forecast:
         self, config: Config, loader: Loader | None = None, model: Model | None = None
     ):
         validate_output(config.output)
+        if model is None:
+            physical = config.physics
+            parameters(
+                getattr(physical, physical.material),
+                physical.material == "deck",
+                physical.step_seconds,
+            )
+            parameters(physical.deck, True, physical.step_seconds)
         self.config = config
         self.loader = loader
         self.model = model or ColumnModel(config.physics)
@@ -310,6 +356,7 @@ class Forecast:
             )
             return dict(
                 resources=asdict(resources),
+                disk=_disk_plan(self.config, cycles, resources, len(points)),
                 samples=len(points),
                 messages=[len(c.inventory) for c in cycles],
                 contract=key,
@@ -337,6 +384,7 @@ class Forecast:
                 len(points),
                 int(points.memory_usage(deep=True).sum()),
             )
+            disk = _disk_plan(cfg, cycles, resources, len(points))
             times = dict(
                 downscaling=0.0,
                 simulation=0.0,
@@ -396,6 +444,7 @@ class Forecast:
                         id=identifier,
                         experimental=True,
                         package_version=version("stradacast"),
+                        disk=disk,
                         revision=_source(),
                         init_time=r.cycle.isoformat(),
                         model=r.model,

@@ -1,0 +1,116 @@
+# Programmatic components
+
+## Run and read a single forecast
+
+From the project root first generate the offline stream with `python examples/synthetic.py`. Put the following in a Python script. Preparing creates an immutable geographic version. Retain that path to interpret the forecast after a different network becomes current.
+
+```python
+from datetime import UTC, datetime
+
+import geopandas as gp
+
+from stradacast import Forecast
+
+cycle = datetime(2026, 1, 1, tzinfo=UTC)
+job = Forecast.from_config("examples/offline.toml", execution={"threads": 1})
+network = job.prepare()
+plan = job.validate("ch1", cycle)
+print(plan["samples"], plan["disk"]["checkpoint_bytes"])
+result = job.run("ch1", cycle)
+assert result.metadata["network_version"] == network.name
+sites = gp.read_parquet(network / "samples.parquet")
+with result.open("natural/members") as data:
+    series = data.surface_temperature.isel(sample=0).load()
+    print(sites.iloc[0].sample_id, series.sizes)
+```
+
+Use `Forecast.from_config` for TOML composition. For a Python-only deployment construct `stradacast.config.Config` with typed settings or `Config.model_validate(mapping)` and pass it to `Forecast`. Resolve relative paths yourself for Python-only dictionaries. Use one explicit model and timezone-aware initialization instant per invocation. Plan and validate perform different checks. Planning resolves execution semantics without fetching data. Validation opens the prepared network and inventory, maps samples and checks restart, memory and local storage. It may download the requested cycle. Actual normalization and full field checks occur during execution.
+
+## Working with individual stages
+
+The following continuation runs the first sample batch from a cold start. The example retains native member IDs through classification and computes reductions before dropping members. A custom client must apply the support mask when using raw solver variables. Use Forecast.run for spin-up, checkpoint compatibility, automatic batching and atomic publication.
+
+```python
+import numpy as np
+
+from stradacast.downscaling import downscale
+from stradacast.forcing import inputs, normalized
+from stradacast.geography import grid_map
+from stradacast.physics import ColumnModel
+from stradacast.products import classify, select
+
+cfg = job.config
+request = cfg.plan("ch1", cycle)
+points = sites.iloc[:256].reset_index(drop=True)
+with inputs(request, cfg.weather) as inventory:
+    cells = grid_map(points, inventory, cfg.cache)
+    native = normalized(request, inventory, np.unique(cells))
+forcing = downscale(native, points, cells)
+column = ColumnModel(cfg.physics)
+road, state = column.simulate(
+    forcing, points, "natural", None, cfg.output.interval_minutes, 1
+)
+supported = points.supported.to_numpy()
+products = select(classify(road, supported), cfg.output, supported)
+np.testing.assert_array_equal(
+    products["members"].surface_temperature[0].values.astype("f4"), series.values
+)
+```
+
+Inventory keys identify field, lead and native member. Grid metadata is shared. Keep all reads inside the input context when using temporary caching. A native dataset uses cell, member and hour. A localized dataset uses sample, member and hour with additional five-minute exposure slots. The model returns sample, member and time in that order plus a separate double precision continuation array. The final state uses the field order in `stradacast.physics.STATE`. In-memory solver mass uses kg/m². Classification converts exported salt quantities to g/m², computes conditions and masks unsupported sites. Never initialize a new run from rounded member output.
+
+## Extension boundaries
+
+- Pass `loader=` to Forecast with an implementation of Loader. Return a validated GRIB inventory for the entire request. The built-in plugins share `stradacast.grib.index`. Keep file locations valid until all native fields have been decoded.
+- Pass `model=` with an implementation of Model. Maintain the ordered sample and member coordinates, state shape, required variables, units and time support. Change the model version when equations change. The current orchestrator accepts interchangeable kernels that share the column state contract.
+- At the component level, MemberPolicy defines distribution metadata, event fractions and continuous statistics. It operates on the complete native member dimension before export selection. The built-in workflow always uses EqualMembers. No learned weights or fitted calibration are loaded.
+
+## Interface reference
+
+```{automethod} stradacast.config.Config.load
+```
+
+```{automethod} stradacast.config.Config.plan
+```
+
+```{autofunction} stradacast.exposure.prepare
+```
+
+```{autofunction} stradacast.geography.prepare_samples
+```
+
+```{autofunction} stradacast.geography.grid_map
+```
+
+```{autoclass} stradacast.forcing.Loader
+:members: load
+:undoc-members:
+```
+
+```{autofunction} stradacast.forcing.inputs
+```
+
+```{autofunction} stradacast.forcing.normalized
+```
+
+```{autofunction} stradacast.downscaling.downscale
+```
+
+```{autoclass} stradacast.physics.Model
+:members: simulate
+:undoc-members:
+```
+
+```{autofunction} stradacast.products.classify
+```
+
+```{autofunction} stradacast.products.select
+```
+
+```{autoclass} stradacast.products.MemberPolicy
+:members: description, fraction, statistics
+:undoc-members:
+```
+
+```{autofunction} stradacast.products.event_products
+```

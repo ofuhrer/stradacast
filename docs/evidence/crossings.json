@@ -1,0 +1,28 @@
+{
+  "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+  "crossings_with_open_roads": {
+    "covered": 32,
+    "bridge": 28,
+    "tunnel": 2
+  },
+  "bridge_minus_lower_sample_m": [
+    4.597676111650344,
+    6.989102518900978,
+    10.105310670159213
+  ],
+  "different_sky_view": 28,
+  "max_distance_to_crossing_m": 46.92835312156535,
+  "masked_sites": 44,
+  "checks": {
+    "ch1": {
+      "cycle": "2026-12-17T12:00:00+00:00",
+      "masked_values": 3872,
+      "manifest_sha256_index": "61a5a623e85c086ff84bb998cbf247970eb65bd820d853b1748feaac091e17c6"
+    },
+    "ch2": {
+      "cycle": "2026-12-17T12:00:00+00:00",
+      "masked_values": 7392,
+      "manifest_sha256_index": "8bc9e03f8c75a97f457e29d6bfb69bbfff4f1bbad94b3e82829a3a6d0b9e745e"
+    }
+  }
+}

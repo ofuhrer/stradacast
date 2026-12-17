@@ -47,3 +47,9 @@ Member arrays carry units and sampling support, with [CF standard names](https:/
 Diagnostic weather fields include native_air_temperature and native_ground_temperature in °C at the mapped cell before height adjustment, local_lapse_rate in K/m and temperature_correction in K. Hour one holds the +1 h instantaneous forecast. Subsequent subhourly values are interpolated. Native fields refer to the source location on this time axis.
 
 Each summary references its denominator and coverage arrays. Named events also include the predicates, units and temporal support used to calculate them. Coverage is specific to each variable. A missing wind bearing, for example, can make crosswind unavailable even when the other weather fields are complete.
+
+## Coverage flags and provenance
+
+Each flag array in quality uses 0 for false and 1 for true. Read supported before interpreting any field. For coverage_reason use 0 for supported, 1 for a tunnel and 2 for a covered section. Mapping_uncertain marks an absolute altitude difference over 300 m or an ICON land fraction below 0.5. Terrain_incomplete and local_incomplete indicate missing or omitted horizon coverage. Missing_bearing means crosswind is undefined. Near_portal identifies an exposed interval next to a tunnel endpoint. Assumed_construction marks the use of a material assumption and deck_profile marks an active finite deck. All keys use lowercase.
+
+Preserve the run manifest, SHA256SUMS, matching network version and its network.json for audit. Use source_cell only with the exact grid identity in the run. Carry the recorded upstream attribution through to downstream views and preserve the source and version of any separately supplied geometry. Attribute the meteorological source to MeteoSwiss and the Swiss topographic products to the Federal Office of Topography swisstopo. Review each input provider's applicable terms for the intended redistribution. The project's software licence covers the source code.

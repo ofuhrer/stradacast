@@ -150,3 +150,98 @@ def test_history_missing(tmp_path, request_ch1):
     with pytest.raises(InputError, match="missing"):
         fc.run(req.model, req.cycle)
     assert not (tmp_path / "forecasts" / "CURRENT").exists()
+
+
+def test_structured_preflight(tmp_path, request_ch1, monkeypatch, capsys):
+    import logging
+    import shutil
+    from types import SimpleNamespace
+
+    from stradacast.physics import ColumnModel
+
+    req = request_ch1
+    file, path = case(tmp_path, req)
+    opts = [
+        "--config",
+        str(file),
+        "--model",
+        req.model,
+        "--init-time",
+        req.cycle.isoformat(),
+    ]
+    logger = logging.getLogger("stradacast")
+    previous = (logger.handlers[:], logger.level, logger.propagate)
+
+    def failure(stage, category):
+        assert main([stage, *opts]) == 1
+        err = capsys.readouterr().err
+        assert "do-not-echo" not in err
+        doc = json.loads(err.splitlines()[-1])
+        assert doc["stage"] == stage and doc["category"] == category
+        assert doc["inputs"] and doc["remedy"] and doc["message"]
+        assert previous == (logger.handlers, logger.level, logger.propagate)
+        return doc
+
+    assert failure("validate", "filesystem")["inputs"] == ["geography.network"]
+    fc = Forecast.from_config(file)
+    fc.prepare()
+    disk = fc.validate(req.model, req.cycle)["disk"]
+    assert disk["checkpoint_bytes"] == 2 * 11 * 8 and disk["estimated_spill_bytes"] == 0
+    with monkeypatch.context() as sandbox:
+        sandbox.setattr(shutil, "disk_usage", lambda volume: SimpleNamespace(free=1))
+        sandbox.setattr(
+            ColumnModel, "simulate", lambda *args: pytest.fail("Simulation started")
+        )
+        for stage in ["validate", "forecast"]:
+            report = failure(stage, "storage")
+            assert "Need" in report["message"] and report["inputs"] == ["output.path"]
+    assert not (tmp_path / "forecasts" / "CURRENT").exists()
+    path.write_bytes(
+        b"".join(
+            message for (key, h, m), message in fixture_messages(req) if key != "PS"
+        )
+    )
+    assert "PS" in failure("validate", "inputs")["message"]
+    file.write_text('[execution]\nthreads="do-not-echo"')
+    assert failure("forecast", "configuration")["inputs"] == ["execution.threads"]
+    with pytest.raises(SystemExit) as caught:
+        main(
+            [
+                "forecast",
+                "--config",
+                str(file),
+                "--model",
+                "ch1",
+                "--init-time",
+                "https://example.org/?Signature=do-not-echo",
+            ]
+        )
+    parser = capsys.readouterr().err
+    assert caught.value.code == 2 and "do-not-echo" not in parser
+    assert json.loads(parser)["inputs"] == ["--init-time"]
+
+
+def test_profile_stability_before_acquisition(tmp_path):
+    file = tmp_path / "unstable.toml"
+    file.write_text("[physics.deck]\nthickness_m=[0.0001,0.01,0.02,0.03]")
+    with pytest.raises(ValueError, match="unstable"):
+        Forecast.from_config(file)
+
+
+def test_cli_error_redaction_and_remedy():
+    from stradacast.cli import _diagnostic
+    from stradacast.ogd import AcquisitionError
+    from stradacast.physics import SimulationError
+
+    for error, category in [
+        (StorageError("Incompatible restart"), "storage"),
+        (SimulationError("unstable"), "simulation"),
+        (AcquisitionError("https://example.org?token=hidden"), "acquisition"),
+        (ValueError("Authorization: hidden"), "configuration"),
+        (OSError(28, "No space left on device"), "storage"),
+        (RuntimeError("hidden"), "internal"),
+    ]:
+        data = _diagnostic(error, "forecast")
+        assert data["category"] == category and "hidden" not in json.dumps(data)
+        if isinstance(error, StorageError):
+            assert data["inputs"] == ["execution.restart"]

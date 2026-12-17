@@ -1,13 +1,16 @@
 """One-shot command line interface. All timestamps include an explicit UTC offset."""
 
 import argparse
+import errno
 import json
 import logging
+import re
 import resource
 import sys
 from datetime import datetime
 from pathlib import Path
 from time import perf_counter
+from typing import NoReturn
 
 from pydantic import ValidationError
 
@@ -17,14 +20,134 @@ from .ogd import AcquisitionError
 from .physics import SimulationError
 from .storage import Result, StorageError, current
 
+_SENSITIVE = re.compile(
+    r"://|[?&]|signature|authorization|bearer|password|api[_-]?key|token|secret",
+    re.IGNORECASE,
+)
+
+
+def _safe(message: str) -> str:
+    if _SENSITIVE.search(message):
+        return "Sensitive details omitted. Check the configured input and access."
+    return message[:1200]
+
+
+def _diagnostic(exc: Exception, stage: str) -> dict:
+    """Provide stable routing fields without echoing untrusted arguments."""
+    category = "internal"
+    inputs = ["request"]
+    remedy = "Check the installed version and repeat with a minimal configuration."
+    message = "Processing failed."
+    for error, label, settings, suggestion in (
+        (
+            InputError,
+            "inputs",
+            ["weather", "model", "init_time"],
+            "Check model, cycle, members, lead range and required GRIB messages. Run validate.",
+        ),
+        (
+            AcquisitionError,
+            "acquisition",
+            ["weather", "cache"],
+            "Check source access and availability of the exact requested assets.",
+        ),
+        (
+            StorageError,
+            "storage",
+            ["output.path"],
+            "Check the output volume, available space and compatibility of saved versions.",
+        ),
+        (
+            SimulationError,
+            "simulation",
+            ["physics"],
+            "Check the material, time step, initial state and meteorological bounds.",
+        ),
+        (
+            ValueError,
+            "configuration",
+            ["config"],
+            "Correct the configuration and CLI overrides, then rerun validate.",
+        ),
+        (
+            OSError,
+            "filesystem",
+            ["config", "geography.network", "weather.path", "output.path"],
+            "Check local paths, permissions and available disk space.",
+        ),
+    ):
+        if isinstance(exc, error):
+            category, inputs, remedy = label, settings, suggestion
+            message = _safe(str(exc))
+            break
+    if isinstance(exc, ValidationError):
+        errors = exc.errors(
+            include_input=False, include_url=False, include_context=False
+        )
+        inputs = sorted(
+            {_safe(".".join(map(str, e["loc"])) or "config") for e in errors}
+        )
+        message = _safe(" | ".join(e["msg"] for e in errors))
+    elif isinstance(exc, StorageError):
+        if "restart" in message.lower():
+            inputs = ["execution.restart"]
+            remedy = "Select a checkpoint matching the network, model, cycle, member order, scenarios and parameters."
+        elif "network" in message.lower():
+            inputs = ["geography.network"]
+            remedy = "Run prepare for the requested geography and retry."
+    elif isinstance(exc, OSError):
+        if exc.errno == errno.ENOSPC:
+            category = "storage"
+            remedy = (
+                "Free space on the affected volume or select a larger local volume."
+            )
+        message = exc.strerror or "Local file operation failed."
+        if (
+            isinstance(exc, FileNotFoundError)
+            and exc.filename
+            and Path(exc.filename).name == "CURRENT"
+        ):
+            inputs = ["output.path" if stage == "inspect" else "geography.network"]
+            remedy = (
+                "Select a completed run."
+                if stage == "inspect"
+                else "Run prepare with the same configuration before forecasting."
+            )
+    return dict(
+        stage=stage,
+        category=category,
+        inputs=inputs,
+        message=_safe(message),
+        remedy=remedy,
+    )
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        # Argparse normally prints the full invalid value, including signed URLs.
+        options = sorted(
+            set(re.findall(r"--[a-z]+(?:-[a-z]+)*", message))
+            & set(self._option_string_actions)
+        )
+        report = dict(
+            stage="arguments",
+            category="configuration",
+            inputs=options or ["command"],
+            message="Missing or invalid command-line arguments.",
+            remedy=f"Run {self.prog} --help for accepted options and value types.",
+        )
+        self.exit(2, json.dumps(report) + "\n")
+
 
 class _Formatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        return json.dumps(dict(level=record.levelname, message=record.getMessage()))
+        return json.dumps(
+            dict(level=record.levelname, message=_safe(record.getMessage()))
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="stradacast", description="Experimental ensemble road weather forecasts"
     )
     commands = parser.add_subparsers(dest="stage", required=True)
@@ -41,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
             cmd.add_argument("--threads", type=int)
     args = parser.parse_args(argv)
     start = perf_counter()
+    logger = logging.getLogger("stradacast")
+    previous = logger.handlers[:], logger.level, logger.propagate
     try:
         overrides = {
             k: v
@@ -48,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
             if k in ("hours", "control", "threads") and v is not None
         }
         fc = Forecast.from_config(args.config, execution=overrides)
-        logger = logging.getLogger("stradacast")
+        logger.propagate = False
         handler = logging.StreamHandler(sys.stderr)
         handler.setFormatter(_Formatter())
         logger.handlers[:] = [handler]
@@ -84,33 +209,13 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(data))
         return 0
     except Exception as exc:
-        category = "internal"
-        message = "Processing failed. Inspect the inputs using the Python API."
-        for error, label in [
-            (InputError, "inputs"),
-            (AcquisitionError, "acquisition"),
-            (StorageError, "storage"),
-            (SimulationError, "simulation"),
-            (ValueError, "configuration"),
-            (OSError, "filesystem"),
-        ]:
-            if isinstance(exc, error):
-                category = label
-                message = str(exc)
-                break
-        if isinstance(exc, ValidationError):
-            message = str(
-                exc.errors(
-                    include_input=False, include_url=False, include_context=False
-                )
-            )
-        if "://" in message:
-            message = "Request failed. Check the configured source and access."
-        print(
-            json.dumps(dict(stage=args.stage, category=category, message=message)),
-            file=sys.stderr,
-        )
+        print(json.dumps(_diagnostic(exc, args.stage)), file=sys.stderr)
         return 1
+    finally:
+        handlers, level, propagate = previous
+        logger.handlers[:] = handlers
+        logger.setLevel(level)
+        logger.propagate = propagate
 
 
 if __name__ == "__main__":

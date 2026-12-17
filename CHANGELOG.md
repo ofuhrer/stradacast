@@ -10,4 +10,5 @@
 - Parameter version 2 fixes sparse overrides of heavy asphalt, concrete and bridge decks. Compare archived resolved profiles before rerunning. If the material differs, regenerate affected checkpoints. To reproduce version 1 parameters, specify the complete material recorded in that manifest.
 - A single ensemble policy now covers continuous statistics, conditions, states and joint events. Invalid member coordinates are rejected before selection.
 - Added offline cohort selection, paired model comparisons, issue-time persistence and wetness, ice and snow event verification. Select a cohort before passing private tables to the report CLI.
+- Preflight checks minimum checkpoint and temporary storage and validates material stability. CLI errors include affected inputs and a remedy. A tested Python guide covers both orchestration and individual components.
 - National throughput and independent skill remain unverified. No operational release.

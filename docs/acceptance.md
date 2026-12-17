@@ -12,14 +12,15 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 2 | DATA-04, DATA-05, DATA-06, DATA-07 | Checked | [Loader equivalence](../tests/test_loader_equivalence.py) uses simulated discovery and real GRIB decoding. [Live audit](decisions/002-forcing.md) covers a short cycle. |
 | 2 | DATA-08, STORE-01 | Checked | [Missing fields, duplicates, incompatible grids and spill](../tests/test_inputs.py) and [failed-run isolation](../tests/test_workflow.py). |
 | 2 | RUN-01, RUN-02, CFG-01 | Checked | [Explicit invocations](../tests/test_loader_equivalence.py) and [config validation](../tests/test_inputs.py). |
-| 2 | RUN-03 | Partial | [CLI errors](../src/stradacast/cli.py) and [preflight](../tests/test_metadata.py) cover common failures. Exhaustive remediation and interruption paths are unverified. |
+| 2 | RUN-03 | Checked | [CLI failures and preflight](../tests/test_workflow.py) cover invalid settings, missing fields, checkpoint incompatibility, secret redaction and disk exhaustion. Forecast array compression remains unknown before execution. |
 | 2 | ARCH-02 | Checked | [Platform builds](builds.md) and [CI](../.github/workflows/test.yml). |
 | 2 | CONV-01, CONV-02 | Checked | [Coordinates, UTC, units and field names](guide/data.md) with [array checks](../tests/test_metadata.py). |
-| 2 | QA-01, QA-04 | Partial | [Build checks](builds.md), [dependency proposals](../.github/dependabot.yml) and [advisory audit](evidence/advisories.json). Full interface and redistribution review remains open. |
+| 2 | QA-01 | Checked | [Annotations and isolated execution](../tests/test_examples.py), [numerical checks](../tests/test_physics.py), [documented constants](guide/materials.md) and [CI](../.github/workflows/test.yml). |
+| 2 | QA-04 | Partial | [Build checks](builds.md), [dependency proposals](../.github/dependabot.yml) and [advisory audit](evidence/advisories.json). Full redistribution review remains open. |
 | 2 | REL-02 | Checked | Public repository and [BSD-3-Clause](../LICENSE). |
 | 3 | DATA-02, GEO-01, GEO-05, OUT-02 | Checked | [Two-country pilot](pilot.md) and [point and cache tests](../tests/test_geography.py) cover preparation and reuse. |
 | 3 | GEO-02 | Checked | [Short bridge and length conservation](../tests/test_geography.py). |
-| 3 | GEO-04 | Partial | [Structure and portal tests](../tests/test_geography.py) and [masked probabilities](../tests/test_products.py). Complex stacked exposure needs field review. |
+| 3 | GEO-04 | Checked | [Structure and portal tests](../tests/test_geography.py) and [masked probabilities](../tests/test_products.py). [Regional audit](evidence/crossings.json) covers 62 grade-separated crossings including 28 distinct deck and lower-road exposures. |
 | 3 | GEO-06 | Partial | [High roads in GR and ID subset](evidence/selection.json). National vector counts exist. A complete national terrain preparation remains untested. |
 | 4 | GEO-03, SCI-04 | Checked | [Mapped inversions](evidence/profiles.json) and [synthetic profile checks](../tests/test_metadata.py). Sensitivity only. |
 | 4 | SCI-01 | Checked | [Model interface](../src/stradacast/physics.py) and [uncoupled comparison](comparison.md). |
@@ -51,7 +52,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 7 | PERF-01, PERF-02 | Pending | [Workloads](../benchmarks/WORKLOADS.md) define the two national timing targets. Neither has been measured. |
 | 7 | PERF-04, PERF-05 | Checked | [Thread results](pilot.md) and [batch planning](../tests/test_resources.py) on regional workloads. No hard process memory guarantee. |
 | 8 | PROD-01, QA-02, QA-03 | Checked | [Source builds](builds.md), [CI](../.github/workflows/test.yml) and [combined coverage](evidence/coverage.json). |
-| 8 | DOC-01 | Partial | [User guide](guide/usage.md), [dictionary](guide/data.md) and [developer notes](guide/development.md). [Material assumptions](guide/materials.md) documented. Complete reference for the programmatic components remains open. |
+| 8 | DOC-01 | Checked | [User guide](guide/usage.md), [dictionary](guide/data.md) and [developer notes](guide/development.md). [Material assumptions](guide/materials.md) documented. [Component guide](guide/components.md) exercised in [offline tests](../tests/test_examples.py). |
 | 8 | DOC-02 | Checked | [Runnable examples and full plan validation](../tests/test_examples.py). National execution remains separate. |
 | 8 | REL-03, REL-04 | Partial | [Development changes](../CHANGELOG.md) and [versioned files](../src/stradacast/storage.py). No tagged releases or 1.0 compatibility history. |
 | 8 | REL-05 | Deferred | [Local distribution checks](builds.md). Publication restricted to public source by the owner. |
