@@ -85,12 +85,10 @@ def normalized(
             "unresolved",
         )
     }
-    for h in range(request.hours + 1):
+    for h in range(1, request.hours + 1):
         for m in request.members:
             for f in INSTANT:
                 data[f][:, m, h] = messages[f, h, m].read(indices)
-            if not h:
-                continue
             bounds = {}
             for f in INTERVAL:
                 x, err = interval(messages, f, h, m, indices)
@@ -127,6 +125,11 @@ def normalized(
             data["ASWDIFD_S"][:, m, h] = total - beam
             data["precipitation_residual"][:, m, h] = p
             data["unresolved"][:, m, h] = np.where(p > tol, p, 0)
+    # The left boundary is an integration aid, never an ICON analysis.
+    # Repeat the first prediction for instantaneous values only. Amounts
+    # and fluxes at index 1 already describe the full first hour.
+    for f in INSTANT:
+        data[f][:, :, 0] = data[f][:, :, 1]
     for f, x in data.items():
         if f != "SNOWLMT" and not np.isfinite(x[..., int(f not in INSTANT) :]).all():
             raise InputError(f"Nonfinite {f}")
@@ -145,9 +148,12 @@ def normalized(
                 )
             else:
                 x = np.empty((*shape, 80))
-                for h in range(request.hours + 1):
+                for h in range(1, request.hours + 1):
                     for m in request.members:
                         for k in levels:
                             x[:, m, h, k - 1] = messages[f"{f}:{k}", h, m].read(indices)
+                x[:, :, 0, :] = x[:, :, 1, :]
+                if not np.isfinite(x).all():
+                    raise InputError(f"Nonfinite profile {f}")
                 ds[f] = ((*dims, "level"), x)
     return ds

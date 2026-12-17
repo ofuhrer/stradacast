@@ -113,12 +113,21 @@ def downscale(
     if "HHL" in native:
         h = native.HHL.values
         z = (h[:, :-1] + h[:, 1:]) / 2
-        if np.any(np.diff(z, axis=-1) >= 0):
+        if not np.isfinite(h).all() or np.any(np.diff(h, axis=-1) >= 0):
             raise ValueError("Nonmonotonic interface heights")
         base = native.T.values
         depth = (z[:, -5] - z[:, -1])[:, None, None]
         lapse = np.clip((base[..., -5] - base[..., -1]) / depth, -0.01, 0.01)[match]
         humidity = native.QV.values
+        if (
+            not np.isfinite(base).all()
+            or np.any(base <= 0)
+            or not np.isfinite(humidity).all()
+            or np.any((humidity < 0) | (humidity >= 1))
+            or not np.isfinite(native.P.values).all()
+            or np.any(native.P.values <= 0)
+        ):
+            raise ValueError("Invalid T, QV or P profile")
         gradient = ((humidity[..., -5] - humidity[..., -1]) / depth)[match]
         q = np.clip(q + gradient * np.clip(dz, -300, 300), 0.5 * q, 1.5 * q)
         prof = wet_bulb(base, native.P.values, humidity)
@@ -143,6 +152,10 @@ def downscale(
     bearing = np.deg2rad(points.bearing.to_numpy(dtype=float)[:, None, None])
     limit = v("SNOWLMT")
     fields = {
+        "native_air_temperature": ta - K0,
+        "native_ground_temperature": v("T_G") - K0,
+        "temperature_correction": np.broadcast_to(correction, t.shape),
+        "local_lapse_rate": np.broadcast_to(lapse, t.shape),
         "air_temperature": t - K0,
         "ground_temperature": v("T_G") + correction - K0,
         "dew_point": td,

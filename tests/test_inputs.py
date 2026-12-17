@@ -19,9 +19,9 @@ def test_local(gribs, request_ch1, monkeypatch):
     x = index(request_ch1, files(gribs.parent))
     np.testing.assert_allclose(interval(x, "ASOD_S", 2, 0)[0], 300)
     np.testing.assert_allclose(interval(x, "TOT_PREC", 2, 0)[0], 0.2, atol=1e-6)
-    assert x["T_2M", 0, 0].read(np.array([2])).tolist() == [272.0]
+    assert x["T_2M", 1, 0].read(np.array([2])).tolist() == [273.0]
     with pytest.raises(InputError, match="out of bounds"):
-        x["PS", 0, 0].read(np.array([-1]))
+        x["PS", 1, 0].read(np.array([-1]))
     with pytest.raises(InputError, match="Duplicate"):
         index(request_ch1, [gribs, gribs])
     with pytest.raises(InputError, match="missing T_2M"):
@@ -32,7 +32,7 @@ def test_local(gribs, request_ch1, monkeypatch):
 
 def test_grid(tmp_path, request_ch1):
     path = tmp_path / "wrong"
-    path.write_bytes(encode("PS", 0, 0) + encode("CLAT", 0, 0, grid="b" * 32))
+    path.write_bytes(encode("PS", 1, 0) + encode("CLAT", 0, 0, grid="b" * 32))
     with pytest.raises(InputError, match="Incompatible grid"):
         index(request_ch1, [path])
 
@@ -162,3 +162,25 @@ def test_native_spill_matches_memory(tmp_path, gribs, request_ch1, monkeypatch):
     )
     with pytest.raises(StorageError, match="temporary forcing"):
         disk.decode(1, tmp_path / "nospace")
+
+
+def test_positive_leads_only(tmp_path, request_ch1, gribs, monkeypatch):
+    from stradacast import grib
+    from stradacast.forcing import normalized
+
+    extra = tmp_path / "analysis"
+    extra.write_bytes(encode("T_2M", 0, 0, grid="b" * 32) + encode("PS", 0, 0))
+    expected = index(request_ch1, [gribs])
+    assert index(request_ch1, [extra, gribs]) == expected
+    assert all(h > 0 or f in grib.GRID for f, h, _ in expected)
+    ds = normalized(request_ch1, expected, np.array([1, 3]))
+    for f in grib.INSTANT:
+        np.testing.assert_equal(ds[f].values[..., 0], ds[f].values[..., 1])
+    for f in grib.INTERVAL:
+        assert np.isnan(ds[f].values[..., 0]).all()
+    np.testing.assert_allclose(ds.TOT_PREC.values[..., 1], 0.2, atol=1e-6)
+    monkeypatch.setattr(grib, "fetch", lambda *args: args)
+    for adv in (False, True):
+        for model in grib.MODELS:
+            request = replace(request_ch1, model=model, advanced=adv, control=False)
+            assert all(len(x) == 4 or x[4] > 0 for x in request.download(tmp_path))

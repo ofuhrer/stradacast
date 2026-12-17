@@ -240,8 +240,12 @@ class Config(Settings):
         if (e.initialization == "spinup") != bool(e.history):
             raise ValueError("Only spinup mode requires history")
         if len(
-            {k for r in o.reductions for k in (r.name, r.name + "_count")}
-        ) != 2 * len(o.reductions):
+            {
+                k
+                for r in o.reductions
+                for k in (r.name, r.name + "_count", r.name + "_coverage")
+            }
+        ) != 3 * len(o.reductions):
             raise ValueError("Duplicate reduction")
         if len({r.variable for r in o.by_variable}) != len(o.by_variable):
             raise ValueError("Duplicate statistic target")

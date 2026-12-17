@@ -9,7 +9,7 @@ import numpy as np
 from stradacast.grib import FIELDS, GRID, GUST, MEANS, MODELS, SUMS, Request
 
 
-def encode(field, lead, member, model="ch1", grid="a" * 32, hour=0):
+def encode(field, lead, member, model="ch1", grid="a" * 32, hour=0, overrides=None):
     code = next(k for k, v in FIELDS.items() if v == field)
     g = ec.codes_grib_new_from_samples("GRIB2")
     try:
@@ -66,7 +66,7 @@ def encode(field, lead, member, model="ch1", grid="a" * 32, hour=0):
             "GRAU_GSP": 0,
             "VMAX_10M": 6,
         }[field]
-        values = np.full(16, v, dtype=float)
+        values = np.full(16, (overrides or {}).get(field, v), dtype=float)
         if field == "CLAT":
             values += np.arange(16) // 4 * 0.01
         if field == "CLON":
@@ -77,12 +77,22 @@ def encode(field, lead, member, model="ch1", grid="a" * 32, hour=0):
         ec.codes_release(g)
 
 
-def fixture_messages(r):
+def fixture_messages(r, overrides=None):
     for f in GRID:
         yield (f, 0, 0), encode(f, 0, 0, r.model)
     for f, h in r.fields():
         for m in reversed(r.members):
-            yield (f, h, m), encode(f, h, m, r.model, hour=r.cycle.hour)
+            yield (
+                (f, h, m),
+                encode(
+                    f,
+                    h,
+                    m,
+                    r.model,
+                    hour=r.cycle.hour,
+                    overrides=overrides(m) if overrides else None,
+                ),
+            )
 
 
 if __name__ == "__main__":

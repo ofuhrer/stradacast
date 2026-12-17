@@ -146,3 +146,29 @@ def test_corrupt_cache(tmp_path, request_ch1, gribs):
     p.write_bytes(b"damaged")
     with pytest.raises(ValueError, match="damaged network"):
         prepare(cfg, tmp_path)
+
+
+def test_portal_survives_road_filters(tmp_path, monkeypatch):
+    from stradacast import geography
+
+    roads = gp.GeoDataFrame(
+        dict(
+            UUID=["approach", "tube"],
+            OBJEKTART=["8m Strasse", "Autostrasse"],
+            BELAGSART="Hart",
+            BEFAHRBARK="Wahr",
+            KUNSTBAUTE=["Keine", "Tunnel"],
+        ),
+        geometry=[
+            sh.LineString([(a, 0, 500), (b, 0, 500)]) for a, b in [(0, 200), (200, 400)]
+        ],
+        crs=2056,
+    )
+    (tmp_path / "index.json").write_text('[{"bbox":[0,0,400,1]}]')
+    monkeypatch.setattr(geography, "compact_roads", lambda cache: tmp_path)
+    monkeypatch.setattr(geography, "_partition", lambda *args: roads)
+    selected, p = geography.prepare_samples(
+        Geography(road_ids=("approach",), categories=("8m Strasse",)), tmp_path
+    )
+    assert list(selected.road_id) == ["approach"]
+    assert list(p.sort_values("distance_m").portal) == [False, True]

@@ -13,9 +13,21 @@ from stradacast.storage import Result
 
 from .scores import holdout
 
+BASELINES = {
+    "ground_temperature": "height-adjusted ICON ground",
+    "air_temperature": "height-adjusted ICON 2 m air",
+    "native_ground_temperature": "native ICON ground",
+    "native_air_temperature": "native ICON 2 m air",
+}
+
 
 def extract(
-    run: Result, network: Path, register: pd.DataFrame, scenario: str, lead: int
+    run: Result,
+    network: Path,
+    register: pd.DataFrame,
+    scenario: str,
+    lead: int,
+    baseline: str = "ground_temperature",
 ):
     """Extract one forecast per site at one hourly lead. Never use observations here."""
     meta = run.metadata
@@ -69,12 +81,18 @@ def extract(
             )
 
     road = values(scenario, "pavement_temperature")
-    ground = values("weather", "ground_temperature")
+    if baseline not in BASELINES:
+        raise ValueError("Unknown temperature baseline")
+    reference = values("weather", baseline)
     out = mapping[["site", "lineage"]].reset_index(drop=True)
     out["time"] = when
     out["forecast_minutes"] = 0
-    out["complete"] = np.isfinite(road).all(axis=1) & np.isfinite(ground).all(axis=1)
-    out["baseline"] = ground.mean(axis=1)
+    out["complete"] = np.isfinite(road).all(axis=1) & np.isfinite(reference).all(axis=1)
+    out["baseline"] = reference.mean(axis=1)
+    out["baseline_name"] = BASELINES[baseline] + " ensemble mean"
+    out["run_id"] = meta["id"]
+    out["issue_time"] = meta["issue_time"]
+    out["init_time"] = pd.Timestamp(meta["init_time"])
     out["reserved_site"] = out.lineage.map(holdout)
     for member, column in enumerate(road.T):
         out[f"m{member}"] = column
@@ -88,6 +106,7 @@ def replay(
     destination: Path,
     scenario: str,
     lead: int,
+    baseline: str = "ground_temperature",
 ):
     """Pin experiments by run ID. Mixing models or initialization strategies is an error."""
     if not paths:
@@ -121,7 +140,7 @@ def replay(
                     or checksum(item) != expected
                 ):
                     raise ValueError("Run checksum mismatch")
-        frames.append(extract(run, network, sites, scenario, lead))
+        frames.append(extract(run, network, sites, scenario, lead, baseline))
         records.append(
             dict(
                 run=meta["id"],
@@ -139,7 +158,7 @@ def replay(
         status="retrospective only",
         target="pavement_temperature",
         units="degC",
-        baseline="elevation-adjusted ICON ground temperature ensemble mean",
+        baseline=BASELINES[baseline] + " ensemble mean",
         model=meta["model"],
         members=len(meta["expected_members"]),
         scenario=scenario,
@@ -159,11 +178,20 @@ def main():
     parser.add_argument("--register", type=Path, required=True)
     parser.add_argument("--scenario", default="natural")
     parser.add_argument("--lead", type=int, required=True)
+    parser.add_argument(
+        "--baseline", choices=tuple(BASELINES), default="ground_temperature"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("runs", type=Path, nargs="+")
     args = parser.parse_args()
     replay(
-        args.runs, args.network, args.register, args.output, args.scenario, args.lead
+        args.runs,
+        args.network,
+        args.register,
+        args.output,
+        args.scenario,
+        args.lead,
+        args.baseline,
     )
 
 

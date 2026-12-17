@@ -1,0 +1,44 @@
+[
+  {
+    "cycle": "2026-12-17T12:00:00+00:00",
+    "model": "ch1",
+    "network": "f587a1d307399da98b76394e1aa3e9b9dfffecb467fb244ce38dc46093c5b72f",
+    "cells": 112,
+    "inverted_cells": 84,
+    "all": {
+      "samples": 10131,
+      "mean_absolute_change_K": 0.24655929869168106,
+      "max_absolute_change_K": 2.182276852662824,
+      "subzero_switches": 0,
+      "max_absolute_terrain_offset_m": 255.38207773879924
+    },
+    "inverted": {
+      "samples": 9082,
+      "mean_absolute_change_K": 0.26081608394258027,
+      "max_absolute_change_K": 2.182276852662824,
+      "subzero_switches": 0,
+      "max_absolute_terrain_offset_m": 213.57488525444955
+    }
+  },
+  {
+    "cycle": "2026-12-17T12:00:00+00:00",
+    "model": "ch2",
+    "network": "f587a1d307399da98b76394e1aa3e9b9dfffecb467fb244ce38dc46093c5b72f",
+    "cells": 41,
+    "inverted_cells": 25,
+    "all": {
+      "samples": 10131,
+      "mean_absolute_change_K": 0.5204204120145584,
+      "max_absolute_change_K": 5.00826417834503,
+      "subzero_switches": 0,
+      "max_absolute_terrain_offset_m": 400.96792422866565
+    },
+    "inverted": {
+      "samples": 8569,
+      "mean_absolute_change_K": 0.5090291086981735,
+      "max_absolute_change_K": 5.00826417834503,
+      "subzero_switches": 0,
+      "max_absolute_terrain_offset_m": 349.9703794732163
+    }
+  }
+]

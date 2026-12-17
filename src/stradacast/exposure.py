@@ -18,7 +18,8 @@ from .swiss import tiles
 AZIMUTHS = np.arange(0, 360, 15)
 TERRAIN_M = np.geomspace(15, 3000, 70)
 LOCAL_M = np.geomspace(3, 200, 64)
-VERSION = "lv95-rays-2"
+RAY_VERSION = "lv95-rays-2"
+VERSION = RAY_VERSION + "-portals-2"
 
 
 def horizon(
@@ -81,7 +82,7 @@ def exposure(
         for ix in groups.values():
             for surf in [False, True] if mode == "surface" else [False]:
                 paths = _tile_list(xyz[ix], cache, surf)
-                h = hashlib.sha256(f"{VERSION}/{surf}".encode())
+                h = hashlib.sha256(f"{RAY_VERSION}/{surf}".encode())
                 h.update(xyz[ix].tobytes())
                 for p in paths:
                     if p.name not in sources:

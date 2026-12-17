@@ -12,7 +12,7 @@ small{color:#48616b}table{border-collapse:collapse;background:white;width:100%;t
 <script>
 const data=DATA_SLOT;
 const get=id=>document.getElementById(id), group=get('group');
-get('label').textContent=data.label;
+get('label').textContent=data.label+' · '+data.comparator;
 get('counts').textContent=Object.entries(data.inclusion).map(([k,v])=>k+' '+v).join(' · ');
 for(const key of Object.keys(data.scores))group.add(new Option(key,key));
 function circle(svg,x,y,r,color,title){

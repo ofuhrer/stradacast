@@ -65,6 +65,10 @@ def report(
 ) -> dict:
     columns = [f"m{i}" for i in range(expected)]
     f = f.copy()
+    if "baseline_name" in f and (
+        f.baseline_name.isna().any() or f.baseline_name.nunique() != 1
+    ):
+        raise ValueError("Require one named comparator per report")
     if "reserved_site" in f and f["reserved_site"].fillna(True).any():
         raise ValueError(
             "Separate reserved sites before producing an exploratory scorecard"
@@ -93,6 +97,10 @@ def report(
             )
     data = dict(
         label=label,
+        comparator=str(f.baseline_name.iloc[0])
+        if "baseline_name" in f
+        else "supplied baseline",
+        runs=sorted(f.run_id.unique().tolist()) if "run_id" in f else [],
         protocol=hashlib.sha256(
             Path(__file__).with_name("PROTOCOL.md").read_bytes()
         ).hexdigest(),

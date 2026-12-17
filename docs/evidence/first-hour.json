@@ -1,0 +1,196 @@
+[
+  {
+    "model": "ch1",
+    "init_time": "2026-12-17T12:00:00+00:00",
+    "network": "f587a1d307399da98b76394e1aa3e9b9dfffecb467fb244ce38dc46093c5b72f",
+    "assets_before": 91,
+    "assets_after": 73,
+    "scenarios": {
+      "natural": {
+        "valid_trajectories_per_endpoint": [
+          111441,
+          111441
+        ],
+        "mean_absolute_change_K": [
+          0.295960060837867,
+          0.23265984893319033
+        ],
+        "max_absolute_change_K": [
+          2.565749406814575,
+          2.190028429031372
+        ],
+        "subzero_switches": [
+          10,
+          0
+        ],
+        "state_changes": [
+          0,
+          0
+        ]
+      },
+      "representative": {
+        "valid_trajectories_per_endpoint": [
+          111441,
+          111441
+        ],
+        "mean_absolute_change_K": [
+          0.29509202368579046,
+          0.2308906502191022
+        ],
+        "max_absolute_change_K": [
+          2.5595154762268066,
+          2.1647377014160156
+        ],
+        "subzero_switches": [
+          2,
+          0
+        ],
+        "state_changes": [
+          0,
+          0
+        ]
+      },
+      "preventive_salting": {
+        "valid_trajectories_per_endpoint": [
+          111441,
+          111441
+        ],
+        "mean_absolute_change_K": [
+          0.29509202368579046,
+          0.2308906502191022
+        ],
+        "max_absolute_change_K": [
+          2.5595154762268066,
+          2.1647377014160156
+        ],
+        "subzero_switches": [
+          2,
+          0
+        ],
+        "state_changes": [
+          0,
+          0
+        ]
+      },
+      "winter_maintenance": {
+        "valid_trajectories_per_endpoint": [
+          111441,
+          111441
+        ],
+        "mean_absolute_change_K": [
+          0.29509202368579046,
+          0.2308906502191022
+        ],
+        "max_absolute_change_K": [
+          2.5595154762268066,
+          2.1647377014160156
+        ],
+        "subzero_switches": [
+          2,
+          0
+        ],
+        "state_changes": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  {
+    "model": "ch2",
+    "init_time": "2026-12-17T12:00:00+00:00",
+    "network": "f587a1d307399da98b76394e1aa3e9b9dfffecb467fb244ce38dc46093c5b72f",
+    "assets_before": 91,
+    "assets_after": 73,
+    "scenarios": {
+      "natural": {
+        "valid_trajectories_per_endpoint": [
+          212751,
+          212751
+        ],
+        "mean_absolute_change_K": [
+          0.7457897494270808,
+          0.5947351313318794
+        ],
+        "max_absolute_change_K": [
+          3.8204548358917236,
+          3.393145203590393
+        ],
+        "subzero_switches": [
+          10,
+          0
+        ],
+        "state_changes": [
+          6,
+          23
+        ]
+      },
+      "representative": {
+        "valid_trajectories_per_endpoint": [
+          212751,
+          212751
+        ],
+        "mean_absolute_change_K": [
+          0.742508507452375,
+          0.5886460217904386
+        ],
+        "max_absolute_change_K": [
+          3.804227590560913,
+          3.3641560077667236
+        ],
+        "subzero_switches": [
+          7,
+          0
+        ],
+        "state_changes": [
+          1,
+          0
+        ]
+      },
+      "preventive_salting": {
+        "valid_trajectories_per_endpoint": [
+          212751,
+          212751
+        ],
+        "mean_absolute_change_K": [
+          0.742508507452375,
+          0.5886460217904386
+        ],
+        "max_absolute_change_K": [
+          3.804227590560913,
+          3.3641560077667236
+        ],
+        "subzero_switches": [
+          7,
+          0
+        ],
+        "state_changes": [
+          1,
+          0
+        ]
+      },
+      "winter_maintenance": {
+        "valid_trajectories_per_endpoint": [
+          212751,
+          212751
+        ],
+        "mean_absolute_change_K": [
+          0.742508507452375,
+          0.5886460217904386
+        ],
+        "max_absolute_change_K": [
+          3.804227590560913,
+          3.3641560077667236
+        ],
+        "subzero_switches": [
+          7,
+          0
+        ],
+        "state_changes": [
+          1,
+          0
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "canton": "GR",
+  "minimum_elevation_m": 1000,
+  "spacing_m": 100.0,
+  "categories": [
+    "Autobahn",
+    "Autostrasse",
+    "8m Strasse",
+    "10m Strasse"
+  ],
+  "samples": 984,
+  "supported": 835,
+  "roads": 413,
+  "sampled_length_m": 74812.02506839443,
+  "subset_roads": 25,
+  "identical_subset_samples": 60
+}

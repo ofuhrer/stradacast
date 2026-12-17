@@ -76,15 +76,15 @@ class Request:
         return range(1 if self.control else MODELS[self.model][1])
 
     def fields(self) -> Iterator[tuple[str, int]]:
-        for h in range(self.hours + 1):
-            for f in INSTANT + (INTERVAL if h else ()):
+        for h in range(1, self.hours + 1):
+            for f in INSTANT + INTERVAL:
                 yield f, h
 
     def download(self, root: Path) -> Iterator[Path]:
         yield fetch(root, self.model, self.cycle, "GRID")
         if self.advanced:
             yield fetch(root, self.model, self.cycle, "HHL")
-            for h in range(self.hours + 1):
+            for h in range(1, self.hours + 1):
                 for profile in ("T", "QV", "P"):
                     for eps in [False] if self.control else [False, True]:
                         yield fetch(root, self.model, self.cycle, profile, h, eps)
@@ -183,7 +183,7 @@ def _message(g: int, path: Path, request: Request) -> tuple[Key, Message] | None
         ):
             return None
         start, lead = num("startStep"), num("endStep")
-        if lead > request.hours or lead < 0 or (not lead and field in INTERVAL):
+        if not 1 <= lead <= request.hours:
             return None
         member = num("perturbationNumber")
         if request.control and member:
@@ -207,7 +207,7 @@ def _message(g: int, path: Path, request: Request) -> tuple[Key, Message] | None
         if (
             ec.codes_get(g, "stepType") != expected
             or start not in bounds
-            or num("stepUnits") not in ((1,) if lead else (0, 1))
+            or num("stepUnits") != 1
             or member not in request.members
         ):
             raise InputError(
@@ -281,7 +281,7 @@ def index(request: Request, paths: Iterable[Path]) -> dict[Key, Message]:
             (f"{f}:{k}", h, m)
             for f in ("T", "P", "QV")
             for k in range(1, N_LEVELS + 1)
-            for h in range(request.hours + 1)
+            for h in range(1, request.hours + 1)
             for m in request.members
         )
     for key in required:

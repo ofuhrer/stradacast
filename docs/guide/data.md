@@ -39,3 +39,11 @@ Summaries use equal member weights including the control, population standard de
 ## Optional diagnostics
 
 With diagnostics enabled, net_flux, net_radiation, sensible_heat, latent_heat, precipitation_heat, traffic_heat and deck_heat are interval-mean W/m² with positive input to the column. Precipitation_input, vapour_transfer, runoff, spray, ploughed and melt_net (lowercase keys) are amounts in mm water equivalent. Salt_added and salt_removed use g/m². Energy_error is in J/m² and water_error and salt_error in kg/m². These report numerical balances, separate from forecast errors against observations.
+
+## Interpreting metadata
+
+Member arrays carry units and sampling support, with [CF standard names](https://cfconventions.org/Data/cf-standard-names/current/build/cf-standard-name-table.html) for matching quantities. Precipitation_intensity (lowercase key) is the mean rate in mm/h. The manifest records the first and last output times, interval, spatial bounds, grid mapping and initialization history. The quality group gives source_cell (zero based), coverage_reason, missing_bearing, deck status and layer_depth in metres below the pavement top at each layer centre. Read the field list on layer_depth to distinguish the first pavement volume from the exposed skin.
+
+Diagnostic weather fields include native_air_temperature and native_ground_temperature in °C at the mapped cell before height adjustment, local_lapse_rate in K/m and temperature_correction in K. Hour one holds the +1 h instantaneous forecast. Subsequent subhourly values are interpolated. Native fields refer to the source location on this time axis.
+
+Each summary references its denominator and coverage arrays. Named events also include the predicates, units and temporal support used to calculate them. Coverage is specific to each variable. A missing wind bearing, for example, can make crosswind unavailable even when the other weather fields are complete.

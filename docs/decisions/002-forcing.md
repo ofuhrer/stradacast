@@ -39,3 +39,20 @@ Preserve the original numeric missing value as NaN and emit a separate diagnosti
 The regional workload exposed a failure missed by the total-minus-components audit. Differencing the +1 and +2 cumulative means in the same cycle yielded negative direct beam values beyond packing error at 354,989 CH1 and 174,000 CH2 cell-member pairs across their full native domains. The respective minima were −18.140625 and −13.765625 W/m². Both published shortwave sums still closed. The cause in the generating model is unknown.
 
 Validate raw closure first. Require nonnegative global and diffuse flux within packing bounds. Project the hourly direct estimate onto [0, global] and put the remainder into diffuse radiation before local shading. Export the change in W/m² as direct_adjustment. This preserves incoming energy on an exposed horizontal surface and changes how much can be shaded. It is a modelling choice with uncertain consequences for shaded sites. Reject inconsistent sums, absent fields and unacceptable negative totals. The negative beam test in tests/test_inputs.py checks both outcomes.
+
+## Forecast-only boundary, forcing version 2
+
+The 182-asset audit above describes revision `8d0ad1e`, which read instantaneous weather at lead zero. Use that revision to reproduce those inventory counts. Version 2 accepts only positive leads for atmospheric and ground weather, including profiles. The grid and interface heights remain static. Hour one holds instantaneous +1 h values constant back to initialization. A cold start sets every layer to the locally adjusted +1 h ground temperature and assumes empty stores. The first hour is therefore particularly uncertain. Thereafter, interpolate continuous fields between adjacent endpoints. Retain the native periods of fluxes, amounts and maxima.
+
+The [paired comparison](../evidence/first-hour.json) used the same 10,175 regional samples, cycle, hours, members and four scenarios. Each new run used 73 assets compared with 91 before, with identical hashes for shared files. Compare the two benchmark outputs for each system with `python tools/first_hour.py before.json after.json`. For the natural scenario the following values compare *forecasts with forecasts*. Differences do not establish skill.
+
+| System | Valid sample-member pairs per hour | Mean absolute skin change at +1 / +2 h (K) | Largest change at +1 h (K) | Crossings of 0 °C at +1 / +2 h | Changed state at +1 / +2 h |
+|---|---:|---:|---:|---:|---:|
+| CH1 | 111,441 | 0.296 / 0.233 | 2.566 | 10 / 0 | 0 / 0 |
+| CH2 | 212,751 | 0.746 / 0.595 | 3.820 | 10 / 0 | 6 / 23 |
+
+Discard earlier restart checkpoints. Rebuild the static network after the portal selection correction. Comparing the rebuilt Rhine and regional tables with the originals showed identical sample values and ordering for those selections.
+
+## Profile sensitivity
+
+Run `python tools/profiles.py examples/regional.toml 2026-12-17T12:00Z` after preparing the network and supplying the archived control forecasts including profiles. The [comparison](../evidence/profiles.json) uses 10,131 supported samples at +1 h. The fifth model level from the bottom was warmer than the lowest at 84 of 112 mapped CH1 cells and 25 of 41 CH2 cells. This simple inversion indicator does not resolve the full vertical structure. Switching from a fixed lapse rate to the local profile changed 2 m air temperature by a mean absolute 0.247 K for CH1 and 0.520 K for CH2. Maxima reached 2.182 K and 5.008 K. Both corrections are individually bounded at 5 K and can differ in sign. No sample switched sides of 0 °C in this comparison. Neither configuration has been independently validated.

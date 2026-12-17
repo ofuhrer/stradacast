@@ -1,6 +1,6 @@
 # StradaCast implementation evidence
 
-The [roadmap](ROADMAP.md) assigns the 105 requirements to phases. Green tests apply only to the recorded cases. Status as of 17 December 2026.
+The [acceptance ledger](docs/acceptance.md) links requirements to evidence and outstanding work. The [roadmap](ROADMAP.md) assigns the 105 requirements to phases. Green tests apply only to the recorded cases. Status as of 17 December 2026.
 
 | Phase | State | Evidence and remaining checks |
 |---|---|---|

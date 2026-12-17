@@ -24,16 +24,17 @@ from .exposure import network_manifest, prepare
 from .forcing import Inventory, Loader, inputs, normalized
 from .geography import grid_map
 from .grib import Request
+from .metadata import quality
 from .ogd import checksum
-from .physics import DIAGNOSTICS, STATE, ColumnModel, Model
+from .physics import STATE, ColumnModel, Model
 from .products import (
     FLAGS,
     PROCESSES,
     STATES,
     classify,
-    joint,
+    event_products,
     select,
-    units,
+    validate_output,
     weather_products,
 )
 from .resources import Resources
@@ -134,6 +135,7 @@ def _compatibility(cfg: Config, last: Cycle, network: str, model: Model) -> dict
         grid=last.inventory["CLON", 0, 0].grid,
         mapping=hashlib.sha256(last.mapping.tobytes()).hexdigest(),
         engine=model.version,
+        forcing_version=2,
         physics=cfg.physics.model_dump(mode="json"),
         scenarios=list(cfg.execution.scenarios),
         members=list(last.request.members),
@@ -218,44 +220,15 @@ def _write_batch(
                 )
                 for name, ds in reduce_fields(met).items():
                     write(f"weather/{name}", start, ds)
-                quality = xr.Dataset(
-                    {
-                        "mapping_uncertain": forcing.mapping_uncertain.astype("u1"),
-                        "elevation_difference": forcing.elevation_difference,
-                        "supported": ("sample", supported.astype("u1")),
-                    }
-                )
-                write("quality", start, quality)
+                write("quality", start, quality(points, config.physics, forcing, cells))
             diagnosis = classify(road, supported)
-            if j == 0:
-                requested = set(output.variables or ()) | {
-                    item.variable for item in output.by_variable
-                }
-                if not output.diagnostics and requested.intersection(DIAGNOSTICS):
-                    raise ValueError(
-                        "Enable output.diagnostics for requested diagnostic fields"
-                    )
-                unknown = requested - set(met.data_vars) - set(diagnosis.data_vars)
-                if unknown:
-                    raise ValueError(f"Unknown variables {sorted(unknown)}")
             for name, ds in reduce_fields(diagnosis).items():
                 write(f"{scenario}/{name}", start, ds)
             if output.reductions:
                 fields = xr.merge((met, diagnosis), join="exact", compat="no_conflicts")
-                events = xr.Dataset(
-                    coords={"sample": road["sample"], "time": road.time}
-                )
-                for rule in output.reductions:
-                    prob, count = joint(fields, rule)
-                    events[rule.name] = (("sample", "time"), prob)
-                    events[rule.name].attrs.update(
-                        units="1",
-                        predicate=[
-                            dict(v.model_dump(), units=units(v.variable))
-                            for v in rule.all_of
-                        ],
-                    )
-                    events[rule.name + "_count"] = (("sample", "time"), count)
+                mark = perf_counter()
+                events = event_products(fields, output)
+                times["selection_and_statistics"] += perf_counter() - mark
                 write(f"{scenario}/events", start, events)
 
 
@@ -265,6 +238,7 @@ class Forecast:
     def __init__(
         self, config: Config, loader: Loader | None = None, model: Model | None = None
     ):
+        validate_output(config.output)
         self.config = config
         self.loader = loader
         self.model = model or ColumnModel(config.physics)
@@ -421,6 +395,56 @@ class Forecast:
                         revision=_source(),
                         init_time=r.cycle.isoformat(),
                         model=r.model,
+                        forcing_version=2,
+                        spatial_coverage_wgs84=[
+                            float(points.lon.min()),
+                            float(points.lat.min()),
+                            float(points.lon.max()),
+                            float(points.lat.max()),
+                        ],
+                        grid_resolution_m=1000 if r.model == "ch1" else 2100,
+                        horizontal_mapping="land-v1: minimise horizontal distance + twice absolute altitude mismatch + 4000 m water penalty among 8 nearest cells",
+                        elevation_correction="profile gradient clipped to +/-0.01 K/m, limited to +/-5 K"
+                        if r.advanced
+                        else "-0.0065 K/m, limited to +/-5 K",
+                        radiation_correction="24 horizon sectors, sky view and 5-minute beam geometry",
+                        time_axis=dict(
+                            first=(
+                                r.cycle + timedelta(minutes=cfg.output.interval_minutes)
+                            ).isoformat(),
+                            last=end.isoformat(),
+                            interval_minutes=cfg.output.interval_minutes,
+                            timezone="UTC",
+                        ),
+                        initialization=dict(
+                            method=cfg.execution.initialization,
+                            state_time=r.cycle.isoformat(),
+                            history=[
+                                dict(
+                                    cycle=c.request.cycle.isoformat(),
+                                    hours=c.request.hours,
+                                    grid=c.inventory["CLAT", 0, 0].grid,
+                                )
+                                for c in cycles[:-1]
+                            ],
+                            restart_id=Path(restart.filename).parent.name
+                            if isinstance(restart, np.memmap) and restart.filename
+                            else None,
+                            restart_sha256=checksum(Path(restart.filename))
+                            if isinstance(restart, np.memmap) and restart.filename
+                            else None,
+                        ),
+                        raw_ensemble_policy="equal weights, control included once, no calibration"
+                        if not r.control
+                        else None,
+                        issue_time_status="unknown",
+                        missing_values=dict(
+                            continuous="NaN",
+                            weather_codes=255,
+                            state=0,
+                            bits="consult quality/supported",
+                        ),
+                        first_hour="hold +1 h instantaneous fields, retain original interval fields",
                         mode="deterministic" if r.control else "raw_ensemble",
                         expected_members=list(r.members),
                         exported_members=[]

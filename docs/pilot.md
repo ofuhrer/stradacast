@@ -10,6 +10,8 @@ Chrome independently opened GeoParquet and the natural-scenario Zarr groups. It 
 
 ## Regional workload R
 
+The timing tables below use revision `8d0ad1e`. The browser and synthetic horizon checks were rerun with [forcing version 2](decisions/002-forcing.md).
+
 The bounding box in examples/regional.toml encloses the LV95 test rectangle after conversion to WGS84. It includes small margins. Preparation on Apple Silicon took 374.27 s with 525,320,192 bytes peak process RSS, reusing the vector cache and obtaining raster inputs as needed. The 6,791 clipped features contributed 623,189.79 m and 10,175 samples. These included 258 bridge, 33 covered and 11 tunnel samples. The latter two groups were masked. Terrain rays were incomplete at 313 sites and local surface rays at 14. Retain these quality fields near the border.
 
 Two hours from 17 December 2026 at 12 UTC, all members, four scenarios, hourly output, no treatment actions, standard cold start and local cached files. Elapsed time is the CLI benchmark's internal timer through publication, excluding Python startup and the subsequent allocated-byte scan. Values below are single trials with different spatial and temporal layouts. They cannot isolate threading speedup.
@@ -27,7 +29,7 @@ Two hours from 17 December 2026 at 12 UTC, all members, four scenarios, hourly o
 
 Run `python -m tools.horizons` at the repository root in the project environment. A one-point GRIB fixture on a 16-cell synthetic grid exercises all native leads, four scenarios and local loading. The first two hours use the tutorial fixture. Subsequent air temperatures and cumulative radiation means hold at their second-hour values. Precipitation totals continue accumulating. Member identity and output coverage are under test. The weather patterns are artificial.
 
-[Recorded results](evidence/horizons.jsonl) include 6,637 CH1 messages for 33 hourly endpoints and 45,553 CH2 messages for 120 endpoints. Each test compares a four-thread ensemble with a separate single-thread control. All 110 exported weather and scenario variables for member zero agreed exactly for both systems. Full-horizon live data availability, real weather accuracy and national timing remain untested.
+[Recorded results](evidence/horizons.jsonl) include 6,538 CH1 messages for 33 hourly endpoints and 45,364 CH2 messages for 120 endpoints. Each test compares a four-thread ensemble with a separate single-thread control. All 110 exported weather and scenario variables for member zero agreed exactly for both systems. Full-horizon live data availability, real weather accuracy and national timing remain untested.
 
 ## Instrumented regional replay
 
@@ -39,3 +41,7 @@ After the integrity and resource planning changes, the same region prepared from
 | CH2 | 2.862 | 0.947 | 0.277 | 3.190 | 0.028 | 4.989 | 3.705 | 15.997 |
 
 These were member-only replays. No remote acquisition or summary reductions ran in this trial. Zarr writes alone took longer than physical integration for both systems. These relative costs need retesting on longer trajectories and a larger network.
+
+## Graubünden road selection
+
+Run `python tools/selection.py .work/geo` using the cached 2026-02 road network and 2026-01 administrative boundaries. Combining GR with the four road classes in the [selection record](evidence/selection.json) and a minimum sample elevation of 1,000 m returned 984 samples on 413 distinct roads. Of these, 835 samples supported forecasts. Filtering again to 25 source IDs reproduced all 60 corresponding rows, including portal flags. The 74.81 km total is weighted by selected intervals. Elevation filtering uses their midpoints. No terrain rays or weather inputs are required to reproduce this selection.

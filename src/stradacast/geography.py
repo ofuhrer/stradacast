@@ -120,7 +120,9 @@ def _partition(root: Path, item: dict, bounds) -> gp.GeoDataFrame:
     return gp.read_parquet(path, bbox=bounds)
 
 
-def select_roads(cfg: Geography, cache: Path) -> gp.GeoDataFrame:
+def _selection_with_tunnels(
+    cfg: Geography, cache: Path
+) -> tuple[gp.GeoDataFrame, np.ndarray]:
     area = _selection(cfg, cache)
     if area is not None and area.is_empty:
         raise ValueError("Empty selection")
@@ -128,15 +130,21 @@ def select_roads(cfg: Geography, cache: Path) -> gp.GeoDataFrame:
     import pandas as pd
 
     partitions = json.loads((root / "index.json").read_text())
+    # Include nearby portal endpoints even when just beyond the clipping boundary.
+    bounds = (
+        None if area is None else tuple(np.array(area.bounds) + [-0.1, -0.1, 0.1, 0.1])
+    )
     frames = [
-        _partition(root, item, None if area is None else area.bounds)
+        _partition(root, item, bounds)
         for item in partitions
-        if area is None or area.intersects(sh.box(*item["bbox"]))
+        if bounds is None or sh.box(*bounds).intersects(sh.box(*item["bbox"]))
     ]
     if not frames:
         raise ValueError("Selection outside national network")
     frame = gp.GeoDataFrame(pd.concat(frames, ignore_index=True), crs=LV95)
     keep = eligible_roads(frame)
+    # A category, ID or polygon filter must not hide the tunnel next door.
+    tunnels = frame.geometry[keep & (frame.KUNSTBAUTE == "Tunnel")].to_numpy()
     if cfg.categories:
         keep &= frame.OBJEKTART.isin(cfg.categories)
     if cfg.road_ids:
@@ -162,10 +170,16 @@ def select_roads(cfg: Geography, cache: Path) -> gp.GeoDataFrame:
         frame["offset_m"] = offset
         frame["source_geometry"] = lines
         frame.geometry = parts
-    return frame.loc[frame.length > 1.0e-6].reset_index(drop=True)
+    return frame.loc[frame.length > 1.0e-6].reset_index(drop=True), tunnels
 
 
-def sample(roads: gp.GeoDataFrame, spacing: float = 100.0) -> gp.GeoDataFrame:
+def select_roads(cfg: Geography, cache: Path) -> gp.GeoDataFrame:
+    return _selection_with_tunnels(cfg, cache)[0]
+
+
+def sample(
+    roads: gp.GeoDataFrame, spacing: float = 100.0, *, tunnels: np.ndarray | None = None
+) -> gp.GeoDataFrame:
     """Input features must already be split at changes in structure and have Z."""
     if spacing <= 0 or roads.crs is None or roads.crs.to_epsg() != LV95:
         raise ValueError("Require LV95 and positive spacing")
@@ -192,7 +206,11 @@ def sample(roads: gp.GeoDataFrame, spacing: float = 100.0) -> gp.GeoDataFrame:
     )
     structure = rows.structure.to_numpy()
     portal = np.zeros(len(rows), dtype=bool)
-    tube = roads.geometry[roads.structure == "tunnel"].to_numpy()
+    tube = (
+        roads.geometry[roads.structure == "tunnel"].to_numpy()
+        if tunnels is None
+        else tunnels
+    )
     if len(tube):
         ends = np.concatenate([sh.get_point(tube, 0), sh.get_point(tube, -1)])
         tree = KDTree(sh.get_coordinates(ends))
@@ -241,8 +259,8 @@ def prepare_samples(
         points.bearing = points.bearing.astype(float)
         roads = gp.GeoDataFrame({"geometry": []}, crs=LV95)
     else:
-        roads = select_roads(cfg, cache)
-        points = sample(roads, cfg.spacing_m)
+        roads, tunnels = _selection_with_tunnels(cfg, cache)
+        points = sample(roads, cfg.spacing_m, tunnels=tunnels)
         if "source_geometry" in roads:
             roads = roads.drop(columns="source_geometry")
     if cfg.elevation:

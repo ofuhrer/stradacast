@@ -57,7 +57,7 @@ def test_replay(tmp_path):
         cache=tmp_path / "cache",
         geography={"network": tmp_path / "roads"},
         weather={"path": tmp_path / "raw"},
-        output={"path": tmp_path / "runs", "products": "members"},
+        output={"path": tmp_path / "runs", "products": "members", "diagnostics": True},
     )
     req = fc.config.plan("ch1", START)
     fc.config.weather.path.mkdir()
@@ -81,6 +81,19 @@ def test_replay(tmp_path):
     values = pd.read_parquet(tmp_path / "export" / "forecast.parquet")
     assert len(values) == 1 and values.iloc[0].time == pd.Timestamp("2026-01-01T01:00Z")
     assert values.complete.all()
+    assert values.iloc[0].run_id == run.metadata["id"]
+    assert values.issue_time.isna().all()
+    for baseline, expected in (
+        ("native_air_temperature", 0.35),
+        ("native_ground_temperature", -1.15),
+        ("air_temperature", 0.35),
+    ):
+        replay(
+            [run.path], network, register, tmp_path / baseline, "natural", 1, baseline
+        )
+        other = pd.read_parquet(tmp_path / baseline / "forecast.parquet")
+        assert other.baseline.iloc[0] == pytest.approx(expected, abs=1e-4)
+        pd.testing.assert_series_equal(other.m0, values.m0)
     obs = values[["site", "time"]].assign(
         observed=-1.0,
         quality_ok=True,

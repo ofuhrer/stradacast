@@ -1,0 +1,130 @@
+"""End-to-end catalogue replay, local GRIB and component equivalence with no network."""
+
+import json
+from dataclasses import replace
+from datetime import timedelta
+from io import BytesIO
+
+import geopandas as gp
+import numpy as np
+import pytest
+import xarray as xr
+
+from examples.synthetic import fixture_messages
+from stradacast import Forecast, ogd
+from stradacast.cli import main
+from stradacast.downscaling import downscale
+from stradacast.forcing import inputs, normalized
+from stradacast.geography import grid_map
+from stradacast.grib import GRID
+from stradacast.physics import ColumnModel
+from stradacast.products import ROAD_FIELDS, WEATHER_FIELDS, classify, select
+from stradacast.storage import Result
+
+
+class Reply(BytesIO):
+    def getheader(self, name):
+        return None
+
+
+@pytest.mark.parametrize("model", ["ch1", "ch2"])
+def test_end_to_end(tmp_path, model, request_ch1, monkeypatch, capsys):
+    request = replace(request_ch1, hours=1, control=False, model=model)
+    streams = {}
+    for (field, h, m), message in fixture_messages(request):
+        name = "grid" if field in GRID else f"{field}-{h}-{int(m > 0)}"
+        streams.setdefault(name, bytearray()).extend(message)
+
+    def catalogue(url, body=None):
+        if body:
+            props = body.copy()
+            (collection,) = props.pop("collections")
+            assert props["forecast:horizon"] == "P0DT01H00M00S"
+            props["datetime"] = (request.cycle + timedelta(hours=1)).isoformat()
+            key = f"{props['forecast:variable']}-1-{int(props['forecast:perturbed'])}"
+            feature = dict(
+                collection=collection,
+                properties=props,
+                assets={"data": {"href": key + "?Signature=testtoken"}},
+            )
+            return Reply(json.dumps(dict(features=[feature])).encode())
+        if url.startswith(ogd.ROOT):
+            key = f"horizontal_constants_icon-{model}-eps.grib2"
+            return Reply(json.dumps({"assets": {key: {"href": "grid"}}}).encode())
+        return Reply(streams[url.split("?")[0]])
+
+    monkeypatch.setattr(ogd, "_request", catalogue)
+    file = tmp_path / "run.toml"
+    file.write_text("""
+[weather]
+loader="ogd"
+path="inputs"
+[geography]
+exposure="open"
+points=[{id="demo",lon=9.45,lat=47.1,elevation=480,bearing=60}]
+[execution]
+scenarios=["natural"]
+hours=1
+[output]
+diagnostics=true
+interval_minutes=30
+""")
+    common = ["--config", str(file)]
+    args = common + ["--model", model, "--init-time", request.cycle.isoformat()]
+
+    def cli(command, *argv):
+        assert main([command, *argv]) == 0
+        out = capsys.readouterr()
+        assert "testtoken" not in out.out + out.err
+        return json.loads(out.out)
+
+    prepared = cli("prepare", *common)
+    # Control-only requests on an empty catalogue must not fetch perturbed assets.
+    control = cli("download", *args, "--control")
+    assert len(control) == 19 and all(k.endswith("-ctrl.grib2") for k in control)
+    from pathlib import Path
+
+    ctrl = Result(Path(cli("forecast", *args, "--control")["result"]))
+    assert ctrl.metadata["mode"] == "deterministic"
+    assert len(cli("download", *args)) == len(streams)
+    monkeypatch.setattr(
+        ogd, "_request", lambda *args: pytest.fail("unexpected network access")
+    )
+    assert cli("validate", *args)["samples"] == 1
+    benchmark = cli("benchmark", *args)
+    api = Forecast.from_config(file, weather=dict(loader="directory"))
+    web = Result(Path(benchmark["result"]))
+    assert cli("inspect", *common)["id"] == web.path.name
+    local = api.run(model, request.cycle)
+    assert local.metadata["input_assets"] == web.metadata["input_assets"]
+    assert local.metadata["restart_contract"] == web.metadata["restart_contract"]
+    assert local.metadata["state_digest"] == web.metadata["state_digest"]
+    assert "testtoken" not in json.dumps(web.metadata)
+    for group in local.metadata["groups"]:
+        with web.open(group) as x, local.open(group) as y, ctrl.open(group) as c:
+            xr.testing.assert_identical(x.load(), y.load())
+            xr.testing.assert_identical(
+                (x.sel(member=[0]) if "member" in x.dims else x), c.load()
+            )
+            if group == "weather/members":
+                assert set(x.data_vars) == WEATHER_FIELDS
+            if group == "natural/members":
+                assert set(x.data_vars) == ROAD_FIELDS
+
+    points = gp.read_parquet(Path(prepared["network"]) / "samples.parquet")
+    with inputs(request, api.config.weather) as inventory:
+        cells = grid_map(points, inventory, api.config.cache)
+        native = normalized(request, inventory, np.unique(cells))
+        forcing = downscale(native, points, cells)
+        raw, state = ColumnModel(api.config.physics).simulate(
+            forcing, points, "natural", None, 30, 1
+        )
+    assert native.attrs["grid"] == local.metadata["restart_contract"]["grid"]
+    np.testing.assert_array_equal(state, np.load(local.path / "state.npy")[:, 0])
+    ok = points.supported.to_numpy()
+    road = select(classify(raw, ok), api.config.output, ok)["members"]
+    with local.open("natural/members") as published:
+        for k, v in road.data_vars.items():
+            np.testing.assert_array_equal(
+                v.values.astype(published[k].dtype), published[k].values
+            )

@@ -7,7 +7,15 @@ import numpy as np
 import xarray as xr
 
 from .config import Output, Reduction
-from .physics import DIAGNOSTICS, DIMS
+from .metadata import (
+    CODE_LABELS,
+    COVERAGE,
+    LAYER_FIELDS,
+    MET_DIAGNOSTICS,
+    STANDARD_NAMES,
+    time_support,
+)
+from .physics import DIAGNOSTICS, DIMS, OUTPUT
 
 STATES = (
     "unknown",
@@ -48,6 +56,81 @@ OPS = {
     "ge": operator.ge,
     "eq": operator.eq,
 }
+
+
+WEATHER_FIELDS = frozenset(
+    (
+        "air_temperature",
+        "ground_temperature",
+        "dew_point",
+        "wet_bulb",
+        "relative_humidity",
+        "pressure",
+        "specific_humidity",
+        "wind_u",
+        "wind_v",
+        "wind_speed",
+        "wind_direction",
+        "gust",
+        "crosswind",
+        "cloud_cover",
+        "visibility",
+        "snowfall_limit",
+        "snowfall_limit_flag",
+        "precipitation",
+        "rain",
+        "solid",
+        "unresolved",
+        "precipitation_residual",
+        "phase",
+        "direct_adjustment",
+        "direct",
+        "diffuse",
+        "reflected",
+        "longwave",
+        "sun",
+        "precipitation_intensity",
+        *MET_DIAGNOSTICS,
+    )
+)
+ROAD_FIELDS = frozenset(
+    (
+        *OUTPUT,
+        "state",
+        "conditions",
+        "retained_water",
+        "free_water",
+        "snow_depth",
+        "salt_fraction",
+    )
+)
+
+
+def validate_output(options: Output) -> None:
+    """Check product requests before geography, weather or simulation is accessed."""
+    selected = set(options.variables or ())
+    overrides = {item.variable for item in options.by_variable}
+    predicate_fields = {p.variable for rule in options.reductions for p in rule.all_of}
+    unknown = (selected | overrides | predicate_fields) - WEATHER_FIELDS - ROAD_FIELDS
+    if unknown:
+        raise ValueError(f"Unknown variables {sorted(unknown)}")
+    if not options.diagnostics and (selected | overrides).intersection(
+        DIAGNOSTICS + MET_DIAGNOSTICS
+    ):
+        raise ValueError("Enable output.diagnostics for requested diagnostic fields")
+    if selected and not overrides.issubset(selected):
+        raise ValueError("A statistics override targets an excluded variable")
+    if overrides.intersection((*CODES, "wind_direction")):
+        raise ValueError(
+            "Request categorical probabilities or wind components instead of scalar statistics"
+        )
+    if predicate_fields.intersection(CODES):
+        raise ValueError("Threshold predicates require continuous variables")
+    if any(
+        rule.name in {"sample", "time", "member", "class_id"}
+        for rule in options.reductions
+    ):
+        raise ValueError("Event name conflicts with an array dimension")
 
 
 def classify(road: xr.Dataset, supported: np.ndarray) -> xr.Dataset:
@@ -147,6 +230,10 @@ def weather_products(
 
 
 def units(name: str) -> str:
+    if name == "temperature_correction":
+        return "K"
+    if name == "local_lapse_rate":
+        return "K m-1"
     if name in ("wet_bulb", "dew_point") or "temperature" in name:
         return "degC"
     if name in ("salt", "salt_added", "salt_removed"):
@@ -215,6 +302,7 @@ def summarize(data: xr.Dataset, options: Output, supported: np.ndarray) -> xr.Da
     for name, arr in data.data_vars.items():
         if not isinstance(name, str):
             continue
+        previous = set(out.data_vars)
         x = arr.values
         valid = np.isfinite(x) & supported[:, None, None]
         if name == "state":
@@ -260,7 +348,89 @@ def summarize(data: xr.Dataset, options: Output, supported: np.ndarray) -> xr.Da
                         key = f"{name}_q{str(level).replace('.', '_')}"
                         out[key] = (axes, values)
                         out[key].attrs.update(units=units(name), quantile=level)
+        for key in set(out.data_vars) - previous:
+            attrs = out[key].attrs
+            attrs.update(
+                source_variable=name, **time_support(name, options.interval_minutes)
+            )
+            attrs.setdefault("units", "1")
+            if key == name + "_coverage":
+                attrs.update(COVERAGE)
+            elif key != name + "_count":
+                attrs.update(
+                    denominator=name + "_count",
+                    coverage=name + "_coverage",
+                    expected_members=count,
+                )
     return out
+
+
+def event_products(data: xr.Dataset, options: Output) -> xr.Dataset:
+    """Evaluate each predicate on full precision values before member export."""
+    axes = ("sample", "time")
+    events = xr.Dataset(coords={"sample": data["sample"], "time": data.time})
+    n = data.sizes["member"]
+    events.attrs.update(
+        expected_members=n, probability="raw equal-weight fractions including control"
+    )
+    for rule in options.reductions:
+        prob, count = joint(data, rule)
+        events[rule.name] = (axes, prob)
+        events[rule.name].attrs.update(
+            units="1",
+            expected_members=n,
+            denominator=rule.name + "_count",
+            coverage=rule.name + "_coverage",
+            predicate=[
+                dict(
+                    v.model_dump(),
+                    units=units(v.variable),
+                    **time_support(v.variable, options.interval_minutes),
+                )
+                for v in rule.all_of
+            ],
+        )
+        events[rule.name + "_count"] = (axes, count, {"units": "1"})
+        events[rule.name + "_coverage"] = (
+            axes,
+            np.where(count == n, 2, np.where(count > 0, 1, 0)).astype("u1"),
+            COVERAGE,
+        )
+    return events
+
+
+def member_metadata(name: str, minutes: int) -> dict:
+    attrs = dict(units=units(name), **time_support(name, minutes))
+    if name.startswith("native_"):
+        attrs.update(
+            origin="ICON native cell",
+            subhourly="interpolated between forecast hours, first prediction held in hour one",
+        )
+    if name in STANDARD_NAMES:
+        attrs.update(standard_name=STANDARD_NAMES[name])
+    if name in LAYER_FIELDS:
+        attrs.update(
+            layer=LAYER_FIELDS.index(name) + 1, depth_array="quality/layer_depth"
+        )
+    if name in CODE_LABELS:
+        labels = CODE_LABELS[name]
+        attrs.update(
+            flag_values=list(range(len(labels.split()))),
+            flag_meanings=labels,
+            unavailable_code=255,
+        )
+    elif name == "state":
+        attrs.update(
+            flag_values=list(range(len(STATES))), flag_meanings=" ".join(STATES)
+        )
+    elif name in ("process", "conditions"):
+        meanings = PROCESSES if name == "process" else FLAGS
+        attrs.update(
+            flag_masks=[1 << i for i in range(len(meanings))],
+            flag_meanings=" ".join(meanings),
+            valid_if="quality/supported",
+        )
+    return attrs
 
 
 def select(
@@ -270,21 +440,14 @@ def select(
         k
         for k in data.data_vars
         if isinstance(k, str)
-        and (k not in DIAGNOSTICS or options.diagnostics)
+        and (k not in DIAGNOSTICS + MET_DIAGNOSTICS or options.diagnostics)
         and (options.variables is None or k in options.variables)
     ]
     if not names:
         return {}
     subset = data[names]
     for k in names:
-        subset[k].attrs.update(
-            units=units(k),
-            support="preceding native hour maximum"
-            if k == "gust"
-            else "output interval"
-            if k in INTERVAL
-            else "valid instant",
-        )
+        subset[k].attrs.update(member_metadata(k, options.interval_minutes))
     result = {}
     if options.products != "summaries":
         result["members"] = (

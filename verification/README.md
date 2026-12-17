@@ -24,7 +24,7 @@ uv run --locked python -m verification.replay \
     "$RUN_A" "$RUN_B"
 ```
 
-The export includes the lineage split marker and the member pavement temperatures in °C. Its sole baseline is the ensemble mean of elevation-adjusted ICON ground temperature. That is a diagnostic comparator. Additional native fields and archived baselines in the protocol require separate preparation. No measured variable is used to generate the replay.
+The export includes the lineage split marker and the member pavement temperatures in °C. The default comparator is the ensemble mean of elevation-adjusted ICON ground temperature. Use --baseline air_temperature, native_air_temperature or native_ground_temperature for separate comparisons on the same runs. Include the chosen member variable in the forecast. Both native choices require diagnostics enabled. Each scorecard records one comparator and the contributing run IDs. Match site-times across comparisons and check issue times separately before making claims about availability. An unknown issue time precludes an issue-time persistence comparison. No measured variable is used to generate the replay.
 
 ## Score screened inputs
 

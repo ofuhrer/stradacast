@@ -2805,7 +2805,7 @@ requires-dist = [
     { name = "eccodes" },
     { name = "eccodeslib", marker = "sys_platform == 'darwin' or sys_platform == 'linux'", specifier = ">=2.50.2.38" },
     { name = "fsspec", extras = ["http"], specifier = ">=2026.9.0" },
-    { name = "geopandas" },
+    { name = "geopandas", specifier = ">=1.0" },
     { name = "numpy", specifier = ">=2" },
     { name = "pandas" },
     { name = "pyarrow" },
@@ -2814,7 +2814,7 @@ requires-dist = [
     { name = "pyproj" },
     { name = "rasterio" },
     { name = "scipy" },
-    { name = "shapely", specifier = ">=2" },
+    { name = "shapely", specifier = ">=2.1" },
     { name = "xarray" },
     { name = "zarr", specifier = ">=3.1,<4" },
 ]

@@ -7,7 +7,7 @@
     "times": 8,
     "valid": 584,
     "masked": 8,
-    "max_mean_error": 5.201859902825845e-07
+    "max_mean_error": 6.068836562178603e-07
   },
   {
     "model": "ch2",
@@ -17,6 +17,6 @@
     "times": 8,
     "valid": 584,
     "masked": 8,
-    "max_mean_error": 3.405979702719719e-07
+    "max_mean_error": 5.222502217350211e-07
   }
 ]
