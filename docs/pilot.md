@@ -28,3 +28,14 @@ Two hours from 17 December 2026 at 12 UTC, all members, four scenarios, hourly o
 Run `python -m tools.horizons` at the repository root in the project environment. A one-point GRIB fixture on a 16-cell synthetic grid exercises all native leads, four scenarios and local loading. The first two hours use the tutorial fixture. Subsequent air temperatures and cumulative radiation means hold at their second-hour values. Precipitation totals continue accumulating. Member identity and output coverage are under test. The weather patterns are artificial.
 
 [Recorded results](evidence/horizons.jsonl) include 6,637 CH1 messages for 33 hourly endpoints and 45,553 CH2 messages for 120 endpoints. Each test compares a four-thread ensemble with a separate single-thread control. All 110 exported weather and scenario variables for member zero agreed exactly for both systems. Full-horizon live data availability, real weather accuracy and national timing remain untested.
+
+## Instrumented regional replay
+
+After the integrity and resource planning changes, the same region prepared from the local cache in 40.301 s. Both six-thread runs used 512 points per batch. All 10,175 samples were retained and both checkpoint hashes were identical to the first runs. Testing shared the Mac with other processes. The stage timers are disjoint. The remainder includes diagnosis, array construction, checkpoint handling, checksum computation, manifest publication and other overhead. The [machine-readable record](evidence/stages.json) includes bytes, memory and effective settings.
+
+| Elapsed seconds | Validation and hashes | GRIB decode | Downscaling | Simulation | Selection | Zarr writes | Remainder | Total |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| CH1 | 3.367 | 1.083 | 0.214 | 1.626 | 0.026 | 3.812 | 3.099 | 13.226 |
+| CH2 | 2.862 | 0.947 | 0.277 | 3.190 | 0.028 | 4.989 | 3.705 | 15.997 |
+
+These were member-only replays. No remote acquisition or summary reductions ran in this trial. Zarr writes alone took longer than physical integration for both systems. These relative costs need retesting on longer trajectories and a larger network.

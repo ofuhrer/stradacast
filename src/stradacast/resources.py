@@ -1,0 +1,69 @@
+"""Size batches before allocating dynamic forcing and trajectory arrays."""
+
+import os
+from dataclasses import dataclass
+
+from .config import Config
+from .grib import Request
+
+MIB = 1024**2
+
+
+def available_workers() -> int:
+    if hasattr(os, "sched_getaffinity"):
+        return max(1, len(os.sched_getaffinity(0)))
+    return os.cpu_count() or 1
+
+
+@dataclass(frozen=True)
+class Resources:
+    threads: int
+    block_points: int
+    forcing_bytes_per_cycle: int
+    fixed_bytes: int
+    bytes_per_point: int
+
+    @classmethod
+    def plan(
+        cls, config: Config, requests: list[Request], samples: int, network_bytes: int
+    ) -> "Resources":
+        """Estimate peak in-flight arrays, not a process-wide RSS guarantee."""
+        execution = config.execution
+        output = config.output
+        available = available_workers()
+        threads = min(available, execution.threads or available)
+        members = len(requests[-1].members)
+        hours = max(r.hours for r in requests)
+        steps = hours * (60 // output.interval_minutes)
+        # Fixed allowance includes loaded libraries, GRIB handles, grid indices,
+        # checkpoint pages and the resident geometry. Scenarios execute in order.
+        fixed = (
+            256 * MIB
+            + network_bytes
+            + samples
+            * (8 * len(requests) + 8 * 11 * members * len(execution.scenarios))
+        )
+        spare = execution.memory_mib * MIB - fixed
+        forcing = min(execution.forcing_memory_mib * MIB, max(0, spare // 3))
+        # Include hourly weather, optional 80-level profile temporaries, model
+        # state, emitted weather/road arrays, classification and reduction copies.
+        hourly = 80 + (1200 if requests[-1].advanced else 0)
+        trajectory = 180
+        statistics = max(
+            len(item.statistics) + len(item.quantiles)
+            for item in (output, *output.by_variable)
+        )
+        summaries = 0 if output.products == "members" else 96 * (statistics + 3)
+        point = 8 * (
+            members * (hourly * (hours + 1) + trajectory * steps)
+            + steps * (summaries + 2 * len(output.reductions))
+        )
+        batch = min(samples, output.block_points, (spare - forcing) // point)
+        per_cycle = forcing // len(requests)
+        if batch < 1 or per_cycle < 8 * (
+            360 if requests[-1].advanced else 28
+        ) * members * (hours + 1):
+            raise ValueError(
+                "Infeasible execution.memory_mib or forcing_memory_mib. Increase the budget or reduce the selection."
+            )
+        return cls(threads, batch, per_cycle, fixed, point)

@@ -7,12 +7,12 @@
 | Check | macOS arm64 | Linux x86-64 |
 |---|---|---|
 | Native code | Rust 1.95.0, two tests passed | Rust 1.95.0, two tests passed |
-| Python 3.12 | 36 tests passed | 36 tests passed in Docker under emulation |
+| Python 3.12 | 38 tests passed | 36 tests passed in Docker under emulation before two additional planning and packaging tests |
 | Installation | Clean environment, CLI, synthetic ensemble and readback passed using LLVM linker | Clean manylinux wheel, synthetic ensemble and readback passed. |
 
 The Linux environment used the Python 3.12 slim Bookworm image. Distribution checks run outside the source directory and include import, CLI help, GRIB generation and reading, geographic preparation, an 11-member forecast and comparison of stored summaries with members. Test scripts are tools/build.sh and tools/smoke.sh. Some macOS toolchains require the [linker workaround](guide/development.md). The local CLI build passed with the 26.5 SDK. Neither Linux emulation nor the regional timings certify production throughput.
 
-[Coverage](evidence/coverage.json) was measured with LLVM instrumentation of the Python-loaded native extension and Python line coverage. Overall 84.74% and scientific core 94.06% exceeded the configured 80% and 90% thresholds. The [pilot](pilot.md) covers live inputs, a regional replay, geometry, browser reads and limitations. The [offline verification guide](../verification/README.md) describes retrospective use. No operational claim follows from these tests.
+[Coverage](evidence/coverage.json) was measured with LLVM instrumentation of the Python-loaded native extension and Python line coverage. Overall 85.13% and scientific core 94.06% exceeded the configured 80% and 90% thresholds. The [pilot](pilot.md) covers live inputs, a regional replay, geometry, browser reads and limitations. The [offline verification guide](../verification/README.md) describes retrospective use. No operational claim follows from these tests.
 
 ## Dependencies and notices
 

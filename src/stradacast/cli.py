@@ -74,6 +74,9 @@ def main(argv: list[str] | None = None) -> int:
                         for p in result.path.rglob("*")
                         if p.is_file()
                     ),
+                    resources=result.metadata["resources"],
+                    stage_seconds=result.metadata["stage_seconds"],
+                    validation_seconds=result.metadata["validation_seconds"],
                     inputs=result.metadata["input_assets"],
                     samples=result.metadata["samples"],
                     settings=result.metadata["config"],

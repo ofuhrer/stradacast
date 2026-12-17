@@ -7,6 +7,7 @@ path = "data/weather"
 network = "data/national"
 [execution]
 threads = 32
+memory_mib = 98304
 forcing_memory_mib = 16384
 [output]
 path = "data/national-runs"

@@ -64,8 +64,12 @@ def compare(a: Path, b: Path):
                     k: record[k]
                     for k in ("elapsed_s", "physical_bytes", "peak_rss_bytes")
                 },
-                threads=record["settings"]["execution"]["threads"],
-                block_points=record["settings"]["output"]["block_points"],
+                threads=record.get("resources", record["settings"]["execution"])[
+                    "threads"
+                ],
+                block_points=record.get("resources", record["settings"]["output"])[
+                    "block_points"
+                ],
                 block_times=record["settings"]["output"]["block_times"],
                 checksum_manifest=meta["checksums_digest"],
             )

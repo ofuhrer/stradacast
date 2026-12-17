@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 from pathlib import Path
@@ -36,6 +36,7 @@ from .products import (
     units,
     weather_products,
 )
+from .resources import Resources
 from .storage import Result, StorageError, Writer, current, new_id, publication
 
 LOG = logging.getLogger("stradacast")
@@ -169,8 +170,22 @@ def _write_batch(
     start: int,
     restart: np.ndarray | None,
     final: np.ndarray,
+    workers: int,
+    times: dict[str, float],
 ) -> None:
     output = config.output
+
+    def write(name, offset, dataset):
+        mark = perf_counter()
+        writer.write(name, offset, dataset)
+        times["serialization"] += perf_counter() - mark
+
+    def reduce_fields(data):
+        mark = perf_counter()
+        result = select(data, output, supported)
+        times["selection_and_statistics"] += perf_counter() - mark
+        return result
+
     region = slice(start, start + len(points))
     supported = points.supported.to_numpy()
     states = [
@@ -178,18 +193,22 @@ def _write_batch(
         for j in range(len(config.execution.scenarios))
     ]
     for c in cycles:
+        mark = perf_counter()
         cells = c.mapping[region]
         native = c.read(region)
         forcing = downscale(native, points, cells)
+        times["downscaling"] += perf_counter() - mark
         for j, scenario in enumerate(config.execution.scenarios):
+            mark = perf_counter()
             road, states[j] = model.simulate(
                 forcing,
                 points,
                 scenario,
                 states[j],
                 output.interval_minutes,
-                config.execution.threads,
+                workers,
             )
+            times["simulation"] += perf_counter() - mark
             if c is not cycles[-1]:
                 continue
             final[region, j] = states[j]
@@ -197,8 +216,8 @@ def _write_batch(
                 met = weather_products(
                     forcing, road.time, output.interval_minutes, supported
                 )
-                for name, ds in select(met, output, supported).items():
-                    writer.write(f"weather/{name}", start, ds)
+                for name, ds in reduce_fields(met).items():
+                    write(f"weather/{name}", start, ds)
                 quality = xr.Dataset(
                     {
                         "mapping_uncertain": forcing.mapping_uncertain.astype("u1"),
@@ -206,7 +225,7 @@ def _write_batch(
                         "supported": ("sample", supported.astype("u1")),
                     }
                 )
-                writer.write("quality", start, quality)
+                write("quality", start, quality)
             diagnosis = classify(road, supported)
             if j == 0:
                 requested = set(output.variables or ()) | {
@@ -219,8 +238,8 @@ def _write_batch(
                 unknown = requested - set(met.data_vars) - set(diagnosis.data_vars)
                 if unknown:
                     raise ValueError(f"Unknown variables {sorted(unknown)}")
-            for name, ds in select(diagnosis, output, supported).items():
-                writer.write(f"{scenario}/{name}", start, ds)
+            for name, ds in reduce_fields(diagnosis).items():
+                write(f"{scenario}/{name}", start, ds)
             if output.reductions:
                 fields = xr.merge((met, diagnosis), join="exact", compat="no_conflicts")
                 events = xr.Dataset(
@@ -237,7 +256,7 @@ def _write_batch(
                         ],
                     )
                     events[rule.name + "_count"] = (("sample", "time"), count)
-                writer.write(f"{scenario}/events", start, events)
+                write(f"{scenario}/events", start, events)
 
 
 class Forecast:
@@ -305,7 +324,14 @@ class Forecast:
             key,
             _,
         ):
+            resources = Resources.plan(
+                self.config,
+                [c.request for c in cycles],
+                len(points),
+                int(points.memory_usage(deep=True).sum()),
+            )
             return dict(
+                resources=asdict(resources),
                 samples=len(points),
                 messages=[len(c.inventory) for c in cycles],
                 contract=key,
@@ -323,7 +349,22 @@ class Forecast:
             assets = sorted(
                 {message.path for c in cycles for message in c.inventory.values()}
             )
-            hashes = [dict(file=p.name, sha256=checksum(p)) for p in assets]
+            hashes = [
+                dict(file=p.name, sha256=checksum(p), bytes=p.stat().st_size)
+                for p in assets
+            ]
+            resources = Resources.plan(
+                cfg,
+                [c.request for c in cycles],
+                len(points),
+                int(points.memory_usage(deep=True).sum()),
+            )
+            times = dict(
+                downscaling=0.0,
+                simulation=0.0,
+                serialization=0.0,
+                selection_and_statistics=0.0,
+            )
             checked = perf_counter()
             shape = (
                 len(points),
@@ -337,14 +378,20 @@ class Forecast:
                 ) as stage,
                 TemporaryDirectory(dir=root, prefix=".forcing-") as scratch,
             ):
-                budget = cfg.execution.forcing_memory_mib * 1024**2 // len(cycles)
+                budget = resources.forcing_bytes_per_cycle
+                mark = perf_counter()
                 for n, c in enumerate(cycles):
                     c.decode(budget, Path(scratch) / str(n))
+                times["decode"] = perf_counter() - mark
                 final = np.lib.format.open_memmap(
                     stage / "state.npy", mode="w+", dtype="<f8", shape=shape
                 )
-                writer = Writer(stage, len(points), cfg.output)
-                size = cfg.output.block_points
+                size = resources.block_points
+                writer = Writer(
+                    stage,
+                    len(points),
+                    cfg.output.model_copy(update={"block_points": size}),
+                )
                 for i in range(0, len(points), size):
                     LOG.info(
                         "processing samples %d through %d",
@@ -360,6 +407,8 @@ class Forecast:
                         i,
                         restart,
                         final,
+                        resources.threads,
+                        times,
                     )
                 final.flush()
                 del final
@@ -393,6 +442,8 @@ class Forecast:
                         derived_subhourly=cfg.output.interval_minutes < 60,
                         source="MeteoSwiss ICON-CH and swisstopo",
                         validation_seconds=checked - tic,
+                        resources=asdict(resources),
+                        stage_seconds=times,
                         processing_seconds=perf_counter() - checked,
                         warnings=["initial stores and temperatures uncertain"]
                         if cfg.execution.initialization == "cold"

@@ -1,0 +1,64 @@
+{
+  "ch1": {
+    "samples": 10175,
+    "validation_seconds": 3.366835208144039,
+    "stage_seconds": {
+      "downscaling": 0.21383629133924842,
+      "simulation": 1.6258023385889828,
+      "serialization": 3.812463128939271,
+      "selection_and_statistics": 0.02555041341111064,
+      "decode": 1.0827534580603242
+    },
+    "elapsed_s": 13.22586329234764,
+    "peak_rss_bytes": 307150848,
+    "physical_bytes": 70557696,
+    "resources": {
+      "threads": 6,
+      "block_points": 512,
+      "forcing_bytes_per_cycle": 536870912,
+      "fixed_bytes": 310880923,
+      "bytes_per_point": 52800
+    },
+    "model": "ch1",
+    "init_time": "2026-12-17T12:00:00+00:00",
+    "state_time": "2026-12-17T14:00:00+00:00",
+    "state_digest": "f24a48e9d3283148382aaf59cf30101b10cbf176e7d29f2ef4e53458be7a25b9",
+    "network_version": "f587a1d307399da98b76394e1aa3e9b9dfffecb467fb244ce38dc46093c5b72f",
+    "masked": 44,
+    "checksums_digest": "9a6271803a8e61b46ca1d8d59aab8f54f7b4b32505a77e0a219b2d75ae464c5e",
+    "input_bytes": 1171783258,
+    "unattributed_seconds": 3.098622453864664,
+    "same_restart_as_original": true
+  },
+  "ch2": {
+    "samples": 10175,
+    "validation_seconds": 2.8621257077902555,
+    "stage_seconds": {
+      "downscaling": 0.2765539577230811,
+      "simulation": 3.18951729638502,
+      "serialization": 4.988650580868125,
+      "selection_and_statistics": 0.027847630437463522,
+      "decode": 0.9473617500625551
+    },
+    "elapsed_s": 15.99719141703099,
+    "peak_rss_bytes": 323305472,
+    "physical_bytes": 128221184,
+    "resources": {
+      "threads": 6,
+      "block_points": 512,
+      "forcing_bytes_per_cycle": 536870912,
+      "fixed_bytes": 346696923,
+      "bytes_per_point": 100800
+    },
+    "model": "ch2",
+    "init_time": "2026-12-17T12:00:00+00:00",
+    "state_time": "2026-12-17T14:00:00+00:00",
+    "state_digest": "3b60fa984b1cfc7619de6e9109f60890d03375f908361d728bcec5a7993ddf8e",
+    "network_version": "f587a1d307399da98b76394e1aa3e9b9dfffecb467fb244ce38dc46093c5b72f",
+    "masked": 44,
+    "checksums_digest": "91a002678a8b24968c2b674b767d67acda9e98dd0ec8164f1292f933e6d8a0d0",
+    "input_bytes": 544255649,
+    "unattributed_seconds": 3.70513449376449,
+    "same_restart_as_original": true
+  }
+}

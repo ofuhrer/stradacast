@@ -26,7 +26,9 @@ def normalize(path: Path) -> None:
     for name, data in files.items():
         if name.endswith(".cyclonedx.json"):
             data = re.sub(
-                rb'path\+file://[^"#]*#stradacast@', b"pkg:cargo/stradacast@", data
+                rb'path\+file://[^"#]*(?:#stradacast@|/stradacast#(?=[0-9]))',
+                b"pkg:cargo/stradacast@",
+                data,
             )
             files[name] = data
         digest = (

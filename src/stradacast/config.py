@@ -122,7 +122,8 @@ class Execution(Settings):
     restart: Path | None = None
     history: tuple[datetime, ...] = ()
     forcing_memory_mib: int = Field(512, ge=1, strict=True)
-    threads: int = Field(1, ge=1, strict=True)
+    memory_mib: int = Field(4096, ge=1, strict=True)
+    threads: int | None = Field(None, ge=1, strict=True)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 
