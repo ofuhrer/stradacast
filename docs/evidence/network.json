@@ -1,0 +1,33 @@
+{
+  "source": {
+    "source": "https://data.geo.admin.ch/ch.swisstopo.swisstlm3d/swisstlm3d_2026-02/swisstlm3d_2026-02_2056_5728.shp.zip",
+    "files": {
+      "roads.cpg": {
+        "size": 5,
+        "sha256": "3ad3031f5503a4404af825262ee8232cc04d4ea6683d42c5dd0a2f2a27ac9824"
+      },
+      "roads.dbf": {
+        "size": 2134372274,
+        "sha256": "86c8c146bac1e39560da88cbe81aa4fa144d07268dccf9b63b2c69f29cb04851"
+      },
+      "roads.prj": {
+        "size": 600,
+        "sha256": "f160fd6f149ff8288abd2a59f56556d034e87a0fda3dbf463761faf4210c30f5"
+      },
+      "roads.shp": {
+        "size": 1118117764,
+        "sha256": "725389dbf930aa61a47e08398c284593fe8ab91c18b2ae07488e608505cd29ac"
+      },
+      "roads.shx": {
+        "size": 16773156,
+        "sha256": "b7f7106d5b3ef9565205945baaeb51865100081a460d7fe0ae99851d7efb8b0d"
+      }
+    }
+  },
+  "spacing": 100,
+  "features": 1265634,
+  "invalid": 0,
+  "km": 112482.80153186874,
+  "samples": 1877618,
+  "unsupported": 15342
+}

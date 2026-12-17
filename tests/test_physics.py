@@ -1,0 +1,139 @@
+from datetime import UTC, datetime
+
+import geopandas as gp
+import numpy as np
+import pytest
+import xarray as xr
+
+from stradacast.config import Action, Material, Physics
+from stradacast.downscaling import SIGMA, partition, sunshine, vapour_pressure
+from stradacast.exposure import AZIMUTHS
+from stradacast.physics import MET, ColumnModel, cold_start, parameters
+
+
+def setup(t=0.0, hours=3, begin=0, **values):
+    n = 2
+    p = gp.GeoDataFrame(
+        dict(
+            sample_id=["a", "b"],
+            category="road",
+            structure=["open", "bridge"],
+            lon=8.0,
+            lat=47.0,
+        )
+    )
+    e = vapour_pressure(np.array(t))
+    start = datetime(2026, 1, 1, begin, tzinfo=UTC)
+    f = xr.Dataset(
+        coords={
+            "sample": p.sample_id.to_numpy(),
+            "member": [0, 1],
+            "hour": np.arange(hours + 1),
+        },
+        attrs={"cycle": start.isoformat()},
+    )
+    default = dict(
+        air_temperature=t,
+        ground_temperature=t,
+        specific_humidity=0.622 * e / (100000 - 0.378 * e),
+        pressure=100000,
+        wind_speed=2.0,
+        wet_bulb=t,
+        longwave=SIGMA * (t + 273.15) ** 4,
+    )
+    for k in (*MET, "ground_temperature", "reflected"):
+        f[k] = (
+            ("sample", "member", "hour"),
+            np.full((n, 2, hours + 1), values.get(k, default.get(k, 0.0)), dtype=float),
+        )
+    f["beam_factor"] = (("sample", "slot"), np.ones((n, hours * 12)))
+    return f, p
+
+
+def solve(f, p, cfg=None, state=None, scenario="natural", cadence=60, threads=1):
+    return ColumnModel(cfg or Physics()).simulate(
+        f, p, scenario, state, cadence, threads
+    )
+
+
+@pytest.mark.parametrize("temp", [-5.0, 0.0, 20.0])
+def test_uniform_equilibrium(temp):
+    f, p = setup(temp)
+    ds, state = solve(f, p)
+    np.testing.assert_allclose(state, cold_start(f), atol=1e-10)
+    assert ds.energy_error.max() < 1e-5
+
+
+def test_freeze_melt():
+    f, p = setup(-8.0, rain=0.1)
+    s = cold_start(f)
+    s[..., 4] = 0.2
+    ds, s = solve(f, p, state=s)
+    assert np.all(ds.ice.values > 0)
+    assert (ds.process.values[..., 0] & 5 == 5).all()
+    f, p = setup(10.0, hours=6, direct=650.0)
+    ds, s = solve(f, p, state=s)
+    assert np.max(s[..., 5]) == 0
+    assert ds.melt_net.max() > 0
+
+
+def test_dew_frost():
+    for temp, kind in [(-6.0, "frost"), (8.0, "water")]:
+        f, p = setup(temp, hours=1, specific_humidity=0.009)
+        ds, _ = solve(f, p, cadence=10)
+        assert ds[kind].max() > 0
+
+
+def test_snow_and_maintenance_restart():
+    action = Action(
+        time=datetime(2026, 1, 1, 1, tzinfo=UTC), salt_g_m2=15, plough_fraction=0.7
+    )
+    cfg = Physics(actions=(action,))
+    f, p = setup(-4.0, hours=2, solid=2.0)
+    full, x = solve(f, p, cfg, scenario="winter_maintenance", cadence=10, threads=2)
+    assert full.salt_added.sum("time").mean() == pytest.approx(0.015)
+    assert full.ploughed.max() > 1
+    assert (full.snow > 0).all()
+    assert full.salt_error.max() < 1.0e-12
+    assert full.water_error.max() < 1.0e-10
+    assert full.energy_error.max() < 1.0e-5
+    _, y = solve(*setup(-4.0, hours=1, solid=2.0), cfg, scenario="winter_maintenance")
+    _, z = solve(
+        *setup(-4.0, hours=1, begin=1, solid=2.0),
+        cfg,
+        state=y,
+        scenario="winter_maintenance",
+    )
+    np.testing.assert_array_equal(x, z)
+    assert not np.shares_memory(y, z)
+    assert solve(f, p, cfg, scenario="preventive_salting")[0].ploughed.max() == 0
+
+
+def test_time_refinement_and_deck():
+    f, p = setup(2.0, hours=6, longwave=215.0, specific_humidity=0.001)
+    states = [solve(f, p, Physics(step_seconds=dt))[1] for dt in (60, 30, 15)]
+    assert np.max(abs(states[0][..., 0] - states[-1][..., 0])) < 0.1
+    assert np.max(abs(states[1] - states[-1])) < np.max(abs(states[0] - states[-1]))
+    assert states[0][0, 0, 0] != states[0][1, 0, 0]
+    with pytest.raises(ValueError, match="unstable"):
+        parameters(Material(thickness_m=(0.0001, 0.01, 0.02, 0.03)), False, 60)
+
+
+def test_phase_conservation():
+    total = np.array([0.0, 1.0, 2.0, 3.0])
+    rain, solid = partition(
+        total, total * 0.4, total * 0.4, total * 0.2, np.array([-2.0, -2.0, 2.0, 2.0])
+    )
+    np.testing.assert_allclose(rain + solid, total)
+    np.testing.assert_allclose(rain, [0, 0.4, 1.2, 1.8])
+
+
+def test_solar():
+    _, p = setup()
+    for a in AZIMUTHS:
+        p[f"horizon_{a:03}"] = [0.0, 90.0]
+    flag, beam = sunshine(p, datetime(2026, 6, 21, tzinfo=UTC), 24)
+    assert (flag[:, 0] == 0).all()
+    assert flag[0, 144] == 2 and flag[1, 144] == 1
+    assert (beam[1] == 0).all()
+    assert beam[0, 144:156].mean() == pytest.approx(1.0)

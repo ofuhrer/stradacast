@@ -1,0 +1,13 @@
+{
+  "name": "stradacast-format-trial",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bundle": "esbuild client.js --bundle --platform=browser --outfile=../../.work/trial.js"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "hyparquet": "1.35.2",
+    "zarrita": "0.7.7"
+  }
+}

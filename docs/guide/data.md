@@ -1,0 +1,41 @@
+# Reading a forecast
+
+Open the directory named in CURRENT once and pin that version. Read manifest.json for the cycle, model, member lists, configuration, variable schemas, provenance, restart contract and checksum index. Private local paths can appear in run manifests. Review them before sharing any outputs. Use the versioned network named by network_version, even if a newer network exists.
+
+## Spatial and temporal axes
+
+Use the zero-based sample coordinate to address the corresponding row of samples.parquet. Join to roads.parquet by road ID and use the source offset and along-line distance where geometry has been clipped. Store sample IDs with the network version. Distances, elevation and length weights are metres. GeoParquet geometry uses LV95 (EPSG:2056). Longitude and latitude use WGS84 degrees. Bearings and horizon azimuths start at north and increase clockwise. Sky view is a fraction. Inspect terrain and local incompleteness flags before interpreting shade.
+
+Each group is a standalone Zarr v3 array group with gzip compression. Weather is shared. Road groups are named for the scenario. Member arrays use sample, member, time. Summaries use sample and time with a class axis for state probabilities. Time is UTC seconds since the Unix epoch. Output covers the preceding interval or its end instant as indicated by the variable. Group quality contains support and mapping uncertainty flags and road elevation minus model elevation in metres. Unsupported tunnels and covered roads retain sample rows. Mask them before interpreting zeros or bit fields.
+
+## Member fields
+
+| Names | Meaning and units |
+|---|---|
+| air_temperature, ground_temperature, dew_point, wet_bulb | Local temperatures in °C |
+| pressure, specific_humidity, relative_humidity, cloud_cover | Pa, kg/kg, %, % |
+| wind_u, wind_v, wind_speed, crosswind | Eastward, northward, speed and unsigned component across the road in m/s |
+| wind_direction, gust, visibility | Meteorological degrees from north, native hourly maximum in m/s repeated across subintervals, metres |
+| precipitation, rain, solid, unresolved, precipitation_residual | Interval mm water equivalent. Rain plus solid partitions total. Unresolved mass already contributes to that split. The residual is the signed raw discrepancy. |
+| phase | 0 dry, 1 liquid, 2 solid, 3 mixed, 4 unresolved fraction present |
+| snowfall_limit, snowfall_limit_flag | Metres above sea level or NaN. 0 resolved, 1 likely below terrain, 2 unresolved, 3 no crossing above the lowest model level. A missing height does not establish phase at a road. |
+| direct, diffuse, reflected, longwave | Incident interval-mean local fluxes in W/m² |
+| direct_adjustment | Change to unshaded direct radiation needed to obtain a feasible split in W/m². Repeated over the hour. |
+| sun | 0 darkness, 1 screened, 2 sunlight at the last five-minute midpoint |
+| surface_temperature, pavement_temperature, temperature_l2, temperature_l3, temperature_l4 | Exposed skin and four pavement layer temperatures in °C |
+| water, retained_water, free_water, ice, frost, snow | mm water equivalent. Retained plus free water equals the liquid film. |
+| snow_depth, snow_density, snow_age | cm, kg/m³, s |
+| salt, salt_fraction, freezing_temperature | g/m², brine mass percent, °C. Solution properties are undefined without liquid. |
+| state, conditions, process | Display code and two unsigned bit fields |
+
+Weather code 255 denotes an unsupported site. NaN represents missing or undefined continuous values, including direction in calm air. The numeric snowfall limit and flag use the nearer native endpoint at intermediate times. Shorter precipitation intervals evenly subdivide hourly mass. Visibility and other continuous instantaneous variables are interpolated. Do not infer extra temporal resolution for gusts.
+
+## States and events
+
+State codes in order from 0 through 9 are unknown, dry, damp, wet, standing water, snow, slush, frost, ice and mixed snow and ice. Highest applicable code wins. Conditions bits 0 through 6 mark liquid at least 0.01, 0.1 and 1 mm, frost at least 0.01 mm, ice at least 0.01 mm, snow at least 0.1 mm and simultaneous snow and wetness. Process bits 0 through 3 mark refreezing, deposition, freezing rain contact and snow accumulation within the output interval. These are model diagnostics. Thresholds and process definitions are experimental.
+
+Summaries use equal member weights including the control, population standard deviation and linearly interpolated quantiles. Directions have no arithmetic mean. Coverage codes 0, 1 and 2 denote no valid member, partial and complete. Counts give denominators. Probabilities are raw fractions over valid trajectories. No valid member yields NaN. State probability excludes unknown. Ties for most likely state select the larger class code. Each scenario's events group gives joint fractions and counts for named predicates. Classify from solver precision before rounding to float32. Recomputing a threshold from exported members very near the boundary may differ.
+
+## Optional diagnostics
+
+With diagnostics enabled, net_flux, net_radiation, sensible_heat, latent_heat, precipitation_heat, traffic_heat and deck_heat are interval-mean W/m² with positive input to the column. Precipitation_input, vapour_transfer, runoff, spray, ploughed and melt_net (lowercase keys) are amounts in mm water equivalent. Salt_added and salt_removed use g/m². Energy_error is in J/m² and water_error and salt_error in kg/m². These report numerical balances, separate from forecast errors against observations.

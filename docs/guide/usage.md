@@ -1,0 +1,66 @@
+# Running forecasts
+
+## An offline first run
+
+Install from the source tree with CPython 3.12, Rust 1.95 and uv 0.13.17. A system linker and the usual C runtime libraries are required. The first dependency installation can access public registries. Run the following commands from the repository root.
+
+```sh
+uv sync --locked
+uv run --locked python examples/synthetic.py
+uv run --locked stradacast prepare --config examples/offline.toml
+uv run --locked stradacast forecast --config examples/offline.toml --model ch1 --init-time 2026-01-01T00:00Z
+uv run --locked stradacast inspect --config examples/offline.toml
+```
+
+The synthetic GRIB stream deliberately orders members backwards. Read the result by member ID. One sample has 11 members and eight endpoints over two hours. To see how a treatment schedule changes the column, rerun the forecast using `examples/experiment.toml`. All scenarios use the same weather. The 00:30 UTC action adds salt in the two treatment scenarios and removes snow only under winter maintenance.
+
+## Public data and local files
+
+Set `--model` to `ch1` or `ch2` and `--init-time` to a published initial time with an explicit zone. Full product names also work. The application converts to UTC. There is no search for earlier complete cycles. Use short horizons to test a new source.
+
+| Command | Effect |
+|---|---|
+| prepare | Write a static network version. Repeat after selection or terrain changes. |
+| download | Cache the requested OGD files and return SHA-256 hashes. |
+| validate | Check inventory, mapping and initialization compatibility. Field value checks continue during forecast. |
+| forecast | Run the solver and commit an immutable directory. |
+| benchmark | Run a forecast with timing, peak process RSS, allocated bytes and resolved settings. |
+| inspect | Read the last committed manifest. |
+
+All commands require `--config FILE`. Commands other than prepare and inspect also take the model, time and optional overrides `--hours N`, `--threads N` and `--control` or `--no-control`. A control run requires member products and no probability reductions. Standard output contains JSON and logs go to standard error. Parse failure exits with 2 and run failure with 1. Inspect the error category and correct inputs before retrying. A failed forecast leaves the previous CURRENT pointer intact.
+
+Use `examples/point.toml` for an open-sky point or `examples/rhine.toml` for a cross-border road subset. The latter uses swisstopo terrain and surface rasters. The national vector source alone can require several GB during preparation. For replay, retain all downloaded GRIB streams including grid constants under the configured weather directory, set loader to directory and keep the cycle unchanged. Narrow pattern if duplicate messages occur. OGD assets can expire.
+
+`examples/regional.toml` requests a two-hour local replay. `examples/national.toml` selects the eligible national network and full product horizon. Prepare on a large volume first. At 1,877,618 samples the four-scenario member payload before compression is about 269 GB for 33 h with 11 members or 1.87 TB for 120 h with 21 members. Allow extra space for source data, checkpoints, file allocation, temporary forcing and previous runs. Terrain coverage and national runtime are still under evaluation.
+
+## Configuration
+
+Use TOML schema 1. Tables merge in include order, the current file wins and Python or CLI overrides apply last. Arrays replace earlier arrays. File paths are relative to the declaring file. Defaults and overrides use the root file directory. Cycles in includes and unknown keys fail. The HTML build includes a machine-readable `config.schema.json` with types, choices, bounds and defaults. Cross-field rules are checked by the Python model.
+
+```toml
+include = ["point.toml"]
+[execution]
+control = true
+[output]
+products = "members"
+variables = ["surface_temperature", "state"]
+```
+
+- Geography accepts WGS84 points with metre elevations and optional bearings clockwise from north, or a selection from swissTLM3D. Omitted point bearings give undefined crosswinds. Combine road filters for bounding box, polygon, canton, municipality, category, road ID and elevation. Default spacing is 100 m. Exposure can use terrain plus local surface, terrain alone or an ideal open sky. The public loader currently expects Swiss road data.
+- Weather defaults to OGD with persistent caching. Local replay scans by GRIB content. Use `weather.pattern` to select files. Forecast execution never falls back to another source. Advanced physics requires T, P and QV profiles and HHL interfaces.
+- Default cold starts set four layers to adjusted ICON ground temperature with initially empty stores. Restart requires a matching prior run directory, physical settings, scenario and member order, network, grid and timestamp. For spinup, list earlier cycles chronologically in `execution.history`. Each supplies the interval until the next cycle. The forecast clock excludes the spinup.
+- The default minute step must divide five minutes. The four material layers take thickness in m, conductivity in W/(m K) and volumetric heat capacity in J/(m³ K). Actions take zoned timestamps on step boundaries, salt in g/m² and a ploughed fraction from 0 to 1. Empty action schedules leave both treatment scenarios equivalent to representative traffic.
+- Output intervals of 10, 15, 30 or 60 minutes do not change native information content. Default products are all members. Choose summaries or both to add statistics. Export subsets do not reduce the simulation population. Per-variable overrides replace the default statistic and quantile lists. Named event reductions combine continuous predicates on the same member and instant. See the Rhine example.
+- Execution defaults to one native thread. The 512 MiB forcing budget is a working estimate shared between cycles. Larger selections spill to temporary arrays on the output volume. It does not limit total process memory. Tune spatial and temporal blocks to balance peak memory, file counts and viewport reads.
+
+## Python API
+
+```{autoclass} stradacast.Forecast
+:members:
+:undoc-members:
+```
+
+```{autoclass} stradacast.storage.Result
+:members:
+:undoc-members:
+```

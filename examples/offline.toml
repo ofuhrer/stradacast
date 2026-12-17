@@ -1,0 +1,6 @@
+include = ["point.toml"]
+[weather]
+loader = "directory"
+path = "data/synthetic"
+[output]
+path = "data/offline-runs"

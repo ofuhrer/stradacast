@@ -1,0 +1,7 @@
+[project]
+name = "stradacast-prototypes"
+version = "0.0.1"
+requires-python = ">=3.12,<3.13"
+dependencies = ["numpy","numba","pyarrow","zarr>=3.0","psutil","playwright","ruff"]
+[tool.uv]
+package = false

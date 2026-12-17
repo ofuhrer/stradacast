@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>StradaCast verification</title><style>
+body{margin:3em auto;max-width:900px;padding:0 20px;font:16px/1.5 system-ui;color:#102e38;background:#f3f7f5}
+h1{letter-spacing:-.04em}h2{font-size:18px}select{font:inherit;padding:.4em}svg{background:white;width:100%;border:1px solid #cbdad7}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:2rem}
+small{color:#48616b}table{border-collapse:collapse;background:white;width:100%;text-align:right}td,th{padding:8px;border-bottom:1px solid #ddd}th:first-child,td:first-child{text-align:left}
+</style><h1>StradaCast verification</h1><p id="label"></p><p id="counts"></p>
+<label>Evaluation group <select id="group"></select></label><p id="events"></p>
+<table><thead><tr><th>Forecast</th><th>Bias °C</th><th>MAE K</th><th>RMSE K</th><th>CRPS K</th></tr></thead><tbody></tbody></table>
+<section><div><h2>Below 0 °C</h2><svg id="rel" viewBox="0 0 360 260"><path d="M32 12V230H340" fill="none" stroke="#345"/><path d="M32 230L340 12" stroke="#678" stroke-dasharray="4 4"/></svg><small>Observed frequency against forecast probability, from 0 to 1. The diagonal indicates perfect reliability. Hover for bin counts.</small></div>
+<div><h2>Site bias by location</h2><svg id="sites" viewBox="0 0 360 260"></svg><small>All temperatures in the selected treatment group. Blue is cold bias and orange is warm bias. Axes show longitude and latitude in degrees.</small></div></section>
+<p id="uncertainty"></p><a href="scores.json">Download full scores</a>
+<script>
+const data=DATA_SLOT;
+const get=id=>document.getElementById(id), group=get('group');
+get('label').textContent=data.label;
+get('counts').textContent=Object.entries(data.inclusion).map(([k,v])=>k+' '+v).join(' · ');
+for(const key of Object.keys(data.scores))group.add(new Option(key,key));
+function circle(svg,x,y,r,color,title){
+ const c=document.createElementNS(svg.namespaceURI,'circle'),t=document.createElementNS(svg.namespaceURI,'title');
+ for(const [name,value] of Object.entries({cx:x,cy:y,r,fill:color}))c.setAttribute(name,value);
+ t.textContent=title;c.appendChild(t);svg.appendChild(c);
+}
+function show(){
+ const g=data.scores[group.value];if(!g){get('events').textContent='No eligible pairs';return}
+ const e=g.subzero,u=g.paired_mae_delta;
+ get('events').textContent=e.n+' pairs · '+e.positive+' subzero events · Brier score '+e.brier.toFixed(3);
+ const body=document.querySelector('tbody');body.replaceChildren();
+ for(const [name,s] of [['Ensemble',g.temperature],['Baseline',g.baseline]]){
+  const row=body.insertRow();row.insertCell().textContent=name;
+  for(const key of ['bias','mae','rmse','crps'])row.insertCell().textContent=s[key].toFixed(3);
+ }
+ document.querySelectorAll('circle').forEach(c=>c.remove());
+ for(const b of e.reliability)if(b.n)circle(get('rel'),32+308*b.forecast,230-218*b.observed,5,'#00796b',b.n+' cases');
+ const svg=get('sites');svg.replaceChildren();
+ for(const [x,y,text] of [[6,20,'48.0° N'],[6,235,'45.6° N'],[30,254,'5.7° E'],[290,254,'10.9° E']]){
+  const t=document.createElementNS(svg.namespaceURI,'text');t.setAttribute('x',x);t.setAttribute('y',y);t.setAttribute('font-size','12');t.textContent=text;svg.appendChild(t);
+ }
+ for(const s of data.sites)if(s.treatment===group.value.split(' / ')[0])circle(svg,32+308*(s.lon-5.7)/5.2,230-218*(s.lat-45.6)/2.4,5+Math.min(12,Math.abs(s.bias)*10),s.bias>0?'#bb4e13':'#1675a5',s.site+' · '+s.bias.toFixed(2)+' °C · '+s.n+' cases');
+ get('uncertainty').textContent=u?'Paired MAE difference '+u.mean.toFixed(3)+' K · 95% block interval '+u.interval.map(v=>v.toFixed(3)).join(' to ')+' K':'Insufficient independent blocks';
+}
+group.onchange=show;show();
+</script></html>

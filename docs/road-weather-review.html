@@ -1,0 +1,1540 @@
+<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.14" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Forecasting Swiss road surface conditions</title>
+
+  <style>
+  :root{color-scheme:light;--ink:#172b3c;--teal:#006759;--line:#c8d7d9}
+  *{box-sizing:border-box}html{scroll-padding-top:24px}body{overflow-wrap:break-word;margin:0 auto;padding:3rem 4vw 6rem 310px;max-width:1360px;font:17px/1.6 system-ui,sans-serif;color:var(--ink)}
+  header{display:none}#TOC{position:fixed;left:0;top:0;height:100vh;width:268px;background:#edf4f3;overflow:auto;padding:2em 1.25em;font-size:14px}#TOC ul{padding:0;list-style:none}#TOC a{text-decoration:none;display:block;padding:.38em .4em}#TOC a:hover{background:white}#TOC>ul>li>a{font-size:16px;font-weight:700;line-height:1.25;color:var(--ink);margin:1em 0}
+  a{color:var(--teal);text-underline-offset:3px}h1,h2,h3{line-height:1.2;letter-spacing:-.026em}h1{font-size:2.45em;margin:.2em 0 .65em;border-top:6px solid var(--teal);padding-top:.55em}h2{font-size:1.75em;margin:2em 0 .6em;border-top:1px solid var(--line);padding-top:.8em}h3{margin-top:1.7em;color:var(--teal)}p,li{max-width:82ch}li{margin:.4em 0}td,th{overflow-wrap:anywhere;padding:.65em .8em;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}th{background:#153948;color:#fff}tr:nth-child(even){background:#f2f7f7}table{font-size:.89em;line-height:1.5;border-collapse:collapse;width:100%}td:first-child{font-weight:550}code{font-size:.92em;background:#eef4f4;overflow-wrap:anywhere}pre,math[display=block],.scroll{overflow:auto}pre{padding:1em;background:#eef4f4}math[display=block]{padding:1em .25em;background:#f7f9fa}math{font-family:math}col{width:auto!important}
+  @media(max-width:960px){#TOC{position:static;height:auto;width:auto;padding:.6em 1em}body{padding:1.3em;font-size:16px}h1{font-size:2em}table{min-width:650px}}
+  @media print{#TOC{display:none}body{padding:0;font-size:10pt}h1,h2,h3{break-after:avoid}tr{break-inside:avoid}.scroll{overflow:visible}table{min-width:0}a{text-decoration:none}}
+  </style>
+</head>
+<body>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a
+href="#forecasting-swiss-road-surface-conditions-from-open-icon-ensembles"
+id="toc-forecasting-swiss-road-surface-conditions-from-open-icon-ensembles">Forecasting
+Swiss road surface conditions from open ICON ensembles</a>
+<ul>
+<li><a href="#decision-in-brief" id="toc-decision-in-brief">Decision in
+brief</a></li>
+<li><a href="#1-swiss-precedent" id="toc-1-swiss-precedent">1. Swiss
+precedent</a></li>
+<li><a href="#2-model-comparison" id="toc-2-model-comparison">2. Model
+comparison</a></li>
+<li><a href="#3-energy-and-mass" id="toc-3-energy-and-mass">3. Energy
+and mass</a></li>
+<li><a href="#4-open-icon-forcing" id="toc-4-open-icon-forcing">4. Open
+ICON forcing</a></li>
+<li><a href="#5-road-geometry" id="toc-5-road-geometry">5. Road
+geometry</a></li>
+<li><a href="#6-initialization" id="toc-6-initialization">6.
+Initialization</a></li>
+<li><a href="#7-ensembles" id="toc-7-ensembles">7. Ensembles</a></li>
+<li><a href="#8-verification" id="toc-8-verification">8.
+Verification</a></li>
+<li><a href="#9-implementation" id="toc-9-implementation">9.
+Implementation</a></li>
+<li><a href="#10-scope-and-sources" id="toc-10-scope-and-sources">10.
+Scope and sources</a></li>
+</ul></li>
+<li><a href="#open-icon-ch-feasibility-audit"
+id="toc-open-icon-ch-feasibility-audit">Open ICON-CH feasibility
+audit</a>
+<ul>
+<li><a href="#findings" id="toc-findings">Findings</a></li>
+<li><a href="#evidence-files" id="toc-evidence-files">Evidence
+files</a></li>
+<li><a href="#repeat-with-a-fresh-cycle"
+id="toc-repeat-with-a-fresh-cycle">Repeat with a fresh cycle</a></li>
+</ul></li>
+</ul>
+</nav>
+<h1
+id="forecasting-swiss-road-surface-conditions-from-open-icon-ensembles">Forecasting
+Swiss road surface conditions from open ICON ensembles</h1>
+<p><strong>Literature review and design options for a Python package ·
+17 December 2026</strong></p>
+<h2 id="decision-in-brief">Decision in brief</h2>
+<p>Start with <strong>untreated, exposed, paved roads</strong>. Predict
+pavement temperature, amounts of liquid water, frozen film, deposited
+frost and snow, and the processes that created them. Give a time window
+and a fraction of ensemble members for each event. Cold dry asphalt,
+refreezing water, and falling snow can have identical temperatures and
+require different forecasts. Neither vehicle grip nor the state of a
+salted lane is identifiable from weather and geometry alone.</p>
+<p>Three actions have particularly high value.</p>
+<ol type="1">
+<li><strong>Preserve the forecast inputs first.</strong> The public feed
+is short-lived. Save member-resolved forcing for candidate corridors,
+with as-issued timestamps and enough surrounding grid cells for
+alternative interpolation. The <a
+href="#open-icon-ch-feasibility-audit">open-data audit</a> found usable
+radiation components, separately packaged controls, and a substantial
+unexplained precipitation residual in one CH2 cycle.</li>
+<li><strong>Run a controlled comparison.</strong> Build a
+two-temperature pavement model with a conservative water and phase
+budget. Compare it with FMI RoadSurf driven by exactly the same forecast
+history, with observation paths disabled. Retain raw ICON ground
+temperature and air temperature as baselines. Add a thin-layer
+conduction model if the simple scheme misses the timing of cooling or
+thaw. Make model complexity earn its cost, especially at night near
+freezing.</li>
+<li><strong>Treat the initial state as a scientific question.</strong> A
+few hours can be enough to change surface temperature while snow,
+trapped water or a cold road base still carry memory of earlier days.
+Run a continuous road simulation from prior public forecasts and
+preserve restart states. Measure sensitivity to alternative starts
+separately for temperature and each store.</li>
+</ol>
+<p><strong>Input boundary.</strong> I interpret the requirement as
+allowing the published ICON forecasts themselves, including the upstream
+assimilation inherent in producing them, and static geographic and
+engineering descriptions such as swisstopo terrain or a supplied road
+centreline. Use positive forecast leads for dynamic inputs. Exclude
+separate analyses, reanalyses, station, vehicle, camera and radar feeds,
+thermal maps, measured salt or traffic, and sensor-derived site
+climatologies. No observation-based initialization, tuning, learned
+correction, threshold fitting or probability calibration. Published
+physical laws and generic material properties are model assumptions. No
+local measurements become parameters. Observations enter a separate
+verification process only. A literal ban on any upstream measurements
+would also rule out ICON and survey-derived terrain.</p>
+<h2 id="1-swiss-precedent">1. Swiss precedent</h2>
+<p>There is a remarkably direct Swiss starting point.</p>
+<ul>
+<li><a
+href="https://www.meteoswiss.admin.ch/dam/jcr%3A7830226e-9df3-43f9-b078-787025b59b36/arbeitsbericht133.pdf">Urs
+Keller, SMA Arbeitsbericht 133 (1985), <em>Grundlagen zur Prognose von
+Strassenvereisung</em></a> traces the winter road forecast back to 1959.
+Its event-based approach is useful for building a test catalogue.
+Separate freezing precipitation, snow, freezing of existing moisture and
+deposited frost.</li>
+<li><a
+href="https://onlinepubs.trb.org/onlinepubs/circulars/ec126.pdf#page=61">Daniel
+Bättig (2008), <em>The Road Temperature Forecast Tool</em>, TRB E-C126,
+paper Weather08-009</a> describes the Bern University of Applied
+Sciences and MeteoSwiss system. A one-dimensional heat equation with a
+surface flux boundary, phase-change energy and surface reservoirs
+supported interactive 24-hour scenarios. Local horizon, shade and
+elevation entered the calculation. The profile used measured
+temperatures at the surface and 7 cm plus a seasonal value at 70 cm. In
+the example on pp. 55–56 the authors attribute a poor first two hours to
+the initial profile. Replace those observations with forecast-driven
+ground memory. The original display distinguished dry, wet, ice, snow
+and hoar frost and gave ice priority when snow and ice coexisted. Its
+dry-road albedo of 0.17 and snow-dependent increase are useful
+sensitivity cases.</li>
+<li><a
+href="https://sirwec.org/wp-content/uploads/2022/04/Quebec-D-03.pdf">Letestu
+&amp; Keller (2010), <em>The new Road Forecast Tool (RFT) and its data
+management</em></a> describe regional guidance refined at road stations,
+editable COSMO-7 fields, observations, initialization and hourly
+temperature and condition outputs. Moving from regions to station
+targets made verification more direct. Retain the separation of regional
+weather and local road physics. Forecaster intervention, station
+initialization and filtered predictors cannot be assumed here.</li>
+<li><a
+href="https://www.astra.admin.ch/dam/it/sd-web/prfzIodqdLEc/astra_86214_strassenwetterszenarien2015v100.pdf#page=11">ASTRA
+86214 (2015), <em>Strassenwetterszenarien</em></a> supplies Swiss
+terminology and event sequences. Clearing after rain and cooling after
+thaw both lead to refreezing. Supercooled drizzle under low cloud is a
+distinct problem. Use these scenarios as requirements for what a model
+must distinguish or explicitly leave unresolved.</li>
+</ul>
+<p>These records establish historical designs. They do not establish the
+last production configuration, discontinuation date, or the skill of the
+former service. This review proposes an independently testable
+successor.</p>
+<h3 id="what-the-forecast-should-mean">What the forecast should
+mean</h3>
+<div class="scroll" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Output</th>
+<th>Physical evidence within a member</th>
+<th>Interpretation and limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pavement temperature and crossing times</td>
+<td>Temperature at the declared depth, with surface and buried values
+distinct</td>
+<td>Exposed skin, snow surface and asphalt under snow can differ.</td>
+</tr>
+<tr>
+<td>Dry, damp or wet</td>
+<td>Retained water, free liquid and recent fluxes</td>
+<td>Separate pore retention from free film. A rain flag alone misses dew
+and drying.</td>
+</tr>
+<tr>
+<td><em>Eisglätte</em> potential</td>
+<td>A pre-existing liquid store freezes and ice survives</td>
+<td>Trace water from earlier rain, thaw or condensation.</td>
+</tr>
+<tr>
+<td><em>Reifglätte</em> potential</td>
+<td>Net vapour deposition onto a subfreezing surface with persistent
+deposit</td>
+<td>Fog-droplet impaction and freezing fog need additional physics.</td>
+</tr>
+<tr>
+<td><em>Glatteis</em> potential</td>
+<td>Incoming liquid and sufficient energy extraction to freeze it on
+contact</td>
+<td>Report liquid-on-cold-road potential separately from an atmospheric
+freezing-rain diagnosis.</td>
+</tr>
+<tr>
+<td><em>Schneeglätte</em> and slush potential</td>
+<td>Surviving snow or graupel, plus liquid for a mixed state</td>
+<td>Snowfall aloft does not imply road accumulation. Compaction and
+ploughing are unknown.</td>
+</tr>
+<tr>
+<td>Unresolved</td>
+<td>Missing forcing, uncertain precipitation phase, unsuitable structure
+or fragile initial state</td>
+<td>Do not silently turn unavailable or ambiguous forecasts into dry
+classifications.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Publish continuous stores in kg m⁻² (numerically mm water
+equivalent), plus nonexclusive process flags, duration and quality
+flags. A summary class is a display choice. Preserve co-occurrence, for
+example snow over refrozen ice. Specify numerical trace tolerances
+separately from user-defined reporting thresholds. No universal
+threshold for unsafe grip follows from a water equivalent.</p>
+<h2 id="2-model-comparison">2. Model comparison</h2>
+<h3 id="what-the-published-evidence-supports">What the published
+evidence supports</h3>
+<div class="scroll" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Study or family</th>
+<th>Evidence and dependence on observations</th>
+<th>Consequence for the package</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a
+href="https://journals.ametsoc.org/abstract/journals/apme/31/12/1520-0450_1992_031_1499_anmfpo_2_0_co_2.xml">Sass
+1992</a> and <a
+href="https://journals.ametsoc.org/view/journals/apme/36/6/1520-0450_1997_036_0801_anfsft_2.0.co_2.xml">1997</a>,
+Denmark</td>
+<td>Heat diffusion and energy balance developed into a site forecasting
+system for several causes of slippery conditions. Local observations and
+atmospheric adjustments contribute to operational performance.</td>
+<td>Implement causes explicitly. Avoid equating any negative road
+temperature with ice.</td>
+</tr>
+<tr>
+<td><a
+href="https://collaboration.cmc.ec.gc.ca/science/rpn/publications/pdf/METRo_JAM2001.pdf">Crevier
+&amp; Delage 2001, METRo</a></td>
+<td>Observation-based road profile, overlap period adjusting radiation
+and free forecast. Three Ontario sites over three months, about half of
+temperature errors within ±2 K and nighttime RMS error about 2 K.
+Coupling mattered especially early.</td>
+<td>Strong reference for fluxes, pavement and liquid/solid budgets. Its
+published accuracy is a poor prior for an uncoupled Swiss
+implementation.</td>
+</tr>
+<tr>
+<td><a
+href="https://onlinepubs.trb.org/onlinepubs/circulars/ec162.pdf#page=479">Yang,
+Yun &amp; Sung, TRB E-C162, pp. 455–458</a> and <a
+href="https://doi.org/10.7843/kgs.2014.30.11.17">Song 2014</a></td>
+<td>Korean work illustrates reduced thermal models and comparisons
+against other energy-balance calculations. The TRB paper discusses
+force–restore and road/subsurface temperatures.</td>
+<td>A reduced model is a credible thermal comparator. Add water mass and
+finite latent heat before making claims about state.</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1002/met.1486">Kangas, Heikinheimo &amp;
+Hippi 2015</a> and <a
+href="https://doi.org/10.5194/gmd-17-4837-2024">Karsisto 2024, RoadSurf
+1.1</a></td>
+<td>FMI distinguishes the operational system from the published library.
+The latter has a ground column, turbulent and radiative fluxes, traffic
+terms and several water stores. The hindcasts reported in 2024 used 48 h
+of observed initialization with forecast radiation.</td>
+<td>Best accessible comparison implementation. Match output depth, keep
+its approximations visible and disable coupling. The open library omits
+the operational condition and friction diagnosis.</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1002/met.1574">Karsisto et al. 2016</a>,
+<a href="https://doi.org/10.1175/WAF-D-16-0158.1">Karsisto, Tijm &amp;
+Nurmi 2017</a>, <a
+href="https://doi.org/10.1175/WAF-D-18-0167.1">Karsisto &amp; Lovén
+2019</a></td>
+<td>Radiation adjustment, intercomparison and mobile assimilation
+quantify why local information matters. Across 321 Dutch stations in a
+winter test the KNMI model slightly outperformed FMI’s. Local adaptation
+and initialization complicate transfer.</td>
+<td>Compare equal forcing, initialization information and sensor depth.
+Report the first few hours separately. Exclude the sensor-dependent
+enhancements.</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.3846/bjrbe.2017.30">Opara &amp;
+Zieliński 2017</a></td>
+<td>METRo sensitivity at one Warsaw station over two years. A seven-day
+mean air temperature and a lead-in simulation gave an additional
+first-hour error averaging 1.2 °C, declining with time. Their historical
+weather experiment is less restrictive than ours.</td>
+<td>Direct motivation for forecast-only preconditioning. The additional
+error is neither total MAE nor a universal warm-up prescription.</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.5194/gmd-12-3481-2019">Toivonen et al.
+2019</a></td>
+<td>Continuous HCLIM–RoadSurf simulation, 25 Finnish stations, 2002–14,
+no in-situ road initialization. Mean monthly temperature bias −0.3 °C
+and MAE 0.9 °C in the monthly comparison. Ice and snow tended to be too
+frequent, water too rare.</td>
+<td>Strong evidence that continuous model forcing can sustain the road
+state. Climate statistics cannot establish hourly event skill. Missing
+maintenance matters even when mean temperatures look good.</td>
+</tr>
+<tr>
+<td><a href="https://doi.org/10.1016/j.atmosres.2016.12.010">Sokol et
+al. 2017, METRo-CZ</a></td>
+<td>Propagated correlated perturbations based on forecast errors through
+a road model.</td>
+<td>Preserve the physical covariance in each native ICON member. Omit
+the fitted error generator.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="which-additional-physics-is-worth-the-cost">Which additional
+physics is worth the cost?</h3>
+<p><strong>Snow cover.</strong> <a
+href="https://doi.org/10.1175/JAM2350.1">Bouilloud &amp; Martin 2006</a>
+coupled a pavement version of ISBA to Crocus. Thermal contact changes as
+water appears at the road–snow interface. <a
+href="https://doi.org/10.1175/2009JAMC1900.1">Bouilloud et al. 2009</a>
+used analysis and forecast forcing in France. Their temperature
+evaluation excluded days with observed or predicted road snow, and snow
+verification had different observational support. A thin snow bucket can
+represent melt energy and albedo on intermittently covered roads.
+Persistent Alpine snow requires snow cold content, insulation, liquid
+retention and separate interface and snow-surface temperatures. A
+detailed snow model adds poorly constrained state if actual clearance is
+unknown.</p>
+<p><strong>Bridges.</strong> <a
+href="https://doi.org/10.1175/JAM2356.1">Greenfield &amp; Takle 2006,
+BridgeT</a> simulated concrete deck temperatures and frost by heat and
+mass transfer. Exposure underneath and a finite deck change storage and
+heat exchange. For a bridge, replace the deep-ground condition with a
+second exposed boundary. A permanent negative temperature offset misses
+reversals under sunshine, wind or warm under-deck air.</p>
+<p><strong>Traffic, drainage and treatment.</strong> <a
+href="https://doi.org/10.1016/j.atmosenv.2013.09.003">Denby et al. 2013,
+NORTRIP part 2</a> links moisture, salt and traffic in a road-dust
+application. <a
+href="https://doi.org/10.1016/j.uclim.2017.09.003">Khalifa et al.
+2018</a> separate traffic-related energy processes in an urban model. <a
+href="https://doi.org/10.1016/j.coldregions.2014.06.001">Fujimoto et al.
+2014</a> and <a
+href="https://doi.org/10.1016/j.coldregions.2026.104924">Fujimoto
+2026</a> address salting and moving vehicles, including changes to snow
+and ice. Heat, displacement, tyre spray, compaction and dilution are
+distinct effects. Fixed traffic heat cannot stand in for all of them.
+Keep the base scenario explicitly free of maintenance and imposed
+traffic. Optional prescribed scenarios can bound sensitivity, with no
+measured operations. A future brine model needs salt mass, dissolved
+fraction, dilution, drainage and a concentration-dependent liquidus.</p>
+<p><strong>Statistical alternatives.</strong> <a
+href="https://doi.org/10.1002/met.1305">Kršmanc et al.</a> illustrate
+statistical temperature prediction. <a
+href="https://doi.org/10.1175/JAMC-D-25-0189.1">Karsisto et al. 2026</a>
+trained on several years of road stations, reporting 17–34% reductions
+in near-zero temperature errors in their study. Such gains depend on
+observations entering training. Even offline residual correction
+violates the input boundary and can leave temperature inconsistent with
+ice mass. A surrogate trained solely on physical simulations could later
+accelerate a costly solver. It inherits the teacher’s errors.</p>
+<h3 id="reuse-or-write-the-physics">Reuse or write the physics?</h3>
+<div class="scroll" tabindex="0"><table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr>
+<th>Option</th>
+<th>Strength</th>
+<th>Main cost or failure mode</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ICON 2 m and ground proxies, simple thresholds</td>
+<td>Cheap, transparent</td>
+<td>Land-surface snow, soil moisture and albedo can be quite different
+from asphalt. No road memory.</td>
+<td>Mandatory baselines</td>
+</tr>
+<tr>
+<td>Single slab or force–restore</td>
+<td>Very few parameters, fast network runs</td>
+<td>A single relaxation scale cannot represent a deep winter cold spell
+and rapid skin cooling equally well.</td>
+<td>Diagnostic and performance baseline</td>
+</tr>
+<tr>
+<td>Two thermal nodes plus stores</td>
+<td>Minimum independently evolving surface and base, easy to audit</td>
+<td>Effective thickness and exchange are assumptions. A thin snow
+representation fails in prolonged cover.</td>
+<td>First original candidate</td>
+</tr>
+<tr>
+<td>Multilayer finite volume plus stores</td>
+<td>Explicit materials, sensor depth and deck boundary</td>
+<td>Needs geometry, material priors and numerical tests</td>
+<td>Reference solver if sensitivity justifies it</td>
+</tr>
+<tr>
+<td>RoadSurf via Python or Fortran</td>
+<td>Established physics and a published implementation</td>
+<td>Initialization, empirical storage rules, restart and deployment need
+review</td>
+<td>Independent benchmark and candidate backend</td>
+</tr>
+<tr>
+<td>Dedicated snow, bridge, urban or brine model</td>
+<td>Addresses a clearly defined physical omission</td>
+<td>High input cost, ambiguous state on managed roads</td>
+<td>Separate opt-in extensions</td>
+</tr>
+</tbody>
+</table></div>
+<p>The most direct way to reuse existing code is <a
+href="https://github.com/fmidev/RoadSurf-Python/tree/61b5ee1864e1d5b6e2cdafce67a2dc9544520335">FMI’s
+MIT-licensed RoadSurf-Python research port</a>. FMI describes an
+LLM-assisted conversion. The inspected <a
+href="https://github.com/fmidev/RoadSurf-Python/blob/61b5ee1864e1d5b6e2cdafce67a2dc9544520335/src/main.py">example
+driver</a> uses a 30 s step, 48 h of initialization and coupling
+enabled. Write a new forecast-only driver, omit observed arrays or use
+documented missing values, disable coupling and relaxation, and test
+that observation substitution cannot change outputs. Audit seasonal
+constants, traffic, internal clocks and initialization too. The port is
+a research reference. Compare prescribed synthetic cases and identical
+ICON series against the <a
+href="https://github.com/fmidev/RoadSurf/tree/9920437ce82653d495a7ff6b7fd5c6d9a0544a91">MIT
+Fortran implementation</a> before choosing one. No equivalence test has
+been run here.</p>
+<p>RoadSurf 1.1 reports the mean of its first two layers by default and
+exposes a depth option. Its water store includes pore water and its
+exported ice store can decay faster through traffic wear than the other
+internal ice store. Preserve the native definitions in comparisons. A
+reported millimetre of stored water need not be a millimetre of free
+water on the wheel track.</p>
+<h2 id="3-energy-and-mass">3. Energy and mass</h2>
+<p>This section gives a proposed minimal model derived from the balances
+in Bättig, METRo and RoadSurf. It is a design for testing, with no
+fitted Swiss coefficients.</p>
+<h3 id="thermal-hierarchy">Thermal hierarchy</h3>
+<p>Use SI units, absolute temperature for radiation and positive heat
+flux <strong>into</strong> the surface. For a road of unit area, let
+surface and base heat capacities be
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mi>s</mi></msub><mo>,</mo><msub><mi>C</mi><mi>b</mi></msub></mrow><annotation encoding="application/x-tex">C_s,C_b</annotation></semantics></math>
+in J m⁻² K⁻¹, temperatures
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>s</mi></msub><mo>,</mo><msub><mi>T</mi><mi>b</mi></msub></mrow><annotation encoding="application/x-tex">T_s,T_b</annotation></semantics></math>,
+and conductances
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mrow><mi>s</mi><mi>b</mi></mrow></msub><mo>,</mo><msub><mi>g</mi><mrow><mi>b</mi><mi>d</mi></mrow></msub></mrow><annotation encoding="application/x-tex">g_{sb},g_{bd}</annotation></semantics></math>
+in W m⁻² K⁻¹. The deep boundary is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>T</mi><mi>d</mi></msub><annotation encoding="application/x-tex">T_d</annotation></semantics></math>.
+A two-node balance is</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mi>s</mi></msub><msub><mover><mi>T</mi><mo accent="true">̇</mo></mover><mi>s</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>K</mi><mo>↓</mo></msub><mo>+</mo><mi>ϵ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>L</mi><mo>↓</mo></msub><mo>−</mo><mi>σ</mi><msubsup><mi>T</mi><mi>s</mi><mn>4</mn></msubsup><mo stretchy="false" form="postfix">)</mo><mo>+</mo><mi>H</mi><mo>+</mo><msub><mi>Q</mi><mi>v</mi></msub><mo>+</mo><msub><mi>Q</mi><mi>p</mi></msub><mo>+</mo><msub><mi>Q</mi><mrow><mi>t</mi><mi>r</mi></mrow></msub><mo>+</mo><msub><mi>g</mi><mrow><mi>s</mi><mi>b</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>T</mi><mi>b</mi></msub><mo>−</mo><msub><mi>T</mi><mi>s</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><msub><mi>L</mi><mi>f</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>F</mi><mo>−</mo><mi>M</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo></mrow><annotation encoding="application/x-tex">C_s\dot T_s = (1-\alpha)K_\downarrow
++ \epsilon(L_\downarrow-\sigma T_s^4)
++ H + Q_v + Q_p + Q_{tr}
++ g_{sb}(T_b-T_s) + L_f(F-M),</annotation></semantics></math></p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>C</mi><mi>b</mi></msub><msub><mover><mi>T</mi><mo accent="true">̇</mo></mover><mi>b</mi></msub><mo>=</mo><msub><mi>g</mi><mrow><mi>s</mi><mi>b</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>T</mi><mi>s</mi></msub><mo>−</mo><msub><mi>T</mi><mi>b</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><msub><mi>g</mi><mrow><mi>b</mi><mi>d</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>T</mi><mi>d</mi></msub><mo>−</mo><msub><mi>T</mi><mi>b</mi></msub><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">C_b\dot T_b = g_{sb}(T_s-T_b)+g_{bd}(T_d-T_b).</annotation></semantics></math></p>
+<p>Here
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>F</mi><mo>,</mo><mi>M</mi></mrow><annotation encoding="application/x-tex">F,M</annotation></semantics></math>
+are freezing and melting mass rates,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>L</mi><mi>f</mi></msub><annotation encoding="application/x-tex">L_f</annotation></semantics></math>
+is latent heat of fusion,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>K</mi><mo>,</mo><mi>L</mi></mrow><annotation encoding="application/x-tex">K,L</annotation></semantics></math>
+are <strong>incident</strong> shortwave and longwave after local
+corrections. The emissivity multiplies both absorbed and emitted thermal
+radiation in the grey-surface approximation. The internal conductive
+terms cancel when summed.</p>
+<ul>
+<li><strong>One slab.</strong> Hold the base temperature fixed or slowly
+varying. A slab capacity is volumetric heat capacity times thickness.
+Compute the flux balance each step. Omitting storage altogether gives a
+radiative equilibrium diagnostic that responds unrealistically fast at
+sunset.</li>
+<li><strong>Force–restore.</strong> A reduced alternative is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>T</mi><mo accent="true">̇</mo></mover><mi>s</mi></msub><mo>=</mo><mi>a</mi><msub><mi>Q</mi><mrow><mi>e</mi><mi>x</mi><mi>t</mi></mrow></msub><mo>−</mo><mi>ω</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>T</mi><mi>s</mi></msub><mo>−</mo><msub><mi>T</mi><mrow><mi>r</mi><mi>e</mi><mi>f</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\dot T_s = aQ_{ext}-\omega(T_s-T_{ref})</annotation></semantics></math>,
+where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>a</mi><annotation encoding="application/x-tex">a</annotation></semantics></math>
+is inverse effective areal heat capacity and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ω</mi><annotation encoding="application/x-tex">\omega</annotation></semantics></math>
+a restoring rate related to the diurnal cycle. Specify the reference
+temperature from forecast history. Do not also include the conductive
+flux that the restoring term replaces. Cheap, but phase lag and response
+to long cold spells are prescribed.</li>
+<li><strong>Two nodes.</strong> Let the base evolve. For neighbouring
+homogeneous layers use
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo><mo stretchy="false" form="prefix">[</mo><msub><mi>d</mi><mi>i</mi></msub><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mn>2</mn><msub><mi>k</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><msub><mi>R</mi><mi>c</mi></msub><mo>+</mo><msub><mi>d</mi><mi>j</mi></msub><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mn>2</mn><msub><mi>k</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo><msup><mo stretchy="false" form="postfix">]</mo><mrow><mi>−</mi><mn>1</mn></mrow></msup></mrow><annotation encoding="application/x-tex">g_{ij}=[d_i/(2k_i)+R_c+d_j/(2k_j)]^{-1}</annotation></semantics></math>,
+where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math>
+is thickness,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+conductivity and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>R</mi><mi>c</mi></msub><annotation encoding="application/x-tex">R_c</annotation></semantics></math>
+interfacial resistance. State whether the first node represents a thin
+layer average or an actual skin. Use a surface reconstruction for fluxes
+if the first cell is thick.</li>
+<li><strong>Layered column.</strong> Solve
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mi>v</mi></msub><msub><mi>∂</mi><mi>t</mi></msub><mi>T</mi><mo>=</mo><msub><mi>∂</mi><mi>z</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>k</mi><msub><mi>∂</mi><mi>z</mi></msub><mi>T</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c_v\partial_t T=\partial_z(k\partial_zT)</annotation></semantics></math>
+on a grid finer at the top. Use the same external fluxes and water
+module, with a surface half-cell or an explicit skin boundary. Compare a
+sufficiently deep insulated base with a slowly varying forecast-derived
+lower temperature. Heat storage in an insulating snowpack is a separate
+layer problem.</li>
+</ul>
+<p><a href="https://doi.org/10.1016/j.conbuildmat.2019.05.091">Sen &amp;
+Roesler 2019</a> found asphalt-core conductivity of 1–3 W m⁻¹ K⁻¹ and
+volumetric heat capacity of 0.7–3 MJ m⁻³ K⁻¹ at five US locations. That
+spread motivates <strong>sensitivity experiments</strong>, not importing
+a local fit. For an illustrative homogeneous case choose
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">k=2</annotation></semantics></math>
+W m⁻¹ K⁻¹ and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mi>v</mi></msub><mo>=</mo><mn>2</mn></mrow><annotation encoding="application/x-tex">c_v=2</annotation></semantics></math>
+MJ m⁻³ K⁻¹. Then thermal diffusivity is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mn>10</mn><mrow><mi>−</mi><mn>6</mn></mrow></msup><annotation encoding="application/x-tex">10^{-6}</annotation></semantics></math>
+m² s⁻¹. The e-folding depth for a sinusoid of period
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>P</mi><annotation encoding="application/x-tex">P</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msqrt><mrow><mo stretchy="false" form="prefix">(</mo><mi>k</mi><mi>/</mi><msub><mi>c</mi><mi>v</mi></msub><mo stretchy="false" form="postfix">)</mo><mi>P</mi><mi>/</mi><mi>π</mi></mrow></msqrt><annotation encoding="application/x-tex">\sqrt{(k/c_v)P/\pi}</annotation></semantics></math>,
+is 0.166 m for one day and 0.439 m for seven days. That contrast
+explains why a fixed temperature a few centimetres down will suppress
+the night-time cycle.</p>
+<p>A trial two-node discretization could use 0.02 m over 0.20 m, then
+compare against a refined column extending beyond 1 m. These are
+effective numerical thicknesses. Do not infer Swiss road construction
+from them. Vary albedo, emissivity, thickness, diffusivity, heat
+capacity, traffic assumptions, aerodynamic exchange and drainage
+independently where physically possible. Preserve consistent pairs of
+conductivity and capacity.</p>
+<h3 id="fluxes-that-matter-near-zero">Fluxes that matter near zero</h3>
+<div class="scroll" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Term</th>
+<th>Minimal closure</th>
+<th>Failure to test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sunlight</td>
+<td>Direct beam with horizon mask, diffuse sky contribution and optional
+surroundings reflection. Let albedo increase with snow cover.</td>
+<td>Dark bare asphalt absorbs much more than snow-covered land. A tiny
+snow trace should not whiten the whole segment.</td>
+</tr>
+<tr>
+<td>Thermal radiation</td>
+<td>Use downward ICON longwave, a terrain-view adjustment and emission
+at the simulated road temperature.</td>
+<td>Cloud and fog errors, cold sky versus warm surroundings,
+double-counted terrain.</td>
+</tr>
+<tr>
+<td>Sensible heat</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>H</mi><mo>=</mo><mi>ρ</mi><msub><mi>c</mi><mi>p</mi></msub><msub><mi>C</mi><mi>H</mi></msub><msub><mi>U</mi><mrow><mi>e</mi><mi>f</mi><mi>f</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>T</mi><mi>a</mi></msub><mo>−</mo><msub><mi>T</mi><mi>s</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">H=\rho c_p C_H U_{eff}(T_a-T_s)</annotation></semantics></math>.
+Use a bulk exchange closure consistent with wind and temperature
+heights.</td>
+<td>A constant coefficient can overmix a calm inversion. Compare neutral
+and stability-dependent exchange, including a defined calm-wind
+limit.</td>
+</tr>
+<tr>
+<td>Vapour exchange</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>J</mi><mo>=</mo><mi>ρ</mi><msub><mi>C</mi><mi>E</mi></msub><msub><mi>U</mi><mrow><mi>e</mi><mi>f</mi><mi>f</mi></mrow></msub><mo stretchy="false" form="prefix">[</mo><msub><mi>q</mi><mi>a</mi></msub><mo>−</mo><msub><mi>q</mi><mrow><mi>s</mi><mi>a</mi><mi>t</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>T</mi><mi>s</mi></msub><mo>,</mo><mi>p</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">J=\rho C_E U_{eff}[q_a-q_{sat}(T_s,p)]</annotation></semantics></math>,
+positive towards the road. Use
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>v</mi></msub><mo>=</mo><msub><mi>L</mi><mi>v</mi></msub><mi>J</mi></mrow><annotation encoding="application/x-tex">Q_v=L_vJ</annotation></semantics></math>
+for liquid or
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>L</mi><mi>s</mi></msub><mi>J</mi></mrow><annotation encoding="application/x-tex">L_sJ</annotation></semantics></math>
+for ice.</td>
+<td>Limit losses to available mass and apply the same limit to energy.
+Allow condensation or deposition on a dry surface.</td>
+</tr>
+<tr>
+<td>Precipitation sensible heat</td>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mi>p</mi></msub><mo>=</mo><msub><mo>∑</mo><mi>j</mi></msub><msub><mi>P</mi><mi>j</mi></msub><msub><mi>c</mi><mi>j</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>T</mi><mrow><mi>p</mi><mo>,</mo><mi>j</mi></mrow></msub><mo>−</mo><msub><mi>T</mi><mi>s</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">Q_p=\sum_j P_j c_j(T_{p,j}-T_s)</annotation></semantics></math>,
+with precipitation mass rate
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>P</mi><mi>j</mi></msub><annotation encoding="application/x-tex">P_j</annotation></semantics></math>
+and a documented hydrometeor temperature assumption, e.g. wet-bulb as a
+proxy.</td>
+<td>Rain cooling, subzero snow and latent heat of freezing are separate.
+Avoid duplicate heat if precipitation enters as enthalpy.</td>
+</tr>
+<tr>
+<td>Traffic</td>
+<td>Start with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Q</mi><mrow><mi>t</mi><mi>r</mi></mrow></msub><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">Q_{tr}=0</annotation></semantics></math>.
+Track displacement or removal separately from energy.</td>
+<td>A warm busy corridor can behave differently from an exposed test
+pavement.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Derive humidity from dew point and pressure using the producer’s
+dew-point convention. Evaluate saturation over <strong>ice</strong> for
+a frost test and over liquid for water exchange, following <a
+href="https://doi.org/10.1256/qj.04.94">Murphy &amp; Koop 2005</a>. A
+subzero road can be colder than the frost point while warmer than the
+liquid dew point. Where both phases exist, partition exchange by exposed
+area or specify which surface is exposed. Applying two full-area fluxes
+would double the supply.</p>
+<h3 id="water-and-phase-transitions">Water and phase transitions</h3>
+<p>Use four nonnegative stores
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>,</mo><mi>I</mi><mo>,</mo><mi>S</mi><mo>,</mo><mi>D</mi></mrow><annotation encoding="application/x-tex">W,I,S,D</annotation></semantics></math>
+for liquid, frozen film, snow water equivalent and vapour deposit. For a
+simple exposure with no lateral inflow,</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mfrac><mi>d</mi><mrow><mi>d</mi><mi>t</mi></mrow></mfrac><mo stretchy="false" form="prefix">(</mo><mi>W</mi><mo>+</mo><mi>I</mi><mo>+</mo><mi>S</mi><mo>+</mo><mi>D</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msub><mi>P</mi><mrow><mi>l</mi><mi>i</mi><mi>q</mi></mrow></msub><mo>+</mo><msub><mi>P</mi><mrow><mi>s</mi><mi>o</mi><mi>l</mi></mrow></msub><mo>+</mo><mi>J</mi><mo>−</mo><mi>R</mi><mo>−</mo><mi>A</mi><mi>.</mi></mrow><annotation encoding="application/x-tex">\frac{d}{dt}(W+I+S+D)=P_{liq}+P_{sol}+J-R-A.</annotation></semantics></math></p>
+<p>Here
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math>
+is drainage and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>A</mi><annotation encoding="application/x-tex">A</annotation></semantics></math>
+is explicit removal such as spray or export. Melting, freezing and
+internal transfers cancel. Keep a separate record of how the ice formed.
+Represent retained liquid by a small capacity, then drain the excess
+with a finite timescale. The capacity and timescale are scenario
+parameters. Test near-instant drainage as a competing limit. Separate
+pore retention from surface pooling if the model is used for road
+wetness. Meltwater from roadside snowbanks and flowing water across a
+road are missing sources.</p>
+<p><strong>A conservative first solver</strong> can treat the thin
+surface stores and slab as being in thermal equilibrium. Define enthalpy
+relative to fully frozen water and pavement at 0 °C. For total surface
+mass
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>m</mi><annotation encoding="application/x-tex">m</annotation></semantics></math>
+and liquid mass
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>,
+one consistent definition is</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>=</mo><mo stretchy="false" form="prefix">[</mo><msub><mi>C</mi><mi>s</mi></msub><mo>+</mo><msub><mi>c</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>m</mi><mo>−</mo><mi>W</mi><mo stretchy="false" form="postfix">)</mo><mo>+</mo><msub><mi>c</mi><mi>w</mi></msub><mi>W</mi><mo stretchy="false" form="postfix">]</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>T</mi><mi>s</mi></msub><mo>−</mo><msub><mi>T</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo><mo>+</mo><msub><mi>L</mi><mi>f</mi></msub><mi>W</mi><mo>,</mo><mspace width="2.0em"></mspace><msub><mi>T</mi><mn>0</mn></msub><mo>=</mo><mn>273.15</mn><mspace width="0.167em"></mspace><mi mathvariant="normal">K</mi><mi>.</mi></mrow><annotation encoding="application/x-tex">E=[C_s+c_i(m-W)+c_w W](T_s-T_0)+L_f W,\qquad T_0=273.15\,\mathrm{K}.</annotation></semantics></math></p>
+<p>Update enthalpy with non-phase energy, internal conduction and
+enthalpy carried by entering and leaving mass. For example, liquid rain
+brings
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>L</mi><mi>f</mi></msub><mo>+</mo><msub><mi>c</mi><mi>w</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>T</mi><mi>p</mi></msub><mo>−</mo><msub><mi>T</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">L_f+c_w(T_p-T_0)</annotation></semantics></math>
+per kilogram and ice brings
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>c</mi><mi>i</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>T</mi><mi>p</mi></msub><mo>−</mo><msub><mi>T</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">c_i(T_p-T_0)</annotation></semantics></math>.
+Vapour exchange includes the enthalpy of the transferred condensed phase
+and its vapour latent heat. In this formulation omit the separate
+precipitation sensible and freezing/melting terms already accounted for.
+Recompute temperature and phase from the <strong>updated</strong> mass
+and energy.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Energy regime</th>
+<th>Equilibrium result for fresh water</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>&lt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">E&lt;0</annotation></semantics></math></td>
+<td>All frozen,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>s</mi></msub><mo>=</mo><msub><mi>T</mi><mn>0</mn></msub><mo>+</mo><mi>E</mi><mi>/</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mi>s</mi></msub><mo>+</mo><msub><mi>c</mi><mi>i</mi></msub><mi>m</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T_s=T_0+E/(C_s+c_i m)</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mo>≤</mo><mi>E</mi><mo>≤</mo><msub><mi>L</mi><mi>f</mi></msub><mi>m</mi></mrow><annotation encoding="application/x-tex">0\le E\le L_f m</annotation></semantics></math></td>
+<td>Coexistence at
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>T</mi><mn>0</mn></msub><annotation encoding="application/x-tex">T_0</annotation></semantics></math>,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>W</mi><mo>=</mo><mi>E</mi><mi>/</mi><msub><mi>L</mi><mi>f</mi></msub></mrow><annotation encoding="application/x-tex">W=E/L_f</annotation></semantics></math></td>
+</tr>
+<tr>
+<td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>&gt;</mo><msub><mi>L</mi><mi>f</mi></msub><mi>m</mi></mrow><annotation encoding="application/x-tex">E&gt;L_f m</annotation></semantics></math></td>
+<td>All liquid,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>s</mi></msub><mo>=</mo><msub><mi>T</mi><mn>0</mn></msub><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mi>E</mi><mo>−</mo><msub><mi>L</mi><mi>f</mi></msub><mi>m</mi><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mi>s</mi></msub><mo>+</mo><msub><mi>c</mi><mi>w</mi></msub><mi>m</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T_s=T_0+(E-L_fm)/(C_s+c_wm)</annotation></semantics></math></td>
+</tr>
+</tbody>
+</table></div>
+<p>For zero mass the formula reduces to sensible storage. Allocate
+freezing to film, deposition to frost, and fresh solid precipitation to
+snow. Specify how mixtures melt, for instance proportional to their
+solid masses in this minimal model. Keep drainage and the energy removed
+with it consistent. A common temperature with equilibrium phase
+partitioning precludes retained supercooled liquid, porous
+non-equilibrium freezing, strong gradients through snow and salt
+effects. Flag those limits.</p>
+<p><strong>Scale check.</strong> Freezing 0.2 mm of retained water
+releases about 66.8 kJ m⁻². At a constant net loss of 50 W m⁻², starting
+at the melting point and neglecting other changes, freezing takes about
+22 minutes. A diagnostic rule that immediately freezes an hour of rain
+can be badly wrong. In the 2 cm example above a 20 W m⁻² imbalance
+maintained for an hour would change an isolated dry slab by 1.8 K. This
+is why both radiation and the ground heat flux matter.</p>
+<h3 id="time-integration-and-tests">Time integration and tests</h3>
+<p>For explicit diffusion in a uniform layer require
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi mathvariant="normal">Δ</mi><mi>t</mi><mo>≤</mo><mi mathvariant="normal">Δ</mi><msup><mi>z</mi><mn>2</mn></msup><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mn>2</mn><mi>κ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\Delta t\le\Delta z^2/(2\kappa)</annotation></semantics></math>,
+where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>κ</mi><mo>=</mo><mi>k</mi><mi>/</mi><msub><mi>c</mi><mi>v</mi></msub></mrow><annotation encoding="application/x-tex">\kappa=k/c_v</annotation></semantics></math>.
+At 1 cm and the diffusivity above the bound is 50 s. The surface may be
+more restrictive because exchange and radiation also contribute. Prefer
+backward Euler with a tridiagonal column solve, iterations for surface
+fluxes and phase, and a convergence test. Compare 30, 60 and 300 s
+substeps against a finer reference before selecting a step. Implicit
+stability alone does not ensure timing accuracy.</p>
+<p>Require analytic tests for harmonic half-space damping and phase, an
+isothermal no-flux column, a two-layer resistance in series,
+mass-limited evaporation, a known melt pulse, dew and frost, and
+complete drainage. Check energy and mass residuals every step including
+boundary fluxes. Add identical-run versus split-restart tests,
+convergence through sunrise, a no-water cold case, and symmetry of
+identical decks with identical boundary forcing.</p>
+<h2 id="4-open-icon-forcing">4. Open ICON forcing</h2>
+<p>The <a
+href="https://opendatadocs.meteoswiss.ch/e-forecast-data/e2-e3-numerical-weather-forecasting-model">MeteoSwiss
+open-data documentation</a> and the two public STAC parameter lists
+support the following design. The <a
+href="#open-icon-ch-feasibility-audit">audit and CSV evidence</a>
+distinguish advertised fields from files actually decoded.</p>
+<div class="scroll" tabindex="0"><table>
+<colgroup>
+<col style="width: 11%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+</colgroup>
+<thead>
+<tr>
+<th>Public product</th>
+<th style="text-align: right;">Grid spacing</th>
+<th style="text-align: right;">Members including control</th>
+<th style="text-align: right;">Cycle</th>
+<th style="text-align: right;">Last lead</th>
+<th style="text-align: right;">Output</th>
+<th style="text-align: right;">Typical delay from run start</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ICON-CH1-EPS</td>
+<td style="text-align: right;">~1 km</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">3 h</td>
+<td style="text-align: right;">33 h</td>
+<td style="text-align: right;">hourly</td>
+<td style="text-align: right;">~120 min</td>
+</tr>
+<tr>
+<td>ICON-CH2-EPS</td>
+<td style="text-align: right;">~2.1 km</td>
+<td style="text-align: right;">21</td>
+<td style="text-align: right;">6 h</td>
+<td style="text-align: right;">120 h</td>
+<td style="text-align: right;">hourly</td>
+<td style="text-align: right;">~210 min</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are nominal horizons from initialization. Available future
+hours at issue time are shorter. Individual assets can arrive out of
+order. A 06 UTC CH1 run released at 08 UTC already has two elapsed
+forecast hours. Check actual publication times and complete member sets.
+Freeze the reference cycle before requesting individual fields. Do not
+combine variable-by-variable “latest” responses.</p>
+<div class="scroll" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Need</th>
+<th>Native fields common to both lists</th>
+<th>Transformation and constraint</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Air temperature, moisture, pressure</td>
+<td><code>T_2M</code>, <code>TD_2M</code>, <code>PS</code></td>
+<td>K, K, Pa. Obtain vapour pressure or mixing ratio before spatial
+adjustment. Use surface pressure rather than sea-level pressure.</td>
+</tr>
+<tr>
+<td>Wind</td>
+<td><code>U_10M</code>, <code>V_10M</code></td>
+<td>Interpolate components in a common frame, compute speed, then apply
+exposure and reference-height treatment.</td>
+</tr>
+<tr>
+<td>Solar</td>
+<td><code>ASWDIR_S</code>, <code>ASWDIFD_S</code>,
+<code>ASOD_S</code></td>
+<td>Recover interval means. The first two summed to the third within
+0.004 W m⁻² in the sampled running means. Use the direct component as a
+horizontal contribution for the horizontal model.</td>
+</tr>
+<tr>
+<td>Infrared</td>
+<td><code>ATHD_S</code></td>
+<td>Recover interval downward flux. Net <code>ATHB_S</code> includes the
+model surface. Recompute emission over the road.</td>
+</tr>
+<tr>
+<td>Precipitation</td>
+<td><code>TOT_PREC</code>, <code>RAIN_GSP</code>, <code>SNOW_GSP</code>,
+<code>GRAU_GSP</code></td>
+<td>Difference accumulations. Check closure against total before
+partition. <code>TOT_PR</code> is an instantaneous rate, unsuitable as a
+direct substitute for the accumulation.</td>
+</tr>
+<tr>
+<td>Ground comparison</td>
+<td><code>T_G</code>, optionally <code>T_SO</code>, <code>H_SNOW</code>,
+<code>W_SNOW</code></td>
+<td>Positive-lead ground temperature for baseline and deep-prior
+experiments only. Natural snow and soil states are not road stores.</td>
+</tr>
+<tr>
+<td>Geometry and profiles</td>
+<td><code>CLON</code>, <code>CLAT</code>, <code>HSURF</code>, land/lake
+fractions, optionally <code>HHL</code>, <code>T</code>, <code>P</code>,
+<code>QV</code></td>
+<td>Separate constants and full atmospheric levels. Match the exact grid
+version and level convention. Use profiles selectively because of
+volume.</td>
+</tr>
+</tbody>
+</table></div>
+<p>For a run-mean radiation flux
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>A</mi><mi>i</mi></msub><annotation encoding="application/x-tex">A_i</annotation></semantics></math>
+at lead
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>t</mi><mi>i</mi></msub><annotation encoding="application/x-tex">t_i</annotation></semantics></math>
+seconds, use</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mover><mi>Q</mi><mo accent="true">¯</mo></mover><mi>i</mi></msub><mo>=</mo><mfrac><mrow><msub><mi>t</mi><mi>i</mi></msub><msub><mi>A</mi><mi>i</mi></msub><mo>−</mo><msub><mi>t</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub><msub><mi>A</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow><mrow><msub><mi>t</mi><mi>i</mi></msub><mo>−</mo><msub><mi>t</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub></mrow></mfrac><mi>.</mi></mrow><annotation encoding="application/x-tex">\overline Q_i=\frac{t_i A_i-t_{i-1} A_{i-1}}{t_i-t_{i-1}}.</annotation></semantics></math></p>
+<p>Thus run means of 100 and 150 W m⁻² at +1 and +2 h imply <strong>200
+W m⁻² in the second hour</strong>. For an accumulated mass
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math>,
+the rate is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>B</mi><mi>i</mi></msub><mo>−</mo><msub><mi>B</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>t</mi><mi>i</mi></msub><mo>−</mo><msub><mi>t</mi><mrow><mi>i</mi><mo>−</mo><mn>1</mn></mrow></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">(B_i-B_{i-1})/(t_i-t_{i-1})</annotation></semantics></math>.
+Use zero integrated energy and mass at the origin only for verified
+from-start products. Check actual step type and bounds first. No
+differencing across cycles. Substantial negative increments indicate a
+problem. Bound packing noise explicitly, record corrections and preserve
+interval totals. A missing hour between two cumulative endpoints gives a
+longer integrated interval with unknown timing.</p>
+<p><strong>Phase is an input uncertainty.</strong> The live <a
+href="#open-icon-ch-feasibility-audit">closure check</a> found CH1
+components effectively summed to total in the sample. CH2 had a positive
+remainder up to 7.17 kg m⁻² in six hours somewhere in its full domain.
+There is no evidence here identifying that remainder as a particular
+phase. Compute the residual <strong>after differencing</strong> for each
+interval. Keep unresolved mass explicit. For significant positive
+residual, run all-liquid and all-solid allocations as sensitivity cases
+and flag disagreement. A negative residual beyond packing tolerance
+requires a data-quality failure or a separately documented total-only
+fallback. Never add the total to its components or silently lose the
+residual.</p>
+<p><a href="https://doi.org/10.1175/JHM-D-13-073.1">Froidurot et al.
+2014</a> show the importance of humidity for phase in the Swiss Alps. If
+components are unavailable or the road differs greatly in elevation,
+diagnose wet-bulb temperature from ICON as a consistency check or
+predeclared physical sensitivity case. Avoid fitting a local phase
+regression. <a
+href="https://journals.ametsoc.org/view/journals/wefo/15/5/1520-0434_2000_015_0583_amtdpt_2_0_co_2.xml">Bourgouin
+2000</a> motivates examining melting and refreezing layers aloft. Use
+model profiles to flag a warm layer over a cold surface where available.
+An empirically trained classifier is outside scope. Neither a rain grid
+field nor a cold surface alone proves supercooled rain. Shallow freezing
+drizzle can evade a warm-layer test.</p>
+<p><strong>Disaggregate with care.</strong> Interpolate instantaneous
+meteorology between adjacent positive leads. For the first hour hold +1
+h values or use a prior cycle’s valid forecast at the left endpoint,
+documenting the choice. Use piecewise-constant interval precipitation as
+the default, with early- and late-pulse scenarios for event timing.
+Distribute hourly direct solar energy according to solar geometry before
+applying local shadows. A sunlit portion cannot be reconstructed by
+linearly interpolating midnight and midday fluxes. Preserve the grid
+energy before local corrections. Flag physically inconsistent radiation
+at night. Solver substeps improve accounting, not the intrinsic timing
+of an hourly forecast.</p>
+<h2 id="5-road-geometry">5. Road geometry</h2>
+<p><a href="https://doi.org/10.1017/S1350482701004042">Chapman, Thornes
+&amp; Bradley 2001</a> demonstrated route modelling using geographic
+exposure, including strong sensitivity to sky view under stable
+conditions. <a href="https://doi.org/10.1175/JAMC-D-22-0026.1">Karsisto
+&amp; Horttanainen 2023</a> found the benefit of screening varied by
+site and even lane. Shading could worsen an existing cold bias. Test
+geometry in stages and compare identical weather histories.</p>
+<h3 id="static-layers-and-road-representation">Static layers and road
+representation</h3>
+<ol type="1">
+<li>Accept a supplied network with stable identifiers and CRS, or derive
+segments from <a
+href="https://www.swisstopo.admin.ch/dam/de/sd-web/A3kQ2dAgenqG/2026-02%20swissTLM3D%202.4%20OK-DE.pdf#page=21">swissTLM3D
+2.4, object catalogue, pp. 19–22</a>. In <code>TLM_STRASSE</code>,
+<code>KUNSTBAUTE</code> distinguishes e.g. bridge 200, bridge with
+gallery 300, covered bridge 400, gallery 700 and tunnel 1000.
+<code>BELAGSART=100</code> includes both concrete and asphalt. Preserve
+unknown and missing categories. Version the lookup. Restrict the pilot
+to known paved, open roads.</li>
+<li>Use <a
+href="https://www.swisstopo.admin.ch/en/height-model-swissalti3d">swissALTI3D</a>
+for terrain and distant horizons. Use <a
+href="https://www.swisstopo.admin.ch/en/height-model-swisssurface3d-raster">swissSURFACE3D
+Raster</a> for nearby buildings and vegetation. Its canopy is a static
+surface. Deciduous transmission, overhangs and objects above roads
+require sensitivity checks. Keep acquisition date, CRS, vertical datum
+and resolution. Work in LV95 for metric distances and convert to
+geographic coordinates for solar geometry and ICON. Do not replace
+bridge-deck elevation with the valley floor or tunnel elevation with the
+mountaintop.</li>
+<li>Split at portals, structures, major elevation and exposure changes.
+Start with 25–100 m sampling for a pilot, then refine where shadow
+timing changes. Segment direction and grade come from the road itself.
+The surrounding hillside aspect is rarely the pavement normal. A
+horizontal surface is a defensible first approximation. Model lanes
+separately only when geometry supports it.</li>
+<li>Store road and sample ID, chainage, length weight, elevation,
+location, structure, material confidence, azimuthal horizon, sky-view
+factor, optional slope and exposure, and separate grid indices/weights
+for CH1 and CH2. Cache by geometry, terrain and model grid version.
+Preserve alternate road levels at crossings. Flag missing cross-border
+horizon information.</li>
+</ol>
+<h3 id="terrain-and-meteorological-transfer">Terrain and meteorological
+transfer</h3>
+<p>For horizontal pavement and isotropic sky radiance compute a horizon
+angle
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>h</mi><mo stretchy="false" form="prefix">(</mo><mi>ϕ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">h(\phi)</annotation></semantics></math>
+from the maximum positive elevation angle along each azimuth
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>ϕ</mi><annotation encoding="application/x-tex">\phi</annotation></semantics></math>.
+The projected sky-view factor is</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>V</mi><mo>=</mo><mfrac><mn>1</mn><mrow><mn>2</mn><mi>π</mi></mrow></mfrac><msubsup><mo>∫</mo><mn>0</mn><mrow><mn>2</mn><mi>π</mi></mrow></msubsup><msup><mrow><mi mathvariant="normal">cos</mi><mo>&#8289;</mo></mrow><mn>2</mn></msup><mi>h</mi><mo stretchy="false" form="prefix">(</mo><mi>ϕ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>d</mi><mi>ϕ</mi><mi>.</mi></mrow><annotation encoding="application/x-tex">V=\frac{1}{2\pi}\int_0^{2\pi}\cos^2 h(\phi)\,d\phi.</annotation></semantics></math></p>
+<p>Mask the direct beam whenever solar elevation is below the
+directional horizon. Diffuse radiation in the simplest treatment becomes
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>V</mi><msub><mi>K</mi><mrow><mi>d</mi><mi>i</mi><mi>f</mi></mrow></msub></mrow><annotation encoding="application/x-tex">V K_{dif}</annotation></semantics></math>.
+For longwave a first approximation is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>V</mi><msub><mi>L</mi><mrow><mi>s</mi><mi>k</mi><mi>y</mi></mrow></msub><mo>+</mo><mo stretchy="false" form="prefix">(</mo><mn>1</mn><mo>−</mo><mi>V</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>L</mi><mrow><mi>s</mi><mi>u</mi><mi>r</mi><mi>r</mi><mi>o</mi><mi>u</mi><mi>n</mi><mi>d</mi><mi>i</mi><mi>n</mi><mi>g</mi><mi>s</mi></mrow></msub></mrow><annotation encoding="application/x-tex">V L_{sky}+(1-V)L_{surroundings}</annotation></semantics></math>,
+with surrounding emission approximated by a temperature scenario from
+ICON. Warm objects can reduce nocturnal cooling at the same site where
+they cut daytime heating. Test reflections from snowy slopes
+independently. A projected sky-view factor and a binary solar mask
+perform different jobs.</p>
+<p><strong>Avoid double shading.</strong> The open lists explicitly mark
+<code>ASWDIR_S_OS</code> as orographically shaded. Compare the ordinary
+direct field plus local mask against the shaded field without another
+mountain mask. Check producer definitions and terrain effects for
+diffuse and longwave too. If the parent flux already includes a terrain
+contribution, reconstruct or adjust relative to parent sky view, or keep
+it unchanged. A simple multiplier applied twice creates a false cold
+bias. Check energy distributed over substeps during narrow sunrise
+windows.</p>
+<p>Map ICON’s native triangles using a land-aware nearest cell as
+baseline, then test a weighted neighbourhood with similar elevation and
+terrain setting. Avoid interpolating across a lake, ridge or opposing
+valley by proximity alone. For a candidate dry lapse correction use
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>T</mi><mi>r</mi></msub><mo>=</mo><msub><mi>T</mi><mrow><mi>a</mi><mo>,</mo><mi>g</mi></mrow></msub><mo>−</mo><mi mathvariant="normal">Γ</mi><mo stretchy="false" form="prefix">(</mo><msub><mi>z</mi><mi>r</mi></msub><mo>−</mo><msub><mi>z</mi><mi>g</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">T_r=T_{a,g}-\Gamma(z_r-z_g)</annotation></semantics></math>,
+where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>T</mi><mrow><mi>a</mi><mo>,</mo><mi>g</mi></mrow></msub><annotation encoding="application/x-tex">T_{a,g}</annotation></semantics></math>
+is grid air temperature. At an illustrative 6 K km⁻¹, a 300 m mismatch
+changes the result by 1.8 K. This correction can even have the wrong
+sign in a cold pool. Compare no correction, bounded height correction
+and model-profile gradients. Preserve moisture consistently, adjust
+pressure hydrostatically and check saturation. A below-terrain
+extrapolation is uncertain. Flag valley fog, inversions, wind shelter,
+large elevation differences and subgrid precipitation gradients. A
+finely sampled route is still forced by kilometre-scale weather.</p>
+<p><strong>Domain exclusions.</strong> Mask tunnel interiors. Treat
+entrances, galleries and covered bridges separately because radiation
+and precipitation exposure change discontinuously. An open bridge may
+enter the forecast only with an explicit deck model or a clearly
+labelled sensitivity result. Static topography cannot resolve drainage
+across a carriageway, nearby snowbanks or water injected by
+vehicles.</p>
+<h2 id="6-initialization">6. Initialization</h2>
+<p><strong>Preferred design.</strong> Maintain a reference road
+trajectory driven by short positive leads of successive ICON control
+forecasts. Use CH1 as a first choice where available. For a CH2
+comparison also maintain a CH2-only history. Forecast retrieval time,
+initialization time, valid time and road-product issue time are four
+distinct timestamps.</p>
+<ol type="1">
+<li>For each elapsed interval, select the latest complete cycle
+<strong>available under the declared replay rule</strong>. A strict
+real-time trajectory uses the most recent complete forecast available at
+the interval start. Use a prior cycle if publication lags. Take both
+endpoints of every accumulated field from the same cycle. Save the
+selected sequence.</li>
+<li>Advance the pavement, base and all stores, including ages and any
+empirical wear or snow variables. Save checkpoints at hourly boundaries.
+Do not overwrite history with the latest analysis or a station report.
+Maintain versioned restart compatibility.</li>
+<li>At issue time clone the reference state into each weather member,
+then propagate member-specific forcing. For an issue between hours
+either integrate the partial interval consistently or define the next
+whole-hour valid start. Document the lost lead. A common initial state
+understates short-range spread.</li>
+<li>Add a small independent set of possible initial states from
+alternative forecast histories, thermal priors and retained-water
+assumptions. Propagate each across the same weather members. Never
+assume member 7 in consecutive runs or across CH1 and CH2 is the same
+atmospheric trajectory.</li>
+</ol>
+<p><strong>Cold start.</strong> In absence of stored history initialize
+the surface from forecast air temperature or a positive-lead ground
+proxy. Compare a vertically uniform profile, forecast soil temperatures
+interpolated by depth where available, and a base from the previous
+seven days of forecast air temperatures once cached. Include dry and
+plausible retained-water or pre-existing-snow alternatives. A dry start
+is an assumption, never evidence of a dry road. Give each output a
+history length, restart source and sensitivity flag. Repeatedly
+replaying one recently available day creates an artificial diurnal cycle
+and is a poor substitute for a forecast history.</p>
+<p><strong>How long is enough?</strong> Test no spin-up, 24 h, 48 h, 72
+h, seven days and a longer continuous run using overlapping archive
+periods. Compare paired warm/cold and dry/wet starts under identical
+forcing. Report between-start spreads of minimum temperature, first
+crossing, residual liquid, snow and ice, and whether initial states
+change the event class. Declare tolerances before comparing with
+observations. If temperatures agree and snow stores do not, release
+thermal results with unresolved cover. Long-lived unsupported snow on an
+unploughed virtual motorway is a limitation of the scenario. Do not
+erase it on an arbitrary timer.</p>
+<h2 id="7-ensembles">7. Ensembles</h2>
+<p>Compute each member’s nonlinear trajectory before taking statistics.
+With a common initial state, one member may rain on a warm road and
+another cool a dry one. Their mean weather can imply a wet freezing
+surface that no member produced.</p>
+<ul>
+<li>Publish median and quantiles of surface temperature, predicted
+minima and their timing, water and ice distributions, counts and
+fractions for each event, and valid member count. For “any refreezing by
+08:00” compute one indicator per member over the window. For onset
+quantiles condition on occurrence and state how many never experienced
+the event.</li>
+<li>Report raw fractions as conditional ensemble guidance. With complete
+equal-weight ensembles, changes of one member correspond to about 9.1
+and 4.8 percentage points. Include the control once. A zero count is
+insufficient grounds to claim zero risk. Keep meteorological member
+spread separate from structural, phase and initial-state scenarios.
+Unweighted sensitivity cases do not imply equal probabilities.</li>
+<li>For a route, aggregate <strong>within</strong> a member first.
+Report length affected, fraction of covered route, and any-event
+fraction over members. A road section’s length and number of samples are
+different weights. Preserve spatial dependence and exclude unsupported
+segments explicitly. A route minimum or any-event probability depends on
+route length and resolution.</li>
+<li>Evaluate CH1 and CH2 side by side over common valid hours and
+realistic issue times. Offer CH1 for the near term and CH2 separately
+for the extension. If a single display is needed, mark the cycle and
+model transition. Do not splice arbitrary member trajectories or average
+store histories at the transition.</li>
+<li>Where a field or member is missing, prefer a coherent earlier run to
+a mixed forecast. Declare minimum completeness, actual denominator and
+fallback. Treat missing hazardous members as potentially informative
+missingness.</li>
+</ul>
+<h2 id="8-verification">8. Verification</h2>
+<h3 id="keep-the-forecast-blind">Keep the forecast blind</h3>
+<p>Write immutable forecast files before loading any observations.
+Restrict the verification program to joining these files to a separate
+observation archive. Record configuration hash, input manifest, run and
+issue times, model and code versions, static-data version, warm-up and
+scenario ID. A rerun with every observation file absent must give
+identical forecasts. No validation-derived offset, threshold, learned
+parameter, selected station climate or measurement-based initial value
+returns to the forecast. Freeze experiment definitions before
+evaluation. If selecting a model after validation, disclose the
+comparison and reserve a further independent period and routes for
+confirmation.</p>
+<h3 id="what-could-verify-the-swiss-product">What could verify the Swiss
+product?</h3>
+<p>Historic RFT stations are a logical starting point for data
+discovery. The <a
+href="https://data.stadt-zuerich.ch/dataset/ktzh_verkehrstechnik__bsa___ogd_">Zürich
+cantonal BSA dataset</a> inventories road-weather installations. <a
+href="https://www.ilef.ch/umweltdaten/81691">Illnau-Effretikon</a>
+describes three municipal sites. These are leads for coverage. I did not
+verify a nationwide open archive of pavement temperature, surface state
+and treatment history. Confirm access, historic coverage, licence,
+calibration and instrument metadata independently. A 2 m weather station
+can help attribute atmospheric errors, but cannot validate road ice.</p>
+<p>Use paired paved sites across Plateau fog, Jura, inner-Alpine valley
+floors, shaded and sunny slopes, south of the Alps, motorway and exposed
+pass environments. Include near-coincident exposed and sheltered
+sections and bridge/approach pairs. Use separate groupings for managed
+roads, confirmed untreated intervals and unknown treatment.
+Retrospective treatment logs may explain mismatches <strong>in
+verification only</strong>. Treatment is triggered by anticipated
+hazards, so simply discarding treated hours can preferentially remove
+the hardest events.</p>
+<div class="scroll" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Verification target</th>
+<th>Evidence and matching</th>
+<th>Scores</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pavement temperature</td>
+<td>Embedded probe at known depth or optical skin with known footprint.
+Match lane, deck, elevation and exact valid time. Separate snow-covered
+skin from buried pavement.</td>
+<td>Bias, MAE, RMSE, median error, minimum temperature error, ensemble
+CRPS and interval coverage. Show near-zero and all-weather results.</td>
+</tr>
+<tr>
+<td>Freezing and thaw</td>
+<td>Timestamped crossings with predefined persistence, tolerance for
+sensor noise and observation gaps. Separate already-frozen starts.</td>
+<td>Misses, false alarms, onset and clearance timing distributions for
+paired events, duration error.</td>
+</tr>
+<tr>
+<td>Liquid, snow, ice and deposit</td>
+<td>Quality-controlled state labels, film or snow depth where reliable,
+independently reviewed images or reports. Preserve unknown, mixed and
+treated labels.</td>
+<td>Confusion matrix by class, probability of detection, false alarm
+ratio, critical success index, precision–recall and event counts.</td>
+</tr>
+<tr>
+<td>Probabilistic events</td>
+<td>Verify occurrence over the same window and spatial support as the
+forecast.</td>
+<td>Brier score and skill against declared baselines, reliability plots
+with counts, sharpness and uncertainty.</td>
+</tr>
+<tr>
+<td>Route-scale hazard</td>
+<td>Withheld mobile surveys or independent spatial samples, matching
+time along route.</td>
+<td>Length-weighted errors, missed cold stretches, false extent and
+sampled coverage. Fixed stations alone cannot verify route minima.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A surface sensor, an infrared camera and a buried thermistor are
+different observation operators. <a
+href="https://api.vejdirektoratet.dk/sites/default/files/2022-08/B1%20-%20Norweigian%20lab%20tests%202015-2016.pdf#page=26">Nordic
+optical-sensor tests</a> illustrate ambiguity for mixed conditions and
+large uncertainty in water film estimates. Check clock offsets, DST,
+sensor replacement, missing or stuck series, lane position and
+treatment. Mark uncertain labels. Ice formed by deposition cannot always
+be distinguished from refrozen water by a single state code. Score
+combined ice where the mechanism is unknowable. A treated sensor
+reporting wet cannot directly falsify a counterfactual untreated ice
+prediction.</p>
+<p><strong>Fair comparisons.</strong> Use the same issue, sites and
+verifying samples for all competing systems. Split lead times from issue
+(e.g. 0–3, 3–12, 12–24, 24–33 and longer hours where available),
+sunshine, cloud/fog, wind, elevation mismatch, structure and event type.
+Show the full sample next to observations within ±2 °C of freezing.
+Bootstrap paired score differences by synoptic episode and route or site
+clusters. Report number of independent episodes, not just hourly
+records. For unequal ensemble sizes present operational scores, plus
+equal-size repeated subsamples or <a
+href="https://doi.org/10.1002/qj.2270">Ferro’s fair scores</a> where
+exchangeability assumptions are defensible. Control and perturbed
+members may differ. Verification reference frequencies may be computed
+in the evaluation layer, never supplied to the forecast.</p>
+<h3 id="predeclared-experiment-sequence">Predeclared experiment
+sequence</h3>
+<div class="scroll" tabindex="0"><table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>Test</th>
+<th>Change only</th>
+<th>Most revealing outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A. Marginal value of road physics</td>
+<td>Air temperature, ICON ground, one slab, two nodes, multilayer and
+uncoupled RoadSurf</td>
+<td>Night minimum, dry subzero false ice, crossing time and cost per
+member-segment-day</td>
+</tr>
+<tr>
+<td>B. Thermal and water memory</td>
+<td>Alternative cold starts, forecast-only histories and checkpoint
+lengths</td>
+<td>Early temperature spread, persistence after rain, divergent snow and
+ice histories</td>
+</tr>
+<tr>
+<td>C. Geometry</td>
+<td>Nearest land cell, elevation treatment, terrain horizon, nearby
+obstacles, longwave view</td>
+<td>Hour of first sunshine, shaded thaw delay, nocturnal bias in narrow
+valleys</td>
+</tr>
+<tr>
+<td>D. Water and phase</td>
+<td>Drainage, humidity exchange, unresolved precipitation allocation and
+pulse timing</td>
+<td>Dew/frost, post-rain refreeze, mixed precipitation and false
+residual ice</td>
+</tr>
+<tr>
+<td>E. Structural processes</td>
+<td>Open-road versus deck, thin snow versus insulating snow, imposed
+traffic scenarios</td>
+<td>Bridge differential, snow persistence, managed/untreated
+discrepancies</td>
+</tr>
+<tr>
+<td>F. Ensemble value</td>
+<td>Control versus member propagation, identical versus alternative
+prior states, CH1 versus CH2</td>
+<td>Reliability, sharpness, event timing, change across forecast
+cycles</td>
+</tr>
+</tbody>
+</table></div>
+<p>Include clear dry radiative cooling, saturated subzero air, clearing
+after rain, a cold road under above-zero rain, snowfall on warm
+pavement, melt followed by overnight refreezing, patchy fog and an
+abrupt terrain shadow. For every proposed enhancement specify which
+error it should reduce and where it could make performance worse. A
+small reduction in aggregate temperature RMSE cannot by itself justify a
+road-state product.</p>
+<h2 id="9-implementation">9. Implementation</h2>
+<h3 id="suggested-package-interfaces">Suggested package interfaces</h3>
+<div class="scroll" tabindex="0"><table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Boundary</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>forcing</code></td>
+<td>STAC discovery and caching, GRIB decoding, grid matching, temporal
+intervals, quality checks. Emit a typed, unit-checked dataset with
+reference, issue and valid times.</td>
+</tr>
+<tr>
+<td><code>network</code></td>
+<td>Input adapters for user geometry and swissTLM3D, structure flags,
+sampling, cached terrain, sky view and ICON weights.</td>
+</tr>
+<tr>
+<td><code>physics</code></td>
+<td>Pure step from state, forcing, geometry and time step to new state,
+fluxes and residuals. Separate material profiles and bottom boundary
+from atmospheric exchange and hydrology.</td>
+</tr>
+<tr>
+<td><code>backends</code></td>
+<td>Two-node solver, optional finite-volume solver, RoadSurf adapter
+with native state and output definitions retained.</td>
+</tr>
+<tr>
+<td><code>forecast</code></td>
+<td>Restart provenance, member and scenario propagation, aggregation,
+explicit unsupported conditions and diagnostics.</td>
+</tr>
+<tr>
+<td><code>verification</code></td>
+<td>Separate optional program that can read observations. No import path
+from production forecasting to verification inputs.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Start with <a
+href="https://github.com/MeteoSwiss/opendata-nwp-demos">MeteoSwiss
+open-data examples</a> and <a
+href="https://meteoswiss.github.io/meteodata-lab/">meteodata-lab</a> or
+explicit STAC and ecCodes if control of message identity is needed. Use
+labelled arrays at input/output boundaries, lightweight contiguous
+arrays inside the time loop. Batch over road points and members, keep
+time sequential, and test numerical equivalence before accelerating. Use
+spatial indexing, a metric GIS stack and precomputed horizons. Avoid
+decoding a national GRIB per road segment.</p>
+<p>A scale estimate explains the design. With 10,000 points, 11 members,
+33 hours and a 60 s time step, one CH1 cycle takes about <strong>218
+million point-steps</strong> before structural scenarios. At 21 members
+and 120 h the corresponding CH2 count is <strong>1.51 billion</strong>.
+Storing 12 hourly float32 fields for 10,000 points and 21 members over
+120 intervals alone takes about <strong>1.21 GB</strong> before
+compression, metadata and coordinates. Store unique contributing grid
+cells once, then gather or interpolate in blocks. Benchmark heat solver,
+preprocessing and GRIB transfer separately.</p>
+<h3 id="first-milestones">First milestones</h3>
+<ol type="1">
+<li><strong>Acquire and audit.</strong> Archive a bounded set of public
+forecast cycles for pilot corridors, including surrounding grid cells,
+input timings and completeness. Retain enough metadata to repeat the
+audit. Define withheld verification sites and the condition vocabulary
+independently.</li>
+<li><strong>Demonstrate physics on one exposed point.</strong> Test
+synthetic budgets and restart invariance first. Run the two-node solver
+and the forecast-only RoadSurf comparator on identical sequences. Trace
+fluxes during a clear night and a wet freeze. Compare the exposed skin
+and a declared sensor depth.</li>
+<li><strong>Demonstrate spatial differentiation.</strong> Add a
+shaded/open pair, a valley site and a structurally labelled network.
+Quantify whether the forecast survives uncertainty in initial wetness,
+surface properties and shadows. Mask unsupported structures.</li>
+<li><strong>Evaluate ensembles.</strong> Issue immutable member
+forecasts across independent winter events. Compare with simpler
+baselines using the predeclared tests. Consider a deck module and
+insulating snow only when supporting comparisons are possible.</li>
+</ol>
+<p>The decision to proceed to a public-facing road-state product should
+depend on independent event evidence, transparent coverage and explicit
+uncertainty about intervention. Until then this is a research forecast
+of environmental exposure. It cannot establish safe driving conditions
+or prescribe maintenance.</p>
+<h2 id="10-scope-and-sources">10. Scope and sources</h2>
+<p>This is a targeted narrative review through 17 December 2026.
+Searches covered Swiss and international road meteorology, historical
+MeteoSwiss and ASTRA documents, TRB and SIRWEC proceedings, publisher
+and institutional records, open model code, and official data
+catalogues. Search families included <em>Strassenzustandsprognose</em>,
+<em>Strassenvereisung</em>, RFT, METRo, RoadSurf, ISBA-Route/Crocus,
+road energy balance and force–restore, forecast initialization without
+sensors, terrain screening, bridge frost, traffic and salt, ensemble
+road forecasts, and sensor verification. Priority went to primary
+studies describing forcing, initialization, outputs and validation. Some
+comparisons rely on publisher abstracts or indexed excerpts. This is not
+an exhaustive systematic review or a meta-analysis. Different lead
+times, observation inputs, treatments and event definitions preclude
+ranking models by their published errors.</p>
+<p>The <a href="road-weather.bib">BibTeX collection</a> provides
+research references for reuse. Official data and code links appear
+beside the claims they support. The <a
+href="#open-icon-ch-feasibility-audit">ICON audit</a> reports a
+single-cycle feasibility test. No road observations were ingested, no
+road model was fitted or run, and no Swiss forecast skill is
+claimed.</p>
+<p>For reuse, follow the <a
+href="https://opendatadocs.meteoswiss.ch/general/terms-of-use">MeteoSwiss
+terms</a> and <a
+href="https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices">swisstopo
+terms</a>. Preserve the applicable attributions “Source: MeteoSwiss” and
+“©swisstopo”, distinguish derived results, and check the licence of any
+user-supplied road network. Keep third-party software notices with
+reused code.</p>
+<h1 id="open-icon-ch-feasibility-audit">Open ICON-CH feasibility
+audit</h1>
+<p><a
+href="#forecasting-swiss-road-surface-conditions-from-open-icon-ensembles">Return
+to the literature review</a> · 17 December 2026 · Source: MeteoSwiss</p>
+<p>This audit checked what a Python road model can obtain through the
+public service. It used no observation data or private forecast archive.
+It covers <strong>one</strong> model initialization,
+<strong>one</strong> lead and both domains. It establishes a
+reproducible test design and preserves the numerical summaries. The
+source files expire, so recreating this exact sample requires an
+independent copy of those GRIBs.</p>
+<h2 id="findings">Findings</h2>
+<div class="scroll" tabindex="0"><table>
+<colgroup>
+<col style="width: 27%" />
+<col style="width: 36%" />
+<col style="width: 36%" />
+</colgroup>
+<thead>
+<tr>
+<th>Check</th>
+<th style="text-align: right;">ICON-CH1-EPS</th>
+<th style="text-align: right;">ICON-CH2-EPS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reference and valid time, UTC on 17 Dec 2026</td>
+<td style="text-align: right;">06 → 12</td>
+<td style="text-align: right;">06 → 12</td>
+</tr>
+<tr>
+<td>Requested variables found in both asset types</td>
+<td style="text-align: right;">14 of 14</td>
+<td style="text-align: right;">14 of 14</td>
+</tr>
+<tr>
+<td>Control member in decoded control total</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>Members in decoded perturbed files</td>
+<td style="text-align: right;">1–10</td>
+<td style="text-align: right;">1–20</td>
+</tr>
+<tr>
+<td>Grid cells per member</td>
+<td style="text-align: right;">1,147,980</td>
+<td style="text-align: right;">283,876</td>
+</tr>
+<tr>
+<td>Perturbed cell-member pairs checked</td>
+<td style="text-align: right;">11,479,800</td>
+<td style="text-align: right;">5,677,520</td>
+</tr>
+<tr>
+<td>Maximum absolute shortwave closure error, W m⁻²</td>
+<td style="text-align: right;">0.00390625</td>
+<td style="text-align: right;">0.00390625</td>
+</tr>
+<tr>
+<td>Minimum precipitation remainder, nominal kg m⁻²</td>
+<td style="text-align: right;">−0.000549</td>
+<td style="text-align: right;">−0.000488</td>
+</tr>
+<tr>
+<td>Maximum precipitation remainder, nominal kg m⁻²</td>
+<td style="text-align: right;">0.000549</td>
+<td style="text-align: right;">7.172363</td>
+</tr>
+<tr>
+<td>Pairs with absolute precipitation remainder above 0.001</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">239,708 (4.22%)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The denominator includes <strong>all</strong> cells, including dry
+cells and areas outside Switzerland. These are six-hour fields. A domain
+maximum is not a claim about a particular road. No hourly increments,
+terrain corrections, forecasts at other leads or control-component
+closures were tested.</p>
+<p><strong>Member identity.</strong> The <a
+href="https://opendatadocs.meteoswiss.ch/e-forecast-data/e2-e3-numerical-weather-forecasting-model">user
+guide</a> describes a control and an ensemble option. In this sample the
+perturbed GRIBs excluded member 0. Message order was unsorted, beginning
+with 5, 8, 10 for CH1 and 9, 18, 10 for CH2. Request both types, read
+member identifiers, check for duplicates or missing values and form the
+union once. Recheck this on each deployment.</p>
+<p><strong>Accumulations.</strong> The CSV standard-unit column uses
+rate labels for several accumulated products. Local ecCodes 2.50.1
+decoded <code>TOT_PREC</code>, <code>SNOW_GSP</code> and
+<code>GRAU_GSP</code> as kg m⁻², but <code>RAIN_GSP</code> as kg m⁻²
+s⁻¹. All four carried <code>stepType=accum</code> and bounds 0–6 h. The
+CH1 raw-number agreement strongly supports treating these as accumulated
+amounts in this sample. Do not multiply the rain values by 21,600.
+Confirm producer semantics when implementing the decoder. The CH2
+remainder is far too large in some cells to dismiss as packing noise. No
+causal attribution was established. Test multiple hours and regimes and
+seek producer clarification before assigning it a phase.</p>
+<p><strong>Radiation.</strong> The three shortwave fields and downward
+longwave had <code>stepType=avg</code> and bounds 0–6 h. Some local
+parameter names were unknown to the installed definitions. Use STAC
+variable identity, GRIB metadata and matching local definitions
+together. The shortwave sum supports a common projection and averaging
+period. It does not establish which terrain corrections have already
+been applied.</p>
+<h2 id="evidence-files">Evidence files</h2>
+<ul>
+<li><a href="evidence/icon-parameters.csv">Selected parameter rows</a>
+contain 32 identical entries from the <a
+href="https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-forecasting-icon-ch1">CH1
+collection</a> and <a
+href="https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-forecasting-icon-ch2">CH2
+collection</a>. The producer’s original unit labels are preserved. The
+presence of a field in the catalogue does not guarantee availability for
+every lead or member.</li>
+<li><a href="evidence/icon-assets.csv">Asset manifest</a> lists 56
+successful STAC lookups. Of these, 18 GRIB files were downloaded and
+decoded. Only these have SHA-256, temporal bounds and message-order
+data. Temporary signed URLs and raw GRIBs are omitted.</li>
+<li><a href="evidence/icon-residuals.csv">Closure by member</a> gives
+the underlying counts and residual statistics for 30 perturbed members.
+Means are unweighted over native cells. The CH2 maximum was in member
+12. The 0.001 threshold is an audit diagnostic, with no operational
+significance.</li>
+</ul>
+<h2 id="repeat-with-a-fresh-cycle">Repeat with a fresh cycle</h2>
+<p>Use a complete, unexpired cycle common to both models. Retrieve each
+collection’s current parameter CSV from its assets. Adapt the following
+example body for each variable, collection and boolean and POST JSON to
+the <a href="https://data.geo.admin.ch/api/stac/v1/search">STAC search
+endpoint</a>. The literal timestamp here identifies the historical
+sample.</p>
+<pre class="json"><code>{
+  &quot;collections&quot;: [&quot;ch.meteoschweiz.ogd-forecasting-icon-ch1&quot;],
+  &quot;forecast:reference_datetime&quot;: &quot;2026-12-17T06:00:00Z&quot;,
+  &quot;forecast:variable&quot;: &quot;TOT_PREC&quot;,
+  &quot;forecast:perturbed&quot;: true,
+  &quot;forecast:horizon&quot;: &quot;P0DT06H00M00S&quot;
+}</code></pre>
+<p>For each of
+<code>TOT_PREC RAIN_GSP SNOW_GSP GRAU_GSP ASOD_S ASWDIR_S ASWDIFD_S ATHD_S T_2M TD_2M U_10M V_10M PS T_G</code>,
+check returned properties and asset identity. Decode the first eight
+perturbed files and control total for each model. For example, inspect
+<code>grib_get -f -p shortName,units,stepType,startStep,endStep,number,minimum,maximum FILE</code>.
+With the ecCodes Python interface read each message’s values in native
+order. Match grid, member and period before subtraction. The sample
+files were aligned in member order within each group, checked before
+calculation.</p>
+<pre class="python"><code># Arrays for one matched member. No interpolation, rescaling or clipping.
+p = TOT_PREC - RAIN_GSP - SNOW_GSP - GRAU_GSP
+s = ASOD_S - ASWDIR_S - ASWDIFD_S
+summary = (p.size, p.min(), p.max(), abs(p).mean(),
+           (abs(p) &gt; 0.001).sum(), abs(s).max(), abs(s).mean())</code></pre>
+<p>For implementation, extend this check to consecutive leads with
+interval conversion, control members, packing precision and the actual
+pilot road domain. Verify cycles around low sun, mixed-phase
+precipitation, strong convection and calm dry nights. Keep the original
+field identifiers, definitions version and ingestion time to distinguish
+input changes from physics changes.</p>
+</body>
+</html>

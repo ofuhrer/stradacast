@@ -1,0 +1,40 @@
+# StradaCast
+
+Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCast runs a Rust pavement model for each ICON-CH1-EPS or ICON-CH2-EPS trajectory. The Python package prepares road geometry, reads one explicit forecast cycle, applies local exposure and elevation corrections and writes arrays for downstream applications.
+
+**Development build.** Forecast skill on independent road observations and full national performance remain unverified. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
+
+## Run a forecast offline
+
+In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required.
+
+```sh
+uv sync --locked
+uv run --locked python examples/synthetic.py
+uv run --locked stradacast prepare --config examples/offline.toml
+uv run --locked stradacast forecast --config examples/offline.toml --model ch1 --init-time 2026-01-01T00:00Z
+```
+
+This writes eight 15-minute endpoints for one synthetic point and 11 members to a new version under `examples/data/offline-runs`. The first endpoint is 00:15 UTC. Use the Python API to run another forecast from the prepared network.
+
+```python
+from datetime import datetime
+from stradacast import Forecast
+
+fc = Forecast.from_config("examples/offline.toml")
+run = fc.run("icon-ch1-eps", datetime.fromisoformat("2026-01-01T00:00Z"))
+with run.open("natural/members") as road:
+    print(road.surface_temperature.isel(sample=0).load())
+```
+
+## Use real data
+
+For a single open-sky point, replace the configuration with `examples/point.toml`, repeat preparation and specify an available UTC initialization time. The default loader downloads MeteoSwiss open forecast fields. Save local copies to reproduce an older cycle. For a road subset see `examples/rhine.toml`. Its first preparation can download several GB of swisstopo data. Read the resource estimates before using `examples/national.toml`.
+
+## Source checkout guide
+
+- [User guide](docs/guide/usage.md), [output dictionary](docs/guide/data.md) and [developer guide](docs/guide/development.md)
+- [Scientific assumptions](docs/decisions/003-physics.md), [input audits](docs/decisions/002-forcing.md) and [comparison with RoadSurf](docs/comparison.md)
+- [Requirements](SPECIFICATION.md), [architecture](ARCHITECTURE.md), [phase evidence](PROGRESS.md) and [changes](CHANGELOG.md)
+
+Original software is under BSD-3-Clause. Inputs are obtained separately. Credit MeteoSwiss for ICON-CH forecasts and the Federal Office of Topography swisstopo for swissTLM3D, swissBOUNDARIES3D, swissALTI3D and swissSURFACE3D Raster where used. Retain dataset versions and attribution in downstream products. No restricted measurements ship with StradaCast.

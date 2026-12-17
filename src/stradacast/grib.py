@@ -1,0 +1,311 @@
+"""MeteoSwiss ICON-CH2/1 native-grid GRIB2 inventory and bounded decoding."""
+
+from collections.abc import Generator, Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import eccodes as ec
+import numpy as np
+
+from .ogd import fetch
+
+# discipline, category, parameter, first fixed surface code, physical level
+FIELDS = {
+    (0, 0, 0, 103, 2): "T_2M",
+    (0, 0, 6, 103, 2): "TD_2M",
+    (0, 2, 2, 103, 10): "U_10M",
+    (0, 2, 3, 103, 10): "V_10M",
+    (0, 3, 0, 1, 0): "PS",
+    (0, 0, 0, 1, 0): "T_G",
+    (0, 6, 1, 1, 0): "CLCT",
+    (0, 19, 0, 1, 0): "VIS",
+    (0, 1, 204, 4, 0): "SNOWLMT",
+    (0, 2, 22, 103, 10): "VMAX_10M",
+    (0, 4, 7, 1, 0): "ASOD_S",
+    (0, 4, 198, 1, 0): "ASWDIR_S",
+    (0, 4, 199, 1, 0): "ASWDIFD_S",
+    (0, 5, 3, 1, 0): "ATHD_S",
+    (0, 1, 52, 1, 0): "TOT_PREC",
+    (0, 1, 77, 1, 0): "RAIN_GSP",
+    (0, 1, 56, 1, 0): "SNOW_GSP",
+    (0, 1, 75, 1, 0): "GRAU_GSP",
+    (0, 191, 1, 1, 0): "CLAT",
+    (0, 191, 2, 1, 0): "CLON",
+    (0, 3, 6, 1, 0): "HSURF",
+    (2, 0, 0, 1, 0): "FR_LAND",
+}
+GRID = ("CLAT", "CLON", "HSURF", "FR_LAND")
+MEANS = ("ASOD_S", "ASWDIR_S", "ASWDIFD_S", "ATHD_S")
+SUMS = ("TOT_PREC", "RAIN_GSP", "SNOW_GSP", "GRAU_GSP")
+GUST = "VMAX_10M"
+INTERVAL = (*MEANS, *SUMS, GUST)
+INSTANT = tuple(f for f in FIELDS.values() if f not in GRID + INTERVAL)
+MODELS = {"ch1": (141, 11, 33), "ch2": (142, 21, 120)}
+Key = tuple[str, int, int]
+PROFILES = {(0, 0, 0): "T", (0, 1, 0): "QV", (0, 3, 0): "P", (0, 3, 6): "HHL"}
+N_LEVELS = 80
+
+
+class InputError(ValueError):
+    """The requested meteorological inventory is incomplete or incompatible."""
+
+
+@dataclass(frozen=True)
+class Request:
+    model: str
+    cycle: datetime
+    hours: int
+    control: bool = False
+    advanced: bool = False
+
+    def __post_init__(self) -> None:
+        if self.model not in MODELS or not 1 <= self.hours <= MODELS[self.model][2]:
+            raise InputError("Unsupported product or lead range.")
+        if (
+            self.cycle.utcoffset() != timedelta(0)
+            or self.cycle.minute
+            or self.cycle.second
+            or self.cycle.microsecond
+        ):
+            raise InputError("Initialization requires an exact UTC hour.")
+
+    @property
+    def members(self) -> range:
+        return range(1 if self.control else MODELS[self.model][1])
+
+    def fields(self) -> Iterator[tuple[str, int]]:
+        for h in range(self.hours + 1):
+            for f in INSTANT + (INTERVAL if h else ()):
+                yield f, h
+
+    def download(self, root: Path) -> Iterator[Path]:
+        yield fetch(root, self.model, self.cycle, "GRID")
+        if self.advanced:
+            yield fetch(root, self.model, self.cycle, "HHL")
+            for h in range(self.hours + 1):
+                for profile in ("T", "QV", "P"):
+                    for eps in [False] if self.control else [False, True]:
+                        yield fetch(root, self.model, self.cycle, profile, h, eps)
+        for field, h in self.fields():
+            for eps in [False] if self.control else [False, True]:
+                yield fetch(root, self.model, self.cycle, field, h, eps)
+
+
+@contextmanager
+def _handle(path: Path, offset: int) -> Generator[int, None, None]:
+    with path.open("rb") as stream:
+        stream.seek(offset)
+        g = ec.codes_grib_new_from_file(stream)
+        if g is None or ec.codes_get_message_offset(g) != offset:
+            if g is not None:
+                ec.codes_release(g)
+            raise InputError(
+                f"Changed GRIB file {path.name} at {offset}. Re-index the directory."
+            )
+        try:
+            yield g
+        finally:
+            ec.codes_release(g)
+
+
+@dataclass(frozen=True)
+class Message:
+    path: Path
+    offset: int
+    grid: str
+    cells: int
+    start: int
+    error: float
+    missing: int
+
+    def read(self, indices: np.ndarray | None = None) -> np.ndarray:
+        with _handle(self.path, self.offset) as g:
+            if indices is not None and (
+                np.any(indices < 0) or np.any(indices >= self.cells)
+            ):
+                raise InputError(
+                    "Grid index out of bounds. Rebuild the geographic mapping."
+                )
+            if indices is None or len(indices) > self.cells // 10:
+                values = ec.codes_get_values(g)
+                if indices is not None:
+                    values = values[indices]
+            else:
+                values = ec.codes_get_double_elements(g, "values", indices.tolist())
+            values = np.asarray(values)
+            if self.missing:
+                values[values == ec.codes_get(g, "missingValue")] = np.nan
+            return values
+
+
+def _message(g: int, path: Path, request: Request) -> tuple[Key, Message] | None:
+    def num(k: str) -> int:
+        return ec.codes_get_long(g, k)
+
+    if (
+        num("edition") != 2
+        or num("centre") != 215
+        or num("generatingProcessIdentifier") != MODELS[request.model][0]
+    ):
+        return None
+    if num("scaleFactorOfFirstFixedSurface") != 0:
+        return None
+    code = tuple(
+        num(k)
+        for k in (
+            "discipline",
+            "parameterCategory",
+            "parameterNumber",
+            "typeOfFirstFixedSurface",
+            "scaledValueOfFirstFixedSurface",
+        )
+    )
+    field = FIELDS.get(code)
+    if code[3] == 150 and request.advanced:
+        profile = PROFILES.get(code[:3])
+        if profile:
+            level = code[4]
+            if not 1 <= level <= N_LEVELS + int(profile == "HHL"):
+                raise InputError("Unexpected vertical level")
+            if profile != "HHL" and num("scaledValueOfSecondFixedSurface") != level + 1:
+                raise InputError("Unexpected layer bounds")
+            field = f"{profile}:{level}"
+    if field is None:
+        return None
+    if field in GRID or field.startswith("HHL:"):
+        start = lead = member = 0
+    else:
+        if (num("dataDate"), num("dataTime")) != (
+            int(request.cycle.strftime("%Y%m%d")),
+            int(request.cycle.strftime("%H%M")),
+        ):
+            return None
+        start, lead = num("startStep"), num("endStep")
+        if lead > request.hours or lead < 0 or (not lead and field in INTERVAL):
+            return None
+        member = num("perturbationNumber")
+        if request.control and member:
+            return None
+        expected = (
+            "avg"
+            if field in MEANS
+            else "accum"
+            if field in SUMS
+            else "max"
+            if field == GUST
+            else "instant"
+        )
+        bounds = (
+            (lead - 1,)
+            if field == GUST
+            else (0, lead - 1)
+            if field in INTERVAL
+            else (lead,)
+        )
+        if (
+            ec.codes_get(g, "stepType") != expected
+            or start not in bounds
+            or num("stepUnits") not in ((1,) if lead else (0, 1))
+            or member not in request.members
+        ):
+            raise InputError(
+                f"{request.model} {request.cycle} {field} +{lead} member {member}: invalid time support or identity."
+            )
+    missing = num("numberOfMissing")
+    if missing and field != "SNOWLMT":
+        raise InputError(
+            f"Missing cells in {field} +{lead} member {member}. Check source."
+        )
+    if ec.codes_get(g, "gridType") != "unstructured_grid":
+        raise InputError("Require native ICON unstructured grid.")
+    return (field, lead, member), Message(
+        path,
+        ec.codes_get_message_offset(g),
+        ec.codes_get(g, "uuidOfHGrid"),
+        num("numberOfDataPoints"),
+        start,
+        float(ec.codes_get(g, "packingError")),
+        missing,
+    )
+
+
+def files(root: Path, pattern: str = "**/*") -> Iterator[Path]:
+    """Find GRIB streams by content, even if names have changed."""
+    for p in sorted(root.glob(pattern)):
+        if p.is_file() and not any(
+            part.startswith(".stradacast-") for part in p.relative_to(root).parts
+        ):
+            with p.open("rb") as stream:
+                if stream.read(4) == b"GRIB":
+                    yield p
+
+
+def index(request: Request, paths: Iterable[Path]) -> dict[Key, Message]:
+    result: dict[Key, Message] = {}
+    grids = set()
+    for path in paths:
+        with path.open("rb") as stream:
+            size = path.stat().st_size
+            while stream.tell() < size:
+                offset = stream.tell()
+                g = ec.codes_grib_new_from_file(stream)
+                if g is None:
+                    raise InputError(f"Truncated GRIB in {path.name} at {offset}")
+                try:
+                    if ec.codes_get_message_offset(g) != offset:
+                        raise InputError(f"Unexpected data in {path.name} at {offset}")
+                    pair = _message(g, path, request)
+                    if pair is None:
+                        continue
+                    key, message = pair
+                    if key in result:
+                        raise InputError(
+                            f"Duplicate {key} for {request.model} {request.cycle}. Narrow the file pattern."
+                        )
+                    grids.add((message.grid, message.cells))
+                    if len(grids) > 1:
+                        raise InputError(
+                            f"Incompatible grid at {key}. Supply matching horizontal constants."
+                        )
+                    result[key] = message
+                finally:
+                    ec.codes_release(g)
+    required = [(f, 0, 0) for f in GRID] + [
+        (f, h, m) for f, h in request.fields() for m in request.members
+    ]
+    if request.advanced:
+        required.extend((f"HHL:{k}", 0, 0) for k in range(1, N_LEVELS + 2))
+        required.extend(
+            (f"{f}:{k}", h, m)
+            for f in ("T", "P", "QV")
+            for k in range(1, N_LEVELS + 1)
+            for h in range(request.hours + 1)
+            for m in request.members
+        )
+    for key in required:
+        if key not in result:
+            raise InputError(
+                f"{request.model} {request.cycle} missing {key[0]} +{key[1]} member {key[2]}. Supply complete GRIB inputs."
+            )
+    return result
+
+
+def interval(
+    messages: dict[Key, Message],
+    field: str,
+    h: int,
+    m: int,
+    indices: np.ndarray | None = None,
+) -> tuple[np.ndarray, float]:
+    """Return the previous hour and its worst-case propagated packing error."""
+    now = messages[field, h, m]
+    x, err = now.read(indices), now.error
+    if h > 1 and now.start == 0 and field in MEANS + SUMS:
+        prior = messages[field, h - 1, m]
+        if prior.start != 0:
+            raise InputError(f"Inconsistent aggregation for {field} at +{h}")
+        a, b = (h, h - 1) if field in MEANS else (1, 1)
+        x, err = a * x - b * prior.read(indices), a * err + b * prior.error
+    return x, err

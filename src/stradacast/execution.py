@@ -1,0 +1,402 @@
+"""One explicit ICON cycle, fully preflighted before the first physics batch."""
+
+import hashlib
+import logging
+import shutil
+import subprocess
+from collections.abc import Generator
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
+from importlib.metadata import version
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import perf_counter
+from typing import Any
+
+import geopandas as gp
+import numpy as np
+import xarray as xr
+
+from .config import Config, utc
+from .downscaling import downscale
+from .exposure import network_manifest, prepare
+from .forcing import Inventory, Loader, inputs, normalized
+from .geography import grid_map
+from .grib import Request
+from .ogd import checksum
+from .physics import DIAGNOSTICS, STATE, ColumnModel, Model
+from .products import (
+    FLAGS,
+    PROCESSES,
+    STATES,
+    classify,
+    joint,
+    select,
+    units,
+    weather_products,
+)
+from .storage import Result, StorageError, Writer, current, new_id, publication
+
+LOG = logging.getLogger("stradacast")
+
+
+@dataclass
+class Cycle:
+    request: Request
+    inventory: Inventory
+    mapping: np.ndarray
+    decoded: xr.Dataset | None = None
+
+    def decode(self, budget: int, scratch: Path) -> None:
+        """Normalize native cells once, spilling large selections into local arrays."""
+        selected = np.unique(self.mapping)
+        fields = 360 if self.request.advanced else 28
+        unit = 8 * fields * len(self.request.members) * (self.request.hours + 1)
+        batch = max(1, budget // unit)
+        if len(selected) <= batch:
+            self.decoded = normalized(self.request, self.inventory, selected)
+            return
+        scratch.mkdir()
+        required = unit * len(selected)
+        if shutil.disk_usage(scratch).free < required:
+            raise StorageError(
+                f"Allow {required} bytes for temporary forcing on output volume"
+            )
+        LOG.info("spilling %d native cells in batches of %d", len(selected), batch)
+        arrays = {}
+        for i in range(0, len(selected), batch):
+            region = slice(i, i + batch)
+            piece = normalized(self.request, self.inventory, selected[region])
+            if not i:
+                self.decoded = xr.Dataset(
+                    coords={
+                        "cell": selected,
+                        "member": piece.member,
+                        "hour": piece.hour,
+                    },
+                    attrs=piece.attrs,
+                )
+                for name, arr in piece.data_vars.items():
+                    dst = np.memmap(
+                        scratch / str(name),
+                        mode="w+",
+                        dtype=arr.dtype,
+                        shape=(len(selected), *arr.shape[1:]),
+                    )
+                    arrays[name] = dst
+                    self.decoded[name] = (arr.dims, dst, arr.attrs)
+            for name, dst in arrays.items():
+                dst[region] = piece[name].values
+            del piece
+        for dst in arrays.values():
+            dst.flush()
+
+    def read(self, region: slice) -> xr.Dataset:
+        if self.decoded is None:
+            raise RuntimeError("Native fields have not been decoded")
+        if self.request.advanced:
+            # Profile diagnostics would otherwise expand the entire memory map.
+            return self.decoded.sel(cell=np.unique(self.mapping[region]))
+        return self.decoded
+
+
+def _source() -> str | None:
+    repo = Path(__file__).resolve().parents[2]
+    if not (repo / ".git").is_dir():
+        return None
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repo,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+        ).strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _cycles(req: Request, config: Config) -> list[Request]:
+    dates = [utc(t) for t in config.execution.history] + [req.cycle]
+    return [
+        replace(req, cycle=a, hours=int((b - a).total_seconds() / 3600))
+        for a, b in zip(dates[:-1], dates[1:], strict=True)
+    ] + [req]
+
+
+def _compatibility(cfg: Config, last: Cycle, network: str, model: Model) -> dict:
+    return dict(
+        version=1,
+        network=network,
+        model=last.request.model,
+        grid=last.inventory["CLON", 0, 0].grid,
+        mapping=hashlib.sha256(last.mapping.tobytes()).hexdigest(),
+        engine=model.version,
+        physics=cfg.physics.model_dump(mode="json"),
+        scenarios=list(cfg.execution.scenarios),
+        members=list(last.request.members),
+        fields=list(STATE),
+    )
+
+
+def _restart(cfg: Config, key: dict, start: datetime) -> np.ndarray | None:
+    source = cfg.execution.restart
+    if source is None:
+        return None
+    if (source / "CURRENT").exists():
+        source = current(source)
+    meta = Result(source).metadata
+    file = source / "state.npy"
+    if (
+        meta["versions"].get("state") != 1
+        or meta["restart_contract"] != key
+        or meta["state_time"] != start.isoformat()
+        or checksum(file) != meta["state_digest"]
+    ):
+        raise StorageError(
+            "Incompatible restart. Check valid time, network, cycle product, members, scenarios, state and parameters."
+        )
+    return np.load(file, mmap_mode="r", allow_pickle=False)
+
+
+def _write_batch(
+    writer: Writer,
+    config: Config,
+    model: Model,
+    cycles: list[Cycle],
+    points: gp.GeoDataFrame,
+    start: int,
+    restart: np.ndarray | None,
+    final: np.ndarray,
+) -> None:
+    output = config.output
+    region = slice(start, start + len(points))
+    supported = points.supported.to_numpy()
+    states = [
+        None if restart is None else restart[region, j]
+        for j in range(len(config.execution.scenarios))
+    ]
+    for c in cycles:
+        cells = c.mapping[region]
+        native = c.read(region)
+        forcing = downscale(native, points, cells)
+        for j, scenario in enumerate(config.execution.scenarios):
+            road, states[j] = model.simulate(
+                forcing,
+                points,
+                scenario,
+                states[j],
+                output.interval_minutes,
+                config.execution.threads,
+            )
+            if c is not cycles[-1]:
+                continue
+            final[region, j] = states[j]
+            if j == 0:
+                met = weather_products(
+                    forcing, road.time, output.interval_minutes, supported
+                )
+                for name, ds in select(met, output, supported).items():
+                    writer.write(f"weather/{name}", start, ds)
+                quality = xr.Dataset(
+                    {
+                        "mapping_uncertain": forcing.mapping_uncertain.astype("u1"),
+                        "elevation_difference": forcing.elevation_difference,
+                        "supported": ("sample", supported.astype("u1")),
+                    }
+                )
+                writer.write("quality", start, quality)
+            diagnosis = classify(road, supported)
+            if j == 0:
+                requested = set(output.variables or ()) | {
+                    item.variable for item in output.by_variable
+                }
+                if not output.diagnostics and requested.intersection(DIAGNOSTICS):
+                    raise ValueError(
+                        "Enable output.diagnostics for requested diagnostic fields"
+                    )
+                unknown = requested - set(met.data_vars) - set(diagnosis.data_vars)
+                if unknown:
+                    raise ValueError(f"Unknown variables {sorted(unknown)}")
+            for name, ds in select(diagnosis, output, supported).items():
+                writer.write(f"{scenario}/{name}", start, ds)
+            if output.reductions:
+                fields = xr.merge((met, diagnosis), join="exact", compat="no_conflicts")
+                events = xr.Dataset(
+                    coords={"sample": road["sample"], "time": road.time}
+                )
+                for rule in output.reductions:
+                    prob, count = joint(fields, rule)
+                    events[rule.name] = (("sample", "time"), prob)
+                    events[rule.name].attrs.update(
+                        units="1",
+                        predicate=[
+                            dict(v.model_dump(), units=units(v.variable))
+                            for v in rule.all_of
+                        ],
+                    )
+                    events[rule.name + "_count"] = (("sample", "time"), count)
+                writer.write(f"{scenario}/events", start, events)
+
+
+class Forecast:
+    """Forecast entry point. A custom loader or model is optional."""
+
+    def __init__(
+        self, config: Config, loader: Loader | None = None, model: Model | None = None
+    ):
+        self.config = config
+        self.loader = loader
+        self.model = model or ColumnModel(config.physics)
+
+    @classmethod
+    def from_config(cls, path: Path | str, **overrides: Any) -> "Forecast":
+        return cls(Config.load(path, **overrides))
+
+    def prepare(self) -> Path:
+        return prepare(self.config.geography, self.config.cache)
+
+    def download(self, model: str, init_time: datetime) -> dict[str, str]:
+        r = self.config.plan(model, init_time)
+        if self.config.weather.loader != "ogd":
+            raise ValueError("Download requires the OGD source")
+        return {
+            path.name: checksum(path)
+            for c in _cycles(r, self.config)
+            for path in c.download(self.config.weather.path)
+        }
+
+    @contextmanager
+    def _validated(
+        self, request: Request
+    ) -> Generator[
+        tuple[gp.GeoDataFrame, list[Cycle], dict, np.ndarray | None], None, None
+    ]:
+        cfg = self.config
+        network = current(cfg.geography.network)
+        info = network_manifest(network)
+        selection = cfg.geography.model_dump(
+            mode="json", exclude={"network", "polygon"}
+        )
+        if cfg.geography.polygon:
+            selection["polygon_digest"] = checksum(cfg.geography.polygon)
+        if (
+            info["schema"] != 1
+            or info["selection"] != selection
+            or info["version"] != network.name
+        ):
+            raise StorageError("Network configuration changed. Run prepare.")
+        points = gp.read_parquet(network / "samples.parquet")
+        with ExitStack() as stack:
+            cycles = []
+            for r in _cycles(request, cfg):
+                inventory = stack.enter_context(inputs(r, cfg.weather, self.loader))
+                mapping = grid_map(points, inventory, cfg.cache)
+                cycles.append(Cycle(r, inventory, mapping))
+            key = _compatibility(cfg, cycles[-1], network.name, self.model)
+            prior = _restart(cfg, key, request.cycle)
+            yield points, cycles, key, prior
+
+    def validate(self, model: str, init_time: datetime) -> dict:
+        with self._validated(self.config.plan(model, init_time)) as (
+            points,
+            cycles,
+            key,
+            _,
+        ):
+            return dict(
+                samples=len(points),
+                messages=[len(c.inventory) for c in cycles],
+                contract=key,
+            )
+
+    def run(self, model: str, init_time: datetime) -> Result:
+        cfg = self.config
+        r = cfg.plan(model, init_time)
+        start = datetime.now(UTC)
+        tic = perf_counter()
+        root = cfg.output.path
+        identifier = new_id()
+        LOG.info("validating model=%s cycle=%s", r.model, r.cycle.isoformat())
+        with self._validated(r) as (points, cycles, key, restart):
+            assets = sorted(
+                {message.path for c in cycles for message in c.inventory.values()}
+            )
+            hashes = [dict(file=p.name, sha256=checksum(p)) for p in assets]
+            checked = perf_counter()
+            shape = (
+                len(points),
+                len(cfg.execution.scenarios),
+                len(r.members),
+                len(STATE),
+            )
+            with (
+                publication(
+                    root, identifier, int(np.prod(shape)) * 8 + 1024**2
+                ) as stage,
+                TemporaryDirectory(dir=root, prefix=".forcing-") as scratch,
+            ):
+                budget = cfg.execution.forcing_memory_mib * 1024**2 // len(cycles)
+                for n, c in enumerate(cycles):
+                    c.decode(budget, Path(scratch) / str(n))
+                final = np.lib.format.open_memmap(
+                    stage / "state.npy", mode="w+", dtype="<f8", shape=shape
+                )
+                writer = Writer(stage, len(points), cfg.output)
+                size = cfg.output.block_points
+                for i in range(0, len(points), size):
+                    LOG.info(
+                        "processing samples %d through %d",
+                        i,
+                        min(len(points), i + size) - 1,
+                    )
+                    _write_batch(
+                        writer,
+                        cfg,
+                        self.model,
+                        cycles,
+                        points.iloc[i : i + size],
+                        i,
+                        restart,
+                        final,
+                    )
+                final.flush()
+                del final
+                end = r.cycle + timedelta(hours=r.hours)
+                writer.finish(
+                    dict(
+                        id=identifier,
+                        experimental=True,
+                        package_version=version("stradacast"),
+                        revision=_source(),
+                        init_time=r.cycle.isoformat(),
+                        model=r.model,
+                        mode="deterministic" if r.control else "raw_ensemble",
+                        expected_members=list(r.members),
+                        exported_members=[]
+                        if cfg.output.products == "summaries"
+                        else list(cfg.output.members or r.members),
+                        network_version=key["network"],
+                        samples=len(points),
+                        masked=int((~points.supported).sum()),
+                        generated=start.isoformat(),
+                        issue_time=None,
+                        state_time=end.isoformat(),
+                        state_digest=checksum(stage / "state.npy"),
+                        restart_contract=key,
+                        config=cfg.model_dump(mode="json"),
+                        input_assets=hashes,
+                        states=STATES,
+                        condition_bits=FLAGS,
+                        process_bits=PROCESSES,
+                        derived_subhourly=cfg.output.interval_minutes < 60,
+                        source="MeteoSwiss ICON-CH and swisstopo",
+                        validation_seconds=checked - tic,
+                        processing_seconds=perf_counter() - checked,
+                        warnings=["initial stores and temperatures uncertain"]
+                        if cfg.execution.initialization == "cold"
+                        else [],
+                    )
+                )
+        return Result(root / identifier)

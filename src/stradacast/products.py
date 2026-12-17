@@ -1,0 +1,295 @@
+"""Member diagnostics and raw, equal-weight marginal and joint distributions."""
+
+import operator
+import warnings
+
+import numpy as np
+import xarray as xr
+
+from .config import Output, Reduction
+from .physics import DIAGNOSTICS, DIMS
+
+STATES = (
+    "unknown",
+    "dry",
+    "damp",
+    "wet",
+    "standing_water",
+    "snow",
+    "slush",
+    "frost",
+    "ice",
+    "mixed_snow_ice",
+)
+FLAGS = ("damp", "wet", "standing_water", "has_frost", "has_ice", "has_snow", "slush")
+PROCESSES = ("refreezing", "deposition", "freezing_rain_contact", "snow_accumulation")
+CODES = ("state", "phase", "snowfall_limit_flag", "sun", "process", "conditions")
+INTERVAL = {
+    "precipitation",
+    "rain",
+    "solid",
+    "unresolved",
+    "precipitation_residual",
+    "precipitation_intensity",
+    "phase",
+    "direct_adjustment",
+    "direct",
+    "diffuse",
+    "reflected",
+    "longwave",
+    "gust",
+    "process",
+    *DIAGNOSTICS,
+}
+OPS = {
+    "lt": operator.lt,
+    "le": operator.le,
+    "gt": operator.gt,
+    "ge": operator.ge,
+    "eq": operator.eq,
+}
+
+
+def classify(road: xr.Dataset, supported: np.ndarray) -> xr.Dataset:
+    """State precedence is highest active display code. Mask before reductions."""
+    x = road.copy(deep=False)
+    cap = x.retention_capacity.values[:, None, None]
+    film = x.water.values
+    frost = x.frost.values >= 0.01
+    ice = x.ice.values >= 0.01
+    snow = x.snow.values >= 0.1
+    damp = film >= 0.01
+    wet = film >= 0.1
+    standing = film >= 1.0
+    slush = snow & wet
+    valid = supported[:, None, None] & np.isfinite(
+        film
+        + x.surface_temperature.values
+        + x.ice.values
+        + x.snow.values
+        + x.frost.values
+    )
+    state = np.select(
+        [~valid, snow & ice, ice, frost, slush, snow, standing, wet, damp],
+        [0, 9, 8, 7, 6, 5, 4, 3, 2],
+        default=1,
+    )
+    x["state"] = (DIMS, state.astype("u1"))
+    bits = sum(
+        flag.astype("u1") << j
+        for j, flag in enumerate((damp, wet, standing, frost, ice, snow, slush))
+    )
+    x["conditions"] = (DIMS, np.where(valid, bits, 0).astype("u1"))
+    x["retained_water"] = (DIMS, np.minimum(film, cap))
+    x["free_water"] = (DIMS, np.maximum(0, film - cap))
+    x["snow_depth"] = 100 * x.snow / x.snow_density
+    solution = x.water > 1e-8
+    x["salt_fraction"] = 100 * x.salt / (x.water + x.salt).where(solution)
+    x["freezing_temperature"] = x.freezing_temperature.where(solution)
+    x["salt"] = x.salt * 1000
+    for name in ("salt_added", "salt_removed"):
+        x[name] = x[name] * 1000
+    x = x.drop_vars("retention_capacity")
+    for name in x.data_vars:
+        x[name] = x[name].where(valid, 0 if name in CODES else np.nan)
+    return x
+
+
+def weather_products(
+    forcing: xr.Dataset, times: xr.DataArray, minutes: int, supported: np.ndarray
+) -> xr.Dataset:
+    """Interpolate endpoints. Convert hourly extensive quantities to output amounts."""
+    out = xr.Dataset(
+        coords={"sample": forcing["sample"], "member": forcing.member, "time": times}
+    )
+    ratio = 60 // minutes
+    hi = np.repeat(np.arange(1, forcing.sizes["hour"]), ratio)
+    fraction = (np.arange(len(hi)) % ratio + 1) / ratio
+    for name, arr in forcing.data_vars.items():
+        if arr.dims != ("sample", "member", "hour"):
+            continue
+        v = arr.values
+        y = v[..., hi]
+        if name in (
+            "precipitation",
+            "rain",
+            "solid",
+            "unresolved",
+            "precipitation_residual",
+        ):
+            y = y / ratio
+        elif name == "direct":
+            y = y * forcing.beam_factor.values.reshape(
+                len(supported), 1, len(hi), -1
+            ).mean(axis=-1)
+        elif name not in INTERVAL:
+            if name in ("snowfall_limit", "snowfall_limit_flag"):
+                y = v[..., np.where(fraction < 0.5, hi - 1, hi)]
+            else:
+                y = v[..., hi - 1] * (1 - fraction) + y * fraction
+        out[name] = (DIMS, y)
+    out["precipitation_intensity"] = out.precipitation * ratio
+    out["wind_speed"] = np.hypot(out.wind_u, out.wind_v)
+    out["crosswind"] = abs(
+        out.wind_u * np.cos(forcing.bearing_rad)
+        - out.wind_v * np.sin(forcing.bearing_rad)
+    )
+    out["wind_direction"] = (
+        np.degrees(np.arctan2(-out.wind_u, -out.wind_v)) % 360
+    ).where(out.wind_speed >= 0.1)
+    flags = forcing.sun.values[:, minutes // 5 - 1 :: minutes // 5]
+    out["sun"] = (DIMS, np.broadcast_to(flags[:, None, :], out.wind_speed.shape))
+    for name in out.data_vars:
+        out[name] = out[name].where(
+            supported[:, None, None], 255 if name in CODES else np.nan
+        )
+    return out
+
+
+def units(name: str) -> str:
+    if name in ("wet_bulb", "dew_point") or "temperature" in name:
+        return "degC"
+    if name in ("salt", "salt_added", "salt_removed"):
+        return "g m-2"
+    if name in ("salt_fraction", "relative_humidity", "cloud_cover"):
+        return "%"
+    if name in ("wind_speed", "wind_u", "wind_v", "gust", "crosswind"):
+        return "m s-1"
+    if name in ("visibility", "snowfall_limit"):
+        return "m"
+    if name in (
+        "direct_adjustment",
+        "direct",
+        "diffuse",
+        "reflected",
+        "longwave",
+        *DIAGNOSTICS[:7],
+    ):
+        return "W m-2"
+    return {
+        "precipitation_intensity": "mm h-1",
+        "snow_depth": "cm",
+        "snow_density": "kg m-3",
+        "snow_age": "s",
+        "wind_direction": "degree",
+        "pressure": "Pa",
+        "specific_humidity": "kg kg-1",
+        "energy_error": "J m-2",
+        "salt_error": "kg m-2",
+        "water_error": "kg m-2",
+    }.get(name, "1" if name in CODES else "mm")
+
+
+def fraction(event: np.ndarray, valid: np.ndarray) -> np.ndarray:
+    n = valid.sum(axis=1)
+    return np.divide(
+        (event & valid).sum(axis=1), n, out=np.full(n.shape, np.nan), where=n > 0
+    )
+
+
+def joint(data: xr.Dataset, reduction: Reduction) -> tuple[np.ndarray, np.ndarray]:
+    """Predicates align within a member and share a complete-case denominator."""
+    shape = tuple(data.sizes[k] for k in DIMS)
+    valid = np.ones(shape, dtype=bool)
+    event = valid.copy()
+    for p in reduction.all_of:
+        if p.variable not in data or p.variable in CODES:
+            raise ValueError(f"Expected continuous predicate variable {p.variable}")
+        x = data[p.variable].transpose(*DIMS).values
+        valid &= np.isfinite(x)
+        event &= OPS[p.operator](x, p.threshold)
+    return fraction(event, valid), valid.sum(axis=1).astype("u1")
+
+
+def summarize(data: xr.Dataset, options: Output, supported: np.ndarray) -> xr.Dataset:
+    axes = ("sample", "time")
+    out = xr.Dataset(coords={"sample": data["sample"], "time": data.time})
+    count = data.sizes["member"]
+    out.attrs.update(
+        expected_members=count,
+        probability="raw equal-weight fractions including control",
+        std_ddof=0,
+        quantile_method="linear",
+    )
+    prefs = {item.variable: item for item in options.by_variable}
+    for name, arr in data.data_vars.items():
+        if not isinstance(name, str):
+            continue
+        x = arr.values
+        valid = np.isfinite(x) & supported[:, None, None]
+        if name == "state":
+            valid &= x != 0
+        n = valid.sum(axis=1)
+        out[f"{name}_count"] = (axes, n.astype("u1"))
+        out[f"{name}_coverage"] = (
+            axes,
+            np.where(n == count, 2, np.where(n > 0, 1, 0)).astype("u1"),
+        )
+        if name == "state":
+            probs = np.stack(
+                [fraction(x == i, valid) for i in range(1, len(STATES))], axis=-1
+            )
+            out["state_probability"] = ((*axes, "class_id"), probs)
+            out["class_id"] = np.arange(1, len(STATES), dtype="u1")
+            out["most_likely_state"] = (
+                axes,
+                np.where(
+                    n > 0, len(STATES) - 1 - np.argmax(probs[..., ::-1], axis=-1), 0
+                ).astype("u1"),
+            )
+            out["most_likely_probability"] = (axes, np.max(probs, axis=-1))
+        elif name in ("process", "conditions"):
+            for bit, label in enumerate(PROCESSES if name == "process" else FLAGS):
+                out[f"probability_{label}"] = (
+                    axes,
+                    fraction((x & (1 << bit)) != 0, valid),
+                )
+        elif name in ("phase", "snowfall_limit_flag", "sun"):
+            for value in range({"phase": 5, "snowfall_limit_flag": 4, "sun": 3}[name]):
+                out[f"probability_{name}_{value}"] = (axes, fraction(x == value, valid))
+        elif name != "wind_direction":
+            spec = prefs.get(name, options)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                for stat in spec.statistics:
+                    out[f"{name}_{stat}"] = (axes, getattr(np, "nan" + stat)(x, axis=1))
+                    out[f"{name}_{stat}"].attrs["units"] = units(name)
+                if spec.quantiles:
+                    q = np.nanquantile(x, spec.quantiles, axis=1, method="linear")
+                    for level, values in zip(spec.quantiles, q, strict=True):
+                        key = f"{name}_q{str(level).replace('.', '_')}"
+                        out[key] = (axes, values)
+                        out[key].attrs.update(units=units(name), quantile=level)
+    return out
+
+
+def select(
+    data: xr.Dataset, options: Output, supported: np.ndarray
+) -> dict[str, xr.Dataset]:
+    names = [
+        k
+        for k in data.data_vars
+        if isinstance(k, str)
+        and (k not in DIAGNOSTICS or options.diagnostics)
+        and (options.variables is None or k in options.variables)
+    ]
+    if not names:
+        return {}
+    subset = data[names]
+    for k in names:
+        subset[k].attrs.update(
+            units=units(k),
+            support="preceding native hour maximum"
+            if k == "gust"
+            else "output interval"
+            if k in INTERVAL
+            else "valid instant",
+        )
+    result = {}
+    if options.products != "summaries":
+        result["members"] = (
+            subset.sel(member=list(options.members)) if options.members else subset
+        )
+    if options.products != "members":
+        result["summaries"] = summarize(subset, options, supported)
+    return result

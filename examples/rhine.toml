@@ -1,0 +1,21 @@
+cache = "data/static"
+[weather]
+loader = "ogd"
+path = "data/weather"
+[geography]
+network = "data/network"
+bbox = [9.507,47.129,9.515,47.132]
+[execution]
+hours = 2
+threads = 4
+[output]
+path = "data/results"
+interval_minutes = 15
+products = "both"
+statistics = ["mean","std"]
+quantiles = [0.1,0.9]
+diagnostics = true
+block_times = 8
+[[output.reductions]]
+name = "cold_and_wet"
+all_of = [{variable="surface_temperature", operator="le",threshold=0},{variable="free_water",operator="gt",threshold=0}]

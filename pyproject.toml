@@ -1,0 +1,57 @@
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[project]
+name = "stradacast"
+version = "0.1.0.dev0"
+description = "Experimental ensemble road weather forecasts driven by MeteoSwiss ICON-CH"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "BSD-3-Clause"
+license-files = ["LICENSE","THIRD_PARTY_NOTICES.txt"]
+dependencies = [
+  "numpy>=2",
+  "pandas",
+  "shapely>=2",
+  "xarray",
+  "eccodes",
+  "pyarrow",
+  "scipy",
+  "geopandas",
+  "pyogrio",
+  "pyproj",
+  "rasterio",
+  "pydantic>=2.10",
+  "dask[array]",
+  "zarr>=3.1,<4",
+  "fsspec[http]>=2026.9.0",
+  "eccodeslib>=2.50.2.38 ; sys_platform == 'linux' or sys_platform == 'darwin'",
+]
+
+[project.scripts]
+stradacast = "stradacast.cli:main"
+
+[dependency-groups]
+dev = ["maturin==1.16.0", "pytest", "pytest-cov", "hypothesis", "ruff", "ty"]
+docs = ["sphinx","myst-parser"]
+audit = ["pip-audit","pip-licenses"]
+
+[tool.maturin]
+module-name = "stradacast._core"
+python-source = "src"
+sdist-generator = "cargo"
+include = [{path="src/stradacast/**",format="sdist"}]
+exclude = [".private/**",".work/**",".venv/**","benchmarks/**","**/__pycache__/**","**/*.so","**/*.pyc"]
+
+[tool.ruff]
+target-version = "py312"
+[tool.ruff.lint]
+select = ["E4","E7","E9","F","I","B","UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+[tool.ty.src]
+include = ["src"]

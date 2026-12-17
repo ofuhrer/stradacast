@@ -1,0 +1,33 @@
+Parameter,Long Name,Standard Unit,Multi or Single Level,Vertical Coordinate,Horizon,Temporal Aggregation,Start of Temporal Aggregation
+T_2M,2m Temperature,K,Single Level,Height (m),All,Instant,-
+TD_2M,2m Dew Point Temperature,K,Single Level,Height (m),All,Instant,-
+U_10M,U-Component of Wind,m/s,Single Level,Height (m),All,Instant,-
+V_10M,V-Component of Wind,m/s,Single Level,Height (m),All,Instant,-
+PS,Pressure (S) (not reduced),Pa,Single Level,Surface (no dimension),All,Instant,-
+ASOD_S,Downward short wave radiation flux at surface (time average),W m-2,Single Level,Surface (no dimension),All,Average,Reference Time
+ASWDIR_S,Downward direct short wave radiation flux at surface (mean over forecast time),W m-2,Single Level,Surface (no dimension),All,Average,Reference Time
+ASWDIFD_S,Downward diffusive short wave radiation flux at surface (mean over forecast time),W m-2,Single Level,Surface (no dimension),All,Average,Reference Time
+ATHD_S,Downward long-wave radiation flux avg,W m-2,Single Level,Surface (no dimension),All,Average,Reference Time
+ASWDIR_S_OS,Downward direct short wave radiation flux at surface on horizontal plane including orographic shading - time average,W m-2,Single Level,Surface (no dimension),All,Average,Reference Time
+ASOB_S,Net short wave radiation flux (at the surface),W m-2,Single Level,Surface (no dimension),All,Average,Reference Time
+ASOB_S_OS,Net short wave radiation flux at surface on horizontal plane including orographic shading - time average,W m-2,Single Level,Surface (no dimension),All,Average,Reference Time
+ATHB_S,Net long wave radiation flux (m) (at the surface),W m-2,Single Level,Surface (no dimension),All,Average,Reference Time
+TOT_PREC,Total Precipitation (Accumulation),kg m-2 s-1,Single Level,Surface (no dimension),All,Accumulation,Reference Time
+RAIN_GSP,Large scale rain (Accumulation),kg m-2 s-1,Single Level,Surface (no dimension),All,Accumulation,Reference Time
+SNOW_GSP,Large-Scale snowfall - water equivalent (Accumulation),kg m-2 s-1,Single Level,Surface (no dimension),All,Accumulation,Reference Time
+GRAU_GSP,Graupel (snow pellets) precipitation (Accumulation),kg m-2 s-1,Single Level,Surface (no dimension),All,Accumulation,Reference Time
+TOT_PR,Total precipitation rate,kg m-2 s-1,Single Level,Surface (no dimension),All,Instant,-
+T_G,Temperature (G),K,Single Level,Surface (no dimension),All,Instant,-
+T_SO,Soil Temperature (multilayer model),K,Multi Level,Depth (m),All,Instant,-
+H_SNOW,Snow Depth,m,Single Level,Surface (no dimension),All,Instant,-
+W_SNOW,Snow depth water equivalent,kg m-2,Single Level,Surface (no dimension),All,Instant,-
+CLON,center longitude,deg E,Single Level,Surface (no dimension),0,Constant,-
+CLAT,center latitude,deg N,Single Level,Surface (no dimension),0,Constant,-
+HSURF,Geometric Height of the earths surface above sea level,m,Single Level,Surface (no dimension),0,Constant,-
+FR_LAND,"Land Cover (1=land, 0=sea)",Proportion,Single Level,Surface (no dimension),0,Constant,-
+FR_LAKE,Water Fraction,Proportion,Single Level,Surface (no dimension),0,Constant,-
+HHL,Geometric Height of the layer limits above sea level(NN),m,Multi Level,HHL,0,Constant,-
+T,Temperature,K,Multi Level,HFL,All,Instant,-
+QV,Specific Humidity,kg/kg,Multi Level,HFL,All,Instant,-
+P,Pressure,Pa,Multi Level,HFL,All,Instant,-
+SNOWLMT,Height of snow fall limit above MSL,m,Single Level,Surface (no dimension),All,Instant,-

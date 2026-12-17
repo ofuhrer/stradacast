@@ -1,0 +1,164 @@
+import json
+import socket
+from dataclasses import replace
+from datetime import datetime
+from io import BytesIO
+
+import numpy as np
+import pytest
+
+from examples.synthetic import encode, fixture_messages
+from stradacast import ogd
+from stradacast.config import Config
+from stradacast.grib import InputError, files, index, interval
+from stradacast.snow import SnowLimit, classify_limit, wet_bulb
+
+
+def test_local(gribs, request_ch1, monkeypatch):
+    monkeypatch.setattr(socket, "socket", lambda *a: pytest.fail("network access"))
+    x = index(request_ch1, files(gribs.parent))
+    np.testing.assert_allclose(interval(x, "ASOD_S", 2, 0)[0], 300)
+    np.testing.assert_allclose(interval(x, "TOT_PREC", 2, 0)[0], 0.2, atol=1e-6)
+    assert x["T_2M", 0, 0].read(np.array([2])).tolist() == [272.0]
+    with pytest.raises(InputError, match="out of bounds"):
+        x["PS", 0, 0].read(np.array([-1]))
+    with pytest.raises(InputError, match="Duplicate"):
+        index(request_ch1, [gribs, gribs])
+    with pytest.raises(InputError, match="missing T_2M"):
+        index(replace(request_ch1, cycle=request_ch1.cycle.replace(day=2)), [gribs])
+    with pytest.raises(InputError, match="member 1"):
+        index(replace(request_ch1, control=False), [gribs])
+
+
+def test_grid(tmp_path, request_ch1):
+    path = tmp_path / "wrong"
+    path.write_bytes(encode("PS", 0, 0) + encode("CLAT", 0, 0, grid="b" * 32))
+    with pytest.raises(InputError, match="Incompatible grid"):
+        index(request_ch1, [path])
+
+
+def test_ogd(tmp_path, request_ch1, monkeypatch):
+    r = replace(request_ch1, hours=1)
+    messages = dict(fixture_messages(r))
+
+    class Reply(BytesIO):
+        def getheader(self, name):
+            return None
+
+    def serve(url, body=None):
+        if body:
+            props = body.copy()
+            c = props.pop("collections")[0]
+            h = int(props["forecast:horizon"][4:6])
+            props["datetime"] = r.cycle.replace(hour=h).isoformat()
+            entry = dict(
+                collection=c,
+                properties=props,
+                assets={"a": {"href": f"{h}-{props['forecast:variable']}?Signature=a"}},
+            )
+            return Reply(json.dumps({"features": [entry, entry]}).encode())
+        if url.startswith(ogd.ROOT):
+            return Reply(
+                b'{"assets":{"horizontal_constants_icon-ch1-eps.grib2":{"href":"grid"}}}'
+            )
+        if url == "grid":
+            return Reply(
+                b"".join(
+                    v
+                    for k, v in messages.items()
+                    if k[0] in ("CLON", "CLAT", "HSURF", "FR_LAND")
+                )
+            )
+        h, f = url.split("?")[0].split("-")
+        return Reply(messages[f, int(h), 0])
+
+    monkeypatch.setattr(ogd, "_request", serve)
+    a = index(r, r.download(tmp_path))
+    monkeypatch.setattr(ogd, "_request", lambda *a: pytest.fail("network access"))
+    assert index(r, r.download(tmp_path)) == index(r, files(tmp_path)) == a
+    a["PS", 1, 0].path.write_bytes(b"broken")
+    with pytest.raises(ogd.AcquisitionError, match="checksum"):
+        list(r.download(tmp_path))
+
+
+def test_config(tmp_path):
+    base = tmp_path / "base.toml"
+    base.write_text(
+        '[execution]\nhours=12\ncontrol=true\n[weather]\nloader="directory"'
+    )
+    f = tmp_path / "main.toml"
+    f.write_text('include=["base.toml"]\n[execution]\nhours=3')
+    cfg = Config.load(f, execution={"hours": 2})
+    r = cfg.plan("icon-ch1-eps", datetime.fromisoformat("2026-01-01T01:00+01:00"))
+    assert r.hours == 2 and r.cycle.hour == 0 and r.control
+    assert cfg.weather.path == tmp_path / "weather"
+    with pytest.raises(ValueError, match="time zone"):
+        cfg.plan("ch1", datetime(2026, 1, 1))
+    with pytest.raises(ValueError, match="deterministic"):
+        Config.load(f, output={"products": "both"})
+    with pytest.raises(ValueError):
+        Config.load(f, weather={"typo": True})
+    base.write_text('include=["main.toml"]')
+    with pytest.raises(ValueError, match="Cyclic"):
+        Config.load(f)
+
+
+def test_snow_limit():
+    x = np.array([np.nan, np.nan, 1300])
+    lat = np.array([47, 50, 47])
+    lon = np.full(3, 8.0)
+    assert classify_limit(x, lat, lon).tolist() == [
+        SnowLimit.LIKELY_BELOW_TERRAIN,
+        SnowLimit.UNRESOLVED,
+        0,
+    ]
+    assert classify_limit(x, lat, lon, np.array([2.0, -1.0, 3.0])).tolist() == [2, 3, 0]
+    assert (
+        abs(wet_bulb(np.array([273.15]), np.array([100000]), np.array([0.00381]))[0])
+        < 0.1
+    )
+
+
+def test_negative_direct_preserves_total(gribs, request_ch1, monkeypatch):
+    from stradacast import forcing
+
+    x = index(request_ch1, [gribs])
+    changes = {"ASWDIR_S": -18.0, "ASWDIFD_S": 318.0}
+
+    def negative(messages, field, hour, member, indices):
+        v, e = interval(messages, field, hour, member, indices)
+        if hour == 2 and field in changes:
+            v[:] = changes[field]
+        return v, e
+
+    monkeypatch.setattr(forcing, "interval", negative)
+    out = forcing.normalized(request_ch1, x, np.array([0, 3])).sel(hour=2)
+    np.testing.assert_allclose(out.ASWDIR_S, 0)
+    np.testing.assert_allclose(out.direct_adjustment, 18)
+    np.testing.assert_allclose(out.ASWDIFD_S, out.ASOD_S)
+    changes["ASWDIFD_S"] -= 1
+    with pytest.raises(InputError, match="closure"):
+        forcing.normalized(request_ch1, x, np.array([0]))
+
+
+def test_native_spill_matches_memory(tmp_path, gribs, request_ch1, monkeypatch):
+    from types import SimpleNamespace
+
+    import xarray as xr
+
+    from stradacast import execution
+    from stradacast.execution import Cycle
+    from stradacast.storage import StorageError
+
+    x = index(request_ch1, [gribs])
+    mapping = np.array([1, 2, 1, 3, 0])
+    ram, disk = [Cycle(request_ch1, x, mapping) for _ in range(2)]
+    ram.decode(10**6, tmp_path / "unused")
+    disk.decode(1, tmp_path / "tmp")
+    xr.testing.assert_identical(ram.read(slice(None)), disk.read(slice(None)))
+    assert not (tmp_path / "unused").exists()
+    monkeypatch.setattr(
+        execution.shutil, "disk_usage", lambda p: SimpleNamespace(free=0)
+    )
+    with pytest.raises(StorageError, match="temporary forcing"):
+        disk.decode(1, tmp_path / "nospace")

@@ -1,0 +1,513 @@
+{
+  "chrome": "159.0.8154.108",
+  "results": {
+    "members-parquet": {
+      "write_s": 0.19359775027260184,
+      "disk_bytes": 11840150,
+      "files": 192,
+      "reads": [
+        {
+          "case": "map",
+          "trial": 0,
+          "elapsed_ms": 8.300000190734863,
+          "heap_growth": 2273270,
+          "requests": 2,
+          "transfers": 2,
+          "wire_bytes": 179001,
+          "joint": 0
+        },
+        {
+          "case": "repeat",
+          "trial": 0,
+          "elapsed_ms": 2.8000001907348633,
+          "heap_growth": 1565217,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "next",
+          "trial": 0,
+          "elapsed_ms": 2.5999999046325684,
+          "heap_growth": 1461229,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "point",
+          "trial": 0,
+          "elapsed_ms": 19,
+          "heap_growth": 8289945,
+          "requests": 12,
+          "transfers": 12,
+          "wire_bytes": 871716,
+          "joint": 0.2371031746031746
+        },
+        {
+          "case": "map",
+          "trial": 1,
+          "elapsed_ms": 5.299999713897705,
+          "heap_growth": 2078730,
+          "requests": 2,
+          "transfers": 2,
+          "wire_bytes": 179001,
+          "joint": 0
+        },
+        {
+          "case": "repeat",
+          "trial": 1,
+          "elapsed_ms": 2.5,
+          "heap_growth": 1577325,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "next",
+          "trial": 1,
+          "elapsed_ms": 2.3000001907348633,
+          "heap_growth": 1455793,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "point",
+          "trial": 1,
+          "elapsed_ms": 20.5,
+          "heap_growth": 8213777,
+          "requests": 12,
+          "transfers": 12,
+          "wire_bytes": 871716,
+          "joint": 0.2371031746031746
+        },
+        {
+          "case": "map",
+          "trial": 2,
+          "elapsed_ms": 5.799999713897705,
+          "heap_growth": 2140382,
+          "requests": 2,
+          "transfers": 2,
+          "wire_bytes": 179001,
+          "joint": 0
+        },
+        {
+          "case": "repeat",
+          "trial": 2,
+          "elapsed_ms": 2.3000001907348633,
+          "heap_growth": 1564989,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "next",
+          "trial": 2,
+          "elapsed_ms": 2.3000001907348633,
+          "heap_growth": 1455797,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "point",
+          "trial": 2,
+          "elapsed_ms": 17.299999713897705,
+          "heap_growth": 8122281,
+          "requests": 12,
+          "transfers": 12,
+          "wire_bytes": 871716,
+          "joint": 0.2371031746031746
+        }
+      ]
+    },
+    "members-zarr": {
+      "write_s": 0.3495833338238299,
+      "disk_bytes": 7875598,
+      "files": 193,
+      "reads": [
+        {
+          "case": "map",
+          "trial": 0,
+          "elapsed_ms": 15.299999713897705,
+          "heap_growth": 1766269,
+          "requests": 3,
+          "transfers": 3,
+          "wire_bytes": 118766,
+          "joint": 0
+        },
+        {
+          "case": "repeat",
+          "trial": 0,
+          "elapsed_ms": 3.5999999046325684,
+          "heap_growth": 1230586,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "next",
+          "trial": 0,
+          "elapsed_ms": 4.199999809265137,
+          "heap_growth": 1229674,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "point",
+          "trial": 0,
+          "elapsed_ms": 23.09999990463257,
+          "heap_growth": 6375633,
+          "requests": 13,
+          "transfers": 13,
+          "wire_bytes": 580212,
+          "joint": 0.2371031746031746
+        },
+        {
+          "case": "map",
+          "trial": 1,
+          "elapsed_ms": 10.099999904632568,
+          "heap_growth": 1806809,
+          "requests": 3,
+          "transfers": 3,
+          "wire_bytes": 118766,
+          "joint": 0
+        },
+        {
+          "case": "repeat",
+          "trial": 1,
+          "elapsed_ms": 3.4000000953674316,
+          "heap_growth": 1230586,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "next",
+          "trial": 1,
+          "elapsed_ms": 3.5,
+          "heap_growth": 1224110,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "point",
+          "trial": 1,
+          "elapsed_ms": 15.099999904632568,
+          "heap_growth": 6797733,
+          "requests": 13,
+          "transfers": 13,
+          "wire_bytes": 580212,
+          "joint": 0.2371031746031746
+        },
+        {
+          "case": "map",
+          "trial": 2,
+          "elapsed_ms": 11.300000190734863,
+          "heap_growth": 1291489,
+          "requests": 3,
+          "transfers": 3,
+          "wire_bytes": 118766,
+          "joint": 0
+        },
+        {
+          "case": "repeat",
+          "trial": 2,
+          "elapsed_ms": 3.5,
+          "heap_growth": 1230586,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "next",
+          "trial": 2,
+          "elapsed_ms": 3.9000000953674316,
+          "heap_growth": 1224326,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": 0
+        },
+        {
+          "case": "point",
+          "trial": 2,
+          "elapsed_ms": 17.300000190734863,
+          "heap_growth": 6801609,
+          "requests": 13,
+          "transfers": 13,
+          "wire_bytes": 580212,
+          "joint": 0.2371031746031746
+        }
+      ]
+    },
+    "summary-parquet": {
+      "write_s": 0.061138167046010494,
+      "disk_bytes": 1226860,
+      "files": 192,
+      "reads": [
+        {
+          "case": "map",
+          "trial": 0,
+          "elapsed_ms": 2.700000286102295,
+          "heap_growth": 844372,
+          "requests": 2,
+          "transfers": 2,
+          "wire_bytes": 13387,
+          "joint": null
+        },
+        {
+          "case": "repeat",
+          "trial": 0,
+          "elapsed_ms": 1.5999999046325684,
+          "heap_growth": 730403,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "next",
+          "trial": 0,
+          "elapsed_ms": 1.1999998092651367,
+          "heap_growth": 659366,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "point",
+          "trial": 0,
+          "elapsed_ms": 10.699999809265137,
+          "heap_growth": 1239358,
+          "requests": 12,
+          "transfers": 12,
+          "wire_bytes": 81559,
+          "joint": null
+        },
+        {
+          "case": "map",
+          "trial": 1,
+          "elapsed_ms": 2.8000001907348633,
+          "heap_growth": 659408,
+          "requests": 2,
+          "transfers": 2,
+          "wire_bytes": 13387,
+          "joint": null
+        },
+        {
+          "case": "repeat",
+          "trial": 1,
+          "elapsed_ms": 1.299999713897705,
+          "heap_growth": 572583,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "next",
+          "trial": 1,
+          "elapsed_ms": 1.1999998092651367,
+          "heap_growth": 575478,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "point",
+          "trial": 1,
+          "elapsed_ms": 9.299999713897705,
+          "heap_growth": 1205342,
+          "requests": 12,
+          "transfers": 12,
+          "wire_bytes": 81559,
+          "joint": null
+        },
+        {
+          "case": "map",
+          "trial": 2,
+          "elapsed_ms": 2.9000000953674316,
+          "heap_growth": 611611,
+          "requests": 2,
+          "transfers": 2,
+          "wire_bytes": 13387,
+          "joint": null
+        },
+        {
+          "case": "repeat",
+          "trial": 2,
+          "elapsed_ms": 1.5,
+          "heap_growth": 728023,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "next",
+          "trial": 2,
+          "elapsed_ms": 1.1999998092651367,
+          "heap_growth": 638030,
+          "requests": 2,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "point",
+          "trial": 2,
+          "elapsed_ms": 10.099999904632568,
+          "heap_growth": 1073864,
+          "requests": 12,
+          "transfers": 12,
+          "wire_bytes": 81559,
+          "joint": null
+        }
+      ]
+    },
+    "summary-zarr": {
+      "write_s": 0.10108875017613173,
+      "disk_bytes": 686970,
+      "files": 193,
+      "reads": [
+        {
+          "case": "map",
+          "trial": 0,
+          "elapsed_ms": 9.5,
+          "heap_growth": 789938,
+          "requests": 3,
+          "transfers": 3,
+          "wire_bytes": 8459,
+          "joint": null
+        },
+        {
+          "case": "repeat",
+          "trial": 0,
+          "elapsed_ms": 2.5,
+          "heap_growth": 131433,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "next",
+          "trial": 0,
+          "elapsed_ms": 2.9000000953674316,
+          "heap_growth": 124753,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "point",
+          "trial": 0,
+          "elapsed_ms": 16.299999713897705,
+          "heap_growth": 1006560,
+          "requests": 13,
+          "transfers": 13,
+          "wire_bytes": 48132,
+          "joint": null
+        },
+        {
+          "case": "map",
+          "trial": 1,
+          "elapsed_ms": 11.299999713897705,
+          "heap_growth": 192122,
+          "requests": 3,
+          "transfers": 3,
+          "wire_bytes": 8459,
+          "joint": null
+        },
+        {
+          "case": "repeat",
+          "trial": 1,
+          "elapsed_ms": 2.4000000953674316,
+          "heap_growth": 131265,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "next",
+          "trial": 1,
+          "elapsed_ms": 2.700000286102295,
+          "heap_growth": 124753,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "point",
+          "trial": 1,
+          "elapsed_ms": 18.300000190734863,
+          "heap_growth": 791455,
+          "requests": 13,
+          "transfers": 13,
+          "wire_bytes": 48132,
+          "joint": null
+        },
+        {
+          "case": "map",
+          "trial": 2,
+          "elapsed_ms": 10.599999904632568,
+          "heap_growth": 778134,
+          "requests": 3,
+          "transfers": 3,
+          "wire_bytes": 8459,
+          "joint": null
+        },
+        {
+          "case": "repeat",
+          "trial": 2,
+          "elapsed_ms": 2.5,
+          "heap_growth": 131221,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "next",
+          "trial": 2,
+          "elapsed_ms": 3.200000286102295,
+          "heap_growth": 124753,
+          "requests": 3,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "joint": null
+        },
+        {
+          "case": "point",
+          "trial": 2,
+          "elapsed_ms": 18.200000286102295,
+          "heap_growth": 684435,
+          "requests": 13,
+          "transfers": 13,
+          "wire_bytes": 48132,
+          "joint": null
+        }
+      ]
+    }
+  }
+}

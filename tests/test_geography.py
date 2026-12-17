@@ -1,0 +1,148 @@
+import geopandas as gp
+import numpy as np
+import pytest
+import rasterio
+import shapely as sh
+
+from stradacast.config import Geography, Point
+from stradacast.exposure import horizon, prepare
+from stradacast.geography import grid_map, sample
+from stradacast.grib import files, index
+
+
+def test_structures():
+    x = [0, 300, 330, 700, 850, 1000]
+    roads = gp.GeoDataFrame(
+        dict(
+            road_id=list("abcde"),
+            category="road",
+            structure=["open", "bridge", "open", "tunnel", "open"],
+        ),
+        geometry=[
+            sh.LineString([(a, 0, 500), (b, 0, 501)])
+            for a, b in zip(x[:-1], x[1:], strict=True)
+        ],
+        crs=2056,
+    )
+    p = sample(roads)
+    assert p.length_m.sum() == 1000
+    assert p.loc[p.structure == "bridge", "length_m"].tolist() == [30]
+    assert p.portal.sum() == 2
+    assert p.sample_id.is_unique
+    assert set(p.sample_id) == set(sample(roads.iloc[::-1]).sample_id)
+    assert len(sample(roads.iloc[:1])) == 3
+    twin = roads.copy()
+    twin["road_id"] += "2"
+    twin.geometry = twin.geometry.translate(yoff=5.0)
+    assert set(p.sample_id).isdisjoint(sample(twin).sample_id)
+
+
+def test_horizon(tmp_path):
+    path = tmp_path / "ridge.tif"
+    grid = np.zeros((40, 40), dtype=np.float32)
+    grid[10, :] = 10
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=40,
+        height=40,
+        count=1,
+        dtype="float32",
+        crs="EPSG:2056",
+        transform=rasterio.transform.from_origin(0, 40, 1, 1),
+    ) as raster:
+        raster.write(grid, 1)
+    a, gaps = horizon(np.array([[20, 20, 0]]), [path], np.array([5, 10]), 1)
+    assert not gaps[0] and a[0, 0] == pytest.approx(45) and a[0, 12] == 0
+
+
+def test_points_and_mapping(tmp_path, request_ch1, gribs):
+    cfg = Geography(
+        network=tmp_path / "net",
+        points=(Point(id="a", lon=9.45, lat=47.1, elevation=480),),
+        exposure="open",
+    )
+    version = prepare(cfg, tmp_path)
+    assert prepare(cfg, tmp_path) == version
+    points = gp.read_parquet(version / "samples.parquet")
+    assert points.iloc[0].sky_view == 1
+    inventory = index(request_ch1, [gribs])
+    assert grid_map(points, inventory, tmp_path).tolist() == [0]
+    assert grid_map(points, inventory, tmp_path).tolist() == [0]
+    assert len(list(tmp_path.glob("mapping-*.npy"))) == 1
+    assert index(request_ch1, files(tmp_path)) == inventory
+
+
+def test_cache_invalidation(tmp_path, monkeypatch, gribs, request_ch1):
+    from dataclasses import replace
+
+    from stradacast import exposure
+
+    path = tmp_path / "ridge.tif"
+    cfg = Geography(
+        network=tmp_path / "net",
+        points=(Point(id="a", lon=9.45, lat=47.1, elevation=480),),
+    )
+
+    def obstacle(height):
+        from stradacast.geography import TO_METRES
+
+        x, y = TO_METRES.transform(9.45, 47.1)
+        cells = np.zeros((40, 40), dtype=np.float32)
+        cells[10:12, :] = height
+        with rasterio.open(
+            path,
+            "w",
+            driver="GTiff",
+            width=40,
+            height=40,
+            count=1,
+            dtype="float32",
+            crs="EPSG:2056",
+            transform=rasterio.transform.from_origin(x - 20, y + 20, 1, 1),
+        ) as raster:
+            raster.write(cells, 1)
+
+    monkeypatch.setattr(
+        exposure, "_tile_list", lambda xyz, cache, surface: [path] if surface else []
+    )
+    obstacle(480)
+    v1 = prepare(cfg, tmp_path)
+    obstacle(500)
+    v2 = prepare(cfg, tmp_path)
+    assert v1 != v2
+    assert (
+        gp.read_parquet(v1 / "samples.parquet").sky_view.iloc[0]
+        > gp.read_parquet(v2 / "samples.parquet").sky_view.iloc[0]
+    )
+    inventory = index(request_ch1, [gribs])
+    frame = gp.read_parquet(v2 / "samples.parquet")
+    grid_map(frame, inventory, tmp_path)
+    grid_map(
+        frame, {k: replace(v, grid="b" * 32) for k, v in inventory.items()}, tmp_path
+    )
+    assert len(list(tmp_path.glob("mapping-*.npy"))) == 2
+    with monkeypatch.context() as ctx:
+        ctx.setattr(
+            exposure, "horizon", lambda *args: pytest.fail("horizon not reused")
+        )
+        assert prepare(cfg, tmp_path) == v2
+
+
+def test_corrupt_cache(tmp_path, request_ch1, gribs):
+    cfg = Geography(
+        network=tmp_path / "net",
+        points=(Point(id="p", lon=9.45, lat=47.10, elevation=480),),
+        exposure="open",
+    )
+    version = prepare(cfg, tmp_path)
+    p = version / "samples.parquet"
+    frame = gp.read_parquet(p)
+    inventory = index(request_ch1, [gribs])
+    original = grid_map(frame, inventory, tmp_path)
+    next(tmp_path.glob("mapping-*.npy")).write_bytes(b"damaged")
+    np.testing.assert_array_equal(original, grid_map(frame, inventory, tmp_path))
+    p.write_bytes(b"damaged")
+    with pytest.raises(ValueError, match="damaged network"):
+        prepare(cfg, tmp_path)

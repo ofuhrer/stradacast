@@ -1,0 +1,15 @@
+cache="data/static"
+[geography]
+network="data/regional"
+bbox=[9.440924721883212,47.09293487266346,9.590091840471052,47.2034537160969]
+[weather]
+loader="directory"
+path="data/weather"
+[execution]
+hours=2
+threads=6
+[output]
+interval_minutes=60
+block_points=512
+block_times=2
+path="data/regional-runs"

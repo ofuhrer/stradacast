@@ -1,0 +1,115 @@
+import subprocess
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+from stradacast import Forecast
+from stradacast.config import Config
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+START = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def test_plans():
+    for path in EXAMPLES.glob("*.toml"):
+        config = Config.load(path)
+        for model, maximum, count in (("ch1", 33, 11), ("ch2", 120, 21)):
+            request = config.plan(model, START)
+            if path.name == "national.toml":
+                assert request.hours == maximum
+                assert len(request.members) == count
+                assert config.output.products == "members"
+                assert len(config.execution.scenarios) == 4
+
+
+def test_experiment(tmp_path):
+    import shutil
+
+    for name in ("point.toml", "offline.toml", "experiment.toml", "synthetic.py"):
+        shutil.copy(EXAMPLES / name, tmp_path)
+    subprocess.run(
+        [sys.executable, str(tmp_path / "synthetic.py")], check=True, cwd=tmp_path
+    )
+    fc = Forecast.from_config(tmp_path / "experiment.toml")
+    fc.prepare()
+    result = fc.run("ch1", START)
+    for scenario, expected in (
+        ("natural", 0),
+        ("representative", 0),
+        ("preventive_salting", 10),
+        ("winter_maintenance", 10),
+    ):
+        with result.open(scenario + "/members") as data:
+            assert (data.salt_added.sum("time").values == expected).all()
+
+
+def test_replay(tmp_path):
+    import pandas as pd
+    import pytest
+
+    from examples.synthetic import fixture_messages
+    from stradacast.storage import StorageError
+    from verification.replay import replay
+    from verification.report import report
+
+    fc = Forecast.from_config(
+        EXAMPLES / "offline.toml",
+        cache=tmp_path / "cache",
+        geography={"network": tmp_path / "roads"},
+        weather={"path": tmp_path / "raw"},
+        output={"path": tmp_path / "runs", "products": "members"},
+    )
+    req = fc.config.plan("ch1", START)
+    fc.config.weather.path.mkdir()
+    (fc.config.weather.path / "fixture.grib").write_bytes(
+        b"".join(m for _, m in fixture_messages(req))
+    )
+    network = fc.prepare()
+    run = fc.run("ch1", START)
+    register = tmp_path / "register.parquet"
+    site = pd.DataFrame(
+        dict(
+            site=["s1"],
+            lineage=["A"],
+            network_version=[network.name],
+            sample_id=["valley"],
+            reviewed=[True],
+        )
+    )
+    site.to_parquet(register)
+    replay([run.path], network, register, tmp_path / "export", "natural", 1)
+    values = pd.read_parquet(tmp_path / "export" / "forecast.parquet")
+    assert len(values) == 1 and values.iloc[0].time == pd.Timestamp("2026-01-01T01:00Z")
+    assert values.complete.all()
+    obs = values[["site", "time"]].assign(
+        observed=-1.0,
+        quality_ok=True,
+        mapping_ok=True,
+        treatment="untreated",
+        distance_m=0.0,
+        elevation_difference_m=0.0,
+        depth_difference_m=0.0,
+        observation_minutes=0,
+        lat=47.1,
+        lon=9.45,
+    )
+    with pytest.raises(ValueError, match="reserved"):
+        report(
+            values.assign(reserved_site=True),
+            obs,
+            tmp_path / "invalid",
+            "synthetic",
+            11,
+        )
+    output = report(
+        values.assign(reserved_site=False), obs, tmp_path / "report", "synthetic", 11
+    )
+    assert output["inclusion"] == {"included": 1}
+    assert output["scores"]["untreated / all"]["paired_brier_delta"] is None
+    pd.concat([site, site]).to_parquet(register)
+    with pytest.raises(ValueError, match="unique reviewed"):
+        replay([run.path], network, register, tmp_path / "repeat", "natural", 1)
+    with pytest.raises(StorageError):
+        doc = run.path / "manifest.json"
+        doc.write_text(doc.read_text().replace('"schema": 1', '"schema": 4'))
+        run.open("weather/members")

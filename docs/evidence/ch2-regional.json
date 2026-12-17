@@ -1,0 +1,42 @@
+{
+  "model": "ch2",
+  "init_time": "2026-12-17T12:00:00+00:00",
+  "end": "2026-12-17T14:00:00+00:00",
+  "samples": 10175,
+  "masked": 44,
+  "network": "41eee6e495d48831618c6c17ab13f385ccc35c7707aed163ae23a90472d2338d",
+  "members": 21,
+  "scenarios": [
+    "natural",
+    "representative",
+    "preventive_salting",
+    "winter_maintenance"
+  ],
+  "measurements": [
+    {
+      "elapsed_s": 12.56535862525925,
+      "physical_bytes": 128217088,
+      "peak_rss_bytes": 391888896,
+      "threads": 6,
+      "block_points": 512,
+      "block_times": 2,
+      "checksum_manifest": "546ea374dfd34079386c3532e43af1556f675fcd7488c1348e240254ac9eb203"
+    },
+    {
+      "elapsed_s": 19.32057383423671,
+      "physical_bytes": 127770624,
+      "peak_rss_bytes": 373243904,
+      "threads": 1,
+      "block_points": 1024,
+      "block_times": 1,
+      "checksum_manifest": "9ff548915ca91a0e559680c61c9c930dd04a22126a11f44e7077eaa5a929bcf3"
+    }
+  ],
+  "identical_arrays": 129,
+  "state_digest": "3b60fa984b1cfc7619de6e9109f60890d03375f908361d728bcec5a7993ddf8e",
+  "data_bytes": 168864300,
+  "direct_adjustment": {
+    "positive": 371,
+    "max_w_m2": 1.34375
+  }
+}

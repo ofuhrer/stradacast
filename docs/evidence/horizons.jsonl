@@ -1,0 +1,2 @@
+{"model": "ch1", "synthetic": true, "hours": 33, "members": 11, "messages": 6637, "scenarios": ["natural", "representative", "preventive_salting", "winter_maintenance"], "identical_control_variables": 110}
+{"model": "ch2", "synthetic": true, "hours": 120, "members": 21, "messages": 45553, "scenarios": ["natural", "representative", "preventive_salting", "winter_maintenance"], "identical_control_variables": 110}

@@ -1,0 +1,14 @@
+cache = "data/static"
+[weather]
+path = "data/weather"
+[geography]
+network = "data/point"
+exposure = "open"
+points = [{id="valley", lon=9.45, lat=47.1, elevation=480, bearing=60}]
+[execution]
+hours = 2
+scenarios = ["natural"]
+[output]
+path = "data/point-runs"
+interval_minutes = 15
+products = "both"

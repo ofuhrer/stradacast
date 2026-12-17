@@ -1,0 +1,10 @@
+include = ["offline.toml"]
+[execution]
+scenarios = ["natural","representative","preventive_salting","winter_maintenance"]
+[[physics.actions]]
+time = 2026-01-01T00:30:00Z
+salt_g_m2 = 10
+plough_fraction = 0.6
+[output]
+diagnostics = true
+path = "data/experiment-runs"

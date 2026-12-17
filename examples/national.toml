@@ -1,0 +1,16 @@
+# Large workload. Set the model and initialization time on the command line.
+cache = "data/static"
+[weather]
+loader = "directory"
+path = "data/weather"
+[geography]
+network = "data/national"
+[execution]
+threads = 32
+forcing_memory_mib = 16384
+[output]
+path = "data/national-runs"
+interval_minutes = 60
+products = "members"
+block_points = 1024
+block_times = 12
