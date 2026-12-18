@@ -13,6 +13,27 @@ Each eligible road feature is divided into intervals of at most 100 m by default
 
 Reproduce the counts with `python tools/native_cells.py CACHE CH1_GRID.grib2 CH2_GRID.grib2` using the same swissTLM3D edition and horizontal constants. The final column estimates the temporary float64 cell file only. Multiply the measured cell counts by 8 bytes and [6,538 or 45,364 standard messages](evidence/horizons.jsonl). Allow additional space for the current downloaded asset, decoded forcing if spilled, any history cycles, static data and forecast output. Atmospheric profiles increase the message count.
 
+## Measured national input storage
+
+[Both full cycles](evidence/national-replay.json) used the 18 December 2026 06 UTC initialization, four horizontal constants, 18 standard weather fields, all members and every hourly lead. Each OGD asset was staged locally on x86-64 Linux before replaying the projection. The experiment covered 1,877,618 vector samples, including masked structures. These figures use decimal GB, corresponding to the sum of file lengths.
+
+| One forecast initialization | CH1 | CH2 |
+|---|---:|---:|
+| Forecast period and members | 33 h × 11 | 120 h × 21 |
+| Full-domain assets | 1,189 | 4,321 |
+| Raw GRIB GB | 15.006 | 25.622 |
+| Weather values for selected cells GB | 1.323 | 2.791 |
+| Complete cell cache GB | 1.339 | 2.808 |
+| Saving relative to raw files | 91.1% | 89.0% |
+| Cache plus shared open-sky network GB | 1.835 | 3.304 |
+| Linux validation to create cache, seconds | 182.80 | 430.54 |
+| Linux repeat validation, seconds | 4.73 | 7.03 |
+| Mac offline validation, seconds | 2.23 | 3.23 |
+
+The two bundles together with one 496 MB prepared road network total **4.64 GB**. These input sizes exclude the terrain rasters used in separate surface preparation, downloads in progress, temporary decoded arrays, forecast outputs and restart files. An open-sky network can be used to size processing. Its forecasts omit terrain and obstacle shading. A different network version needs its own mapping and cache. Advanced profile data require more fields.
+
+Linux validation used an eight-core allocation with a 22,000 MiB planning budget on shared storage. The initial timing excludes network transfers. Repeat validation disabled source access. Both bundles were transferred individually to a 16 GiB Apple M1 and verified offline against the exact network and inventory. At 32 evenly spaced indices in each sorted unique-cell list the test decoded all leads and members, including the constructed hour zero. All air temperatures were finite. The Mac preflight used 6,144 MiB total, 1,600 MiB forcing, six threads, 256-sample blocks and no output checkpoint. For those settings the planner estimated 2.12 and 4.38 GB of temporary storage respectively for normalized hourly weather. This was a preflight and subset decoding test. The spill estimates are separate from measured file sizes.
+
 ## Input lifetime
 
 The default OGD forecast consumes one complete GRIB asset at a time. It reads horizontal constants first, maps the samples, then extracts unique native cells from each asset. It retains the original file hashes, aggregation bounds, missing values and GRIB packing errors. It removes each temporary asset before requesting the next. The temporary projection is removed on exit, including exceptions. This reduces disk usage. The STAC loader still transfers full assets. Local directory mode reads existing GRIBs in place. Explicit downloading and persistent caching are available for replay.

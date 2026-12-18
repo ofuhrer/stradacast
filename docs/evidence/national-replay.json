@@ -1,0 +1,116 @@
+{
+  "ch1": {
+    "linux": {
+      "identity": {
+        "version": 1,
+        "mapping": "land-v1",
+        "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+        "model": "ch1",
+        "cycle": "2026-12-18T06:00:00+00:00",
+        "hours": 33,
+        "control": false,
+        "advanced": false
+      },
+      "input_assets": 1189,
+      "raw_bytes": 15006095251,
+      "source_digest_sha256": "1266a4e4bb166761ffdc991bef3ea9d68868ae82f054eb8d8dda24912f475a66",
+      "validation_seconds": [
+        182.8036481929994,
+        4.733793471001263
+      ],
+      "retained_bytes": {
+        "cells.bin": 1323291200,
+        "mapping.bin": 15020944,
+        "inventory.sha256": 64,
+        "inventory.json": 413491
+      },
+      "samples": 1877618,
+      "messages": [
+        6538
+      ],
+      "selection": {
+        "grid_cells": 1147980,
+        "selected_cells": 25300,
+        "projected_bytes": 1323291200,
+        "streamed": false,
+        "projection_reused": true
+      },
+      "peak_rss_bytes": 2156199936
+    },
+    "mac": {
+      "file_bytes": 1338725699,
+      "allocated_bytes": 1342070784,
+      "network": {
+        "file_bytes": 496068277,
+        "allocated_bytes": 505421824
+      },
+      "validation_seconds": 2.2285302500022226,
+      "decode32_seconds": 0.14092154199897777,
+      "sizes": {
+        "cell": 32,
+        "member": 11,
+        "hour": 34
+      },
+      "model": "ch1",
+      "peak_process_rss_bytes": 3480092672,
+      "estimated_spill": 2119532800
+    }
+  },
+  "ch2": {
+    "linux": {
+      "identity": {
+        "version": 1,
+        "mapping": "land-v1",
+        "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+        "model": "ch2",
+        "cycle": "2026-12-18T06:00:00+00:00",
+        "hours": 120,
+        "control": false,
+        "advanced": false
+      },
+      "input_assets": 4321,
+      "raw_bytes": 25622006203,
+      "source_digest_sha256": "7c405aa472eb21af5734addbcb5c2bc2d4d80e032274b308780a94b2f452b6a4",
+      "validation_seconds": [
+        430.5386465269985,
+        7.028537997000967
+      ],
+      "retained_bytes": {
+        "cells.bin": 2790793280,
+        "mapping.bin": 15020944,
+        "inventory.sha256": 64,
+        "inventory.json": 2340824
+      },
+      "samples": 1877618,
+      "messages": [
+        45364
+      ],
+      "selection": {
+        "grid_cells": 283876,
+        "selected_cells": 7690,
+        "projected_bytes": 2790793280,
+        "streamed": false,
+        "projection_reused": true
+      },
+      "peak_rss_bytes": 2178125824
+    },
+    "mac": {
+      "file_bytes": 2808155112,
+      "allocated_bytes": 2820395008,
+      "network": {
+        "file_bytes": 496068277,
+        "allocated_bytes": 505421824
+      },
+      "validation_seconds": 3.2320418330054963,
+      "decode32_seconds": 0.6674047080014134,
+      "sizes": {
+        "cell": 32,
+        "member": 21,
+        "hour": 121
+      },
+      "model": "ch2",
+      "peak_process_rss_bytes": 4126670848,
+      "estimated_spill": 4377024960
+    }
+  }
+}
