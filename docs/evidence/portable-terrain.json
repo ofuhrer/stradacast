@@ -1,0 +1,36 @@
+{
+  "file_bytes": 720886130,
+  "allocated_bytes": 731865088,
+  "version": "e9d99838040dd5f81e3ce23c15e10377e068afa35e2c9a5f57ec21a395cf50e0",
+  "open_s": 1.2980298749898793,
+  "all": {
+    "rows": 1877618,
+    "missing_terrain": 125411,
+    "missing_local": 6093,
+    "missing_either": 127886,
+    "sky_view_below_005": 32912,
+    "sky_view_median": 0.7975371479988098
+  },
+  "supported": {
+    "rows": 1862276,
+    "missing_terrain": 124470,
+    "missing_local": 6038,
+    "missing_either": 126914,
+    "sky_view_below_005": 26919,
+    "sky_view_median": 0.7995353937149048
+  },
+  "ch1": {
+    "seconds": 2.7577606249979,
+    "unique_cells": 25300,
+    "mapping_sha256": "e3cc8032406c1a2dbe424c6ef92f78a194ddecf9e7043345b9f3ab52aca601af"
+  },
+  "ch2": {
+    "seconds": 1.9248372909933096,
+    "unique_cells": 7690,
+    "mapping_sha256": "2970be3c961866598486ab1bff2eb8b6d60667942767b25293efb0476d7f4b27"
+  },
+  "validated_ch1_messages": [
+    1984
+  ],
+  "peak_rss_bytes": 2096939008
+}

@@ -34,6 +34,16 @@ The two bundles together with one 496 MB prepared road network total **4.64 GB**
 
 Linux validation used an eight-core allocation with a 22,000 MiB planning budget on shared storage. The initial timing excludes network transfers. Repeat validation disabled source access. Both bundles were transferred individually to a 16 GiB Apple M1 and verified offline against the exact network and inventory. At 32 evenly spaced indices in each sorted unique-cell list the test decoded all leads and members, including the constructed hour zero. All air temperatures were finite. The Mac preflight used 6,144 MiB total, 1,600 MiB forcing, six threads, 256-sample blocks and no output checkpoint. For those settings the planner estimated 2.12 and 4.38 GB of temporary storage respectively for normalized hourly weather. This was a preflight and subset decoding test. The spill estimates are separate from measured file sizes.
 
+## Moving a prepared network to a laptop
+
+A national surface-exposure run used 41,852 two-metre swissALTI3D tiles (46.81 GB) and 32,227 half-metre swissSURFACE3D Raster tiles (466.34 GB). Preparing all of Switzerland and Liechtenstein is a separate task from running the solver. The preparation machine can keep the source rasters. The [Mac test](evidence/portable-terrain.json) needed **721 MB** of prepared files, including the pointer. The network stores the 24 horizon angles and sky-view factor per sample alongside terrain coverage flags.
+
+1. Run `stradacast prepare` once on a machine with room for the selected geography. Make a snapshot of `geography.network/CURRENT` and the directory named in that file. The directory contains `roads.parquet`, `samples.parquet` and `network.json`. Keep the directory name unchanged.
+2. Copy those items under a local network root and set `geography.network` to that root. Keep the selection, spacing and exposure unchanged. If the selection used a polygon, retain the original polygon file. Run `validate` to check the network and the requested cycle. Running `prepare` again will access the static inputs.
+3. Supply the cycle through the directory loader, OGD or a checked cell cache for that network. Changing exposure changes the network version. Even when the cell counts agree, a cache or restart for the open-sky version cannot be reused as a surface-exposure one.
+
+On an Apple M1 with 16 GiB of memory, a fresh mapping of all 1,877,618 samples selected 25,300 CH1 cells and 7,690 CH2 cells. The local check verified network hashes and, using a separate test loader for archived projected data, validated all 1,984 messages for ten hours of CH1 with acquisition disabled. This was an input check. It did not run the national solver on the Mac.
+
 ## Input lifetime
 
 The default OGD forecast consumes one complete GRIB asset at a time. It reads horizontal constants first, maps the samples, then extracts unique native cells from each asset. It retains the original file hashes, aggregation bounds, missing values and GRIB packing errors. It removes each temporary asset before requesting the next. The temporary projection is removed on exit, including exceptions. This reduces disk usage. The STAC loader still transfers full assets. Local directory mode reads existing GRIBs in place. Explicit downloading and persistent caching are available for replay.

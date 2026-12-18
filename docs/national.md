@@ -103,3 +103,11 @@ npm ci
 npm run bundle
 uv run --locked python viewport.py read ../../.work/viewport
 ```
+
+## Coverage of terrain and local obstructions
+
+The [prepared surface network](evidence/portable-terrain.json) has 1,862,276 supported samples and 15,342 masked samples. Among supported samples, 124,470 have at least one missing terrain value and 6,038 have at least one missing local surface value. The union is 126,914 (6.81%). The categories overlap. Read `quality/terrain_incomplete` and `quality/local_incomplete` alongside the forecast. A missing ray sample neither masks the entire road nor proves the horizon is unobstructed. The algorithm uses the maximum available positive angle in each of 24 sectors, with zero where no positive angle is available.
+
+The median sky-view factor for supported samples was 0.800. At 26,919 locations (1.45%) it was below 0.05. To investigate, the [raster consistency check](evidence/sky-check.json) sampled 128 supported rows from each side of this exploratory threshold, using pandas `sample` with random state 184. It compared the two source rasters at the road coordinates with the elevation from the road vector. The ground elevation agreed within 3 m for 127 of the 128 low-sky locations. The surface raster was over 10 m higher than the road at 119 of them, compared with 5 in the comparison sample.
+
+A surface far above the road is consistent with overhanging vegetation or other structures. This test does not identify individual obstructions. A static surface treated as opaque may overstate shading under a sparse or seasonally changing canopy. The comparison is a check on input geometry and cannot validate the radiation or road temperature forecasts.
