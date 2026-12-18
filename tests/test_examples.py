@@ -215,3 +215,30 @@ def test_storage_profiles():
     assert Output(variables=("wind_speed",)).export_variables == ("wind_speed",)
     for filename in ("national.toml", "regional.toml"):
         assert Config.load(EXAMPLES / filename).output.export_variables is None
+
+
+def test_national_benchmark_plans(tmp_path):
+    from tools.benchmark_plan import plan
+
+    for model, hours, seed_hours, members in (("ch1", 33, 3, 11), ("ch2", 120, 6, 21)):
+        for mode in ("open", "surface"):
+            configs = []
+            for seed in (True, False):
+                path = tmp_path / "plan.toml"
+                path.write_text(plan(model, mode, START.date(), seed))
+                cfg = Config.load(path)
+                init = START.replace(hour=6 - seed_hours if seed else 6)
+                request = cfg.plan(model, init)
+                assert request.hours == (seed_hours if seed else hours)
+                assert len(request.members) == members
+                assert cfg.weather.path.name == f"{model}-{init:%Y%m%d%H}"
+                assert cfg.geography.exposure == mode
+                assert cfg.output.products == "members" and cfg.output.checkpoint
+                assert len(cfg.execution.scenarios) == 4
+                configs.append(cfg)
+            first, second = configs
+            assert first.output.export_variables == ("state",)
+            assert second.output.export_variables is None
+            assert second.execution.restart == first.output.path
+            assert first.geography == second.geography
+            assert first.physics == second.physics

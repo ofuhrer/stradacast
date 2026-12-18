@@ -73,7 +73,11 @@ Group sizes sum file lengths in Zarr groups including quality, coordinates and a
 
 For a local comparison, run the same prepared network and raw inputs using `examples/regional.toml` and `examples/frontend.toml` with the latter's weather loader set to `directory`. Compare arrays by name and sample row. All 28 road fields across four scenarios and 12 quality arrays matched exactly. With checkpoint writing enabled, the final state hashes also matched. The compute-only checksums matched the same 40 arrays read back from the frontend run. The automated [loader tests](../tests/test_loader_equivalence.py) also cover an offline catalogue, streamed extraction and cleanup.
 
-## National estimates
+## National sizes
+
+The [first full open-sky CH1 run](national.md) measured 106.86 GB of files across all scenarios and members. The seven road fields and quality account for 20.36 GB.
+
+### Uncompressed estimates
 
 The seven road fields use five float32 values and two uint8 codes per sample, scenario, member and time. At hourly cadence with four scenarios, that is about 60.0 GB for CH1 and 416.4 GB for CH2 before compression. The previous full dynamic fields require about 269 GB and 1.87 TB. These estimates exclude metadata, quality, coordinates and optional restart state. Restart payloads add 7.27 GB and 13.88 GB respectively. The short regional compression ratios cannot establish national storage or runtime.
 

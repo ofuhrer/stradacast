@@ -111,3 +111,75 @@ window.validateForecast = async () => {
   }
   return {sites,n,times,valid,masked,max_mean_error:error};
 };
+
+// Read two adjacent map frames from the original national Zarr chunks.
+// Geometry is a spatial subset with explicit global row numbers.
+window.roadViewport = async () => {
+  performance.clearResourceTimings();
+  const metrics = (start) => {
+    const entries = performance.getEntriesByType("resource");
+    return {
+      ms: performance.now() - start,
+      requests: entries.length,
+      transfers: entries.filter(e => e.transferSize > 0).length,
+      wire_bytes: entries.reduce((s, e) => s + e.transferSize, 0),
+    };
+  };
+  const start = performance.now();
+  const open = path => z.open.v3(
+    new z.FetchStore(new URL(path + "/", location.href).href), {kind: "array"});
+  const [roads, ids, state, flags] = await Promise.all([
+    read("samples.parquet").then(file => parquetReadObjects({
+      file, columns: ["sample_id", "row", "geometry", "supported"], utf8: false
+    })),
+    open("member").then(a => z.get(a)), open("state"), open("conditions"),
+  ]);
+  const members = ids.data.length;
+  if (ids.data.some((v, i) => Number(v) !== i) ||
+      new Set(roads.map(r => r.sample_id)).size !== roads.length ||
+      roads.some((r, i) => r.geometry.type !== "Point" ||
+        !Number.isInteger(r.row) || r.row < 0 || r.row >= state.shape[0] ||
+        (i > 0 && r.row <= roads[i-1].row))) {
+    throw new Error("invalid sample or member identity");
+  }
+  const setup = metrics(start);
+  const frames = [];
+  for (const slot of [0, 1, 0]) {
+    performance.clearResourceTimings();
+    const mark = performance.now();
+    const count = members * roads.length;
+    const data = new Uint8Array(2 * count);
+    const work = [];
+    for (const [field, array] of [state, flags].entries()) {
+      const [size, width, steps] = array.chunks;
+      if (width !== members || slot >= steps) throw new Error("invalid chunk layout");
+      const byBlock = new Map();
+      roads.forEach(({row}, i) => {
+        const block = Math.floor(row / size);
+        if (!byBlock.has(block)) byBlock.set(block, []);
+        byBlock.get(block).push(i);
+      });
+      for (const [block, rows] of byBlock) {
+        work.push(array.getChunk([block, 0, 0]).then(chunk => {
+          for (const i of rows) {
+            for (let m = 0; m < members; m++) {
+              const index = ((roads[i].row % size) * members + m) * steps + slot;
+              const code = chunk.data[index];
+              if (!field && (code > 0) !== roads[i].supported) {
+                throw new Error("inconsistent state mask");
+              }
+              data[field * count + i * members + m] = code;
+            }
+          }
+        }));
+      }
+    }
+    await Promise.all(work);
+    const timing = metrics(mark);
+    const hash = await crypto.subtle.digest("SHA-256", data);
+    const digest = Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, "0")).join("");
+    frames.push({slot, ...timing, digest});
+  }
+  return {samples: roads.length, supported: roads.filter(r => r.supported).length,
+          members, setup, frames};
+};
