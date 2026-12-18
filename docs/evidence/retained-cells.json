@@ -1,0 +1,39 @@
+{
+  "identity": {
+    "version": 1,
+    "mapping": "land-v1",
+    "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+    "model": "ch1",
+    "cycle": "2026-12-18T06:00:00+00:00",
+    "hours": 10,
+    "control": false,
+    "advanced": false
+  },
+  "input_assets": 361,
+  "raw_bytes": 4571186519,
+  "source_digest_sha256": "672b4aec19a8d3e00d537e6531a1ca01ae681cb3baab96e6c85a9fa4ef02b26a",
+  "validation_seconds": [
+    58.646738608000305,
+    0.06752835799852619
+  ],
+  "retained_bytes": {
+    "cells.bin": 1777664,
+    "mapping.bin": 81400,
+    "inventory.sha256": 64,
+    "inventory.json": 124357
+  },
+  "samples": 10175,
+  "messages": [
+    1984
+  ],
+  "selection": {
+    "grid_cells": 1147980,
+    "selected_cells": 112,
+    "projected_bytes": 1777664,
+    "streamed": false,
+    "projection_reused": true
+  },
+  "peak_rss_bytes": 213241856,
+  "warm_compute_s": 8.881578755997907,
+  "matched_fields": 40
+}

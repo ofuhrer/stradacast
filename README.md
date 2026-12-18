@@ -8,7 +8,7 @@ Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCas
 
 The default forecast publishes surface temperature, road state, condition flags, liquid water, snow water equivalent, ice and freezing temperature for each road sample, member and scenario. Samples lie along road vectors at up to 100 m spacing. Geometry is stored once per network. The [frontend example](examples/frontend.toml) runs a two-hour regional ensemble without a restart file.
 
-Set `output.profile = "full"` for the previous comprehensive fields and `weather.cache = true` to retain full-domain OGD assets. The default OGD forecast downloads one asset at a time and keeps only the required ICON cells temporarily. See [measured cell counts and storage](docs/storage.md).
+Set `output.profile = "full"` for the previous comprehensive fields and `weather.cache = true` to retain full-domain OGD assets. The default OGD forecast downloads one asset at a time and keeps only the required ICON cells temporarily. To repeat a run offline for the same network and cycle, set `weather.cache = "cells"` before validation or forecasting. See [measured cell counts and storage](docs/storage.md).
 
 ## Run a forecast offline
 

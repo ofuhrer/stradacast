@@ -53,13 +53,15 @@ class Cycle:
     decoded: xr.Dataset | None = None
     streamed_assets: list[dict] | None = None
     projected_bytes: int = 0
+    projection_reused: bool = False
 
     def selection(self) -> dict:
         return dict(
             grid_cells=self.inventory["CLON", 0, 0].cells,
             selected_cells=len(np.unique(self.mapping)),
             projected_bytes=self.projected_bytes,
-            streamed=self.streamed_assets is not None,
+            streamed=self.streamed_assets is not None and not self.projection_reused,
+            projection_reused=self.projection_reused,
         )
 
     def bytes_per_cell(self) -> int:
@@ -336,6 +338,8 @@ class Forecast:
             )
             parameters(physical.deck, True, physical.step_seconds)
         self.config = config
+        if loader is not None and config.weather.cache == "cells":
+            raise ValueError("The cells cache requires the built-in OGD loader")
         self.loader = loader
         self.model = model or ColumnModel(config.physics)
 
@@ -382,11 +386,19 @@ class Forecast:
             for r in _cycles(request, cfg):
                 if (
                     cfg.weather.loader == "ogd"
-                    and not cfg.weather.cache
+                    and cfg.weather.cache is not True
                     and self.loader is None
                 ):
                     subset = stack.enter_context(
-                        project(r, points, cfg.cache, cfg.weather.path)
+                        project(
+                            r,
+                            points,
+                            cfg.cache,
+                            cfg.weather.path,
+                            retain_for=network.name
+                            if cfg.weather.cache == "cells"
+                            else None,
+                        )
                     )
                     cycles.append(
                         Cycle(
@@ -395,6 +407,7 @@ class Forecast:
                             subset.mapping,
                             streamed_assets=subset.assets,
                             projected_bytes=subset.projected_bytes,
+                            projection_reused=subset.reused,
                         )
                     )
                     continue

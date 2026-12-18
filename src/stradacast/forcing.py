@@ -47,6 +47,8 @@ def inputs(
     request: Request, source: Weather, loader: Loader | None = None
 ) -> Generator[Inventory, None, None]:
     """Keep a nonpersistent download alive exactly as long as the caller needs."""
+    if source.cache == "cells":
+        raise ValueError("Use Forecast with a prepared network for the cells cache")
     loader = loader or (Directory() if source.loader == "directory" else OpenData())
     if source.loader == "ogd" and not source.cache:
         with TemporaryDirectory() as tmp:

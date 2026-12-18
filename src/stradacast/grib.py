@@ -122,22 +122,24 @@ class Message:
 
     def read(self, indices: np.ndarray | None = None) -> np.ndarray:
         with _handle(self.path, self.offset) as g:
-            if indices is not None and (
-                np.any(indices < 0) or np.any(indices >= self.cells)
-            ):
-                raise InputError(
-                    "Grid index out of bounds. Rebuild the geographic mapping."
-                )
-            if indices is None or len(indices) > self.cells // 10:
-                values = ec.codes_get_values(g)
-                if indices is not None:
-                    values = values[indices]
-            else:
-                values = ec.codes_get_double_elements(g, "values", indices.tolist())
-            values = np.asarray(values)
-            if self.missing:
-                values[values == ec.codes_get(g, "missingValue")] = np.nan
-            return values
+            return _values(g, self, indices)
+
+
+def _values(g: int, message: Message, indices: np.ndarray | None) -> np.ndarray:
+    if indices is not None and (
+        np.any(indices < 0) or np.any(indices >= message.cells)
+    ):
+        raise InputError("Grid index out of bounds. Rebuild the geographic mapping.")
+    if indices is None or len(indices) > message.cells // 10:
+        values = ec.codes_get_values(g)
+        if indices is not None:
+            values = values[indices]
+    else:
+        values = ec.codes_get_double_elements(g, "values", indices.tolist())
+    values = np.asarray(values)
+    if message.missing:
+        values[values == ec.codes_get(g, "missingValue")] = np.nan
+    return values
 
 
 def _message(g: int, path: Path, request: Request) -> tuple[Key, Message] | None:
@@ -243,7 +245,23 @@ def files(root: Path, pattern: str = "**/*") -> Iterator[Path]:
 
 
 def scan(request: Request, path: Path) -> Iterator[tuple[Key, Message]]:
-    """Read one asset, validating message metadata before extracting any values."""
+    """Index the asset without unpacking any data."""
+    for key, message, _ in _scan(request, path, None):
+        yield key, message
+
+
+def extract(
+    request: Request, path: Path, indices: np.ndarray
+) -> Iterator[tuple[Key, Message, np.ndarray]]:
+    """Unpack a validated field while its GRIB handle is still open."""
+    for key, message, values in _scan(request, path, indices):
+        assert values is not None
+        yield key, message, values
+
+
+def _scan(
+    request: Request, path: Path, indices: np.ndarray | None
+) -> Iterator[tuple[Key, Message, np.ndarray | None]]:
     with path.open("rb") as stream:
         size = path.stat().st_size
         while stream.tell() < size:
@@ -255,10 +273,13 @@ def scan(request: Request, path: Path) -> Iterator[tuple[Key, Message]]:
                 if ec.codes_get_message_offset(g) != offset:
                     raise InputError(f"Unexpected data in {path.name} at {offset}")
                 pair = _message(g, path, request)
+                if pair is None:
+                    continue
+                key, message = pair
+                values = None if indices is None else _values(g, message, indices)
             finally:
                 ec.codes_release(g)
-            if pair is not None:
-                yield pair
+            yield key, message, values
 
 
 def index(request: Request, paths: Iterable[Path]) -> dict[Key, Message]:

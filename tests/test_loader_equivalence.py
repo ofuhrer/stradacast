@@ -16,7 +16,7 @@ from stradacast.cli import main
 from stradacast.downscaling import downscale
 from stradacast.forcing import inputs, normalized
 from stradacast.geography import grid_map
-from stradacast.grib import GRID
+from stradacast.grib import GRID, InputError
 from stradacast.physics import ColumnModel
 from stradacast.products import ROAD_FIELDS, WEATHER_FIELDS, classify, select
 from stradacast.storage import Result
@@ -113,14 +113,63 @@ interval_minutes=30
     assert projected.metadata["native_selection"][0]["projected_bytes"] == 8 * (
         4 + 18 * len(request.members)
     )
+    from tools.storage_breakdown import measure
+
+    root = tmp_path / "compact"
+    retained = Forecast.from_config(
+        file,
+        weather={"cache": "cells", "path": root},
+        output={"diagnostics": False, "products": "members"},
+    )
+    initial = retained.validate(model, request.cycle)
+    selection = initial["native_selection"][0]
+    assert not selection["projection_reused"] and selection["streamed"]
+    (bundle,) = root.iterdir()
+    assert {p.name for p in bundle.iterdir()} == {
+        "inventory.json",
+        "inventory.sha256",
+        "mapping.bin",
+        "cells.bin",
+    }
+    assert (bundle / "cells.bin").stat().st_size == selection["projected_bytes"]
+    assert "testtoken" not in (bundle / "inventory.json").read_text()
     monkeypatch.setattr(
         ogd, "_request", lambda *args: pytest.fail("unexpected network access")
     )
+    replay = retained.run(model, request.cycle)
+    reused = replay.metadata["native_selection"][0]
+    assert reused["projection_reused"] and not reused["streamed"]
+    for field in ("input_assets", "state_digest", "restart_contract"):
+        assert replay.metadata[field] == projected.metadata[field]
+    for group in replay.metadata["groups"]:
+        with replay.open(group) as actual, projected.open(group) as expected:
+            xr.testing.assert_identical(actual.load(), expected.load())
+    usage = measure(replay.path)
+    assert usage == measure(replay.path.parent)
+    assert usage["file_bytes"] == sum(
+        p.stat().st_size for p in replay.path.rglob("*") if p.is_file()
+    )
+    assert set(usage["file_bytes_by_category"]) == {
+        "provenance",
+        "checkpoint",
+        "quality",
+        "road",
+    }
+    for part in ("inventory.json", "cells.bin", "mapping.bin", "inventory.sha256"):
+        path = bundle / part
+        original = path.read_bytes()
+        path.write_bytes(original[:-1])
+        with pytest.raises(InputError, match="Damaged"):
+            retained.validate(model, request.cycle)
+        path.write_bytes(original)
     assert cli("validate", *args)["samples"] == 1
     benchmark = cli("benchmark", *args)
     api = Forecast.from_config(file, weather=dict(loader="directory"))
     web = Result(Path(benchmark["result"]))
     assert cli("inspect", *common)["id"] == web.path.name
+    breakdown = measure(web.path)
+    assert breakdown["allocated_bytes"] == benchmark["physical_bytes"]
+    assert {"weather", "other_road"} <= breakdown["file_bytes_by_category"].keys()
     local = api.run(model, request.cycle)
     for field in ("input_assets", "state_digest", "restart_contract"):
         assert projected.metadata[field] == web.metadata[field]
@@ -169,7 +218,8 @@ interval_minutes=30
             )
 
 
-def test_bad_projection_is_removed(tmp_path, request_ch1, monkeypatch):
+@pytest.mark.parametrize("retain_for", [None, "network"])
+def test_bad_projection_is_removed(tmp_path, request_ch1, monkeypatch, retain_for):
     from stradacast.grib import InputError, Request
     from stradacast.subset import project
 
@@ -189,6 +239,37 @@ def test_bad_projection_is_removed(tmp_path, request_ch1, monkeypatch):
         geometry=gp.points_from_xy([9.45], [47.1], crs=4326),
     ).to_crs(2056)
     with pytest.raises(InputError, match="missing"):
-        with project(request_ch1, points, tmp_path / "cache", tmp_path / "temporary"):
+        with project(
+            request_ch1,
+            points,
+            tmp_path / "cache",
+            tmp_path / "temporary",
+            retain_for=retain_for,
+        ):
             pytest.fail("incomplete projection accepted")
     assert not list((tmp_path / "temporary").iterdir())
+
+
+def test_road_cell_cache_is_scoped(request_ch1, tmp_path):
+    from stradacast.config import Config, Weather
+    from stradacast.forcing import Directory
+    from stradacast.subset import _identity
+
+    req = replace(request_ch1, hours=2, control=False)
+    key = _identity(req, "a")
+    assert key != _identity(req, "b")
+    for change in (
+        dict(model="ch2"),
+        dict(cycle=req.cycle + timedelta(hours=1)),
+        dict(hours=1),
+        dict(control=True),
+        dict(advanced=True),
+    ):
+        assert key != _identity(replace(req, **change), "a")
+    with pytest.raises(ValueError, match="OGD"):
+        Weather(loader="directory", cache="cells")
+    weather = Weather(path=tmp_path, cache="cells")
+    with pytest.raises(ValueError, match="OGD"):
+        Forecast(Config(weather=weather), loader=Directory())
+    with pytest.raises(ValueError, match="prepared network"), inputs(req, weather):
+        pytest.fail("unprojected low-level download")

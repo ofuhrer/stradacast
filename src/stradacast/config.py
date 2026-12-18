@@ -72,7 +72,13 @@ class Weather(Settings):
     loader: Literal["ogd", "directory"] = "ogd"
     path: Path = Path("weather")
     pattern: str = "**/*"
-    cache: bool = False
+    cache: bool | Literal["cells"] = False
+
+    @model_validator(mode="after")
+    def check_cell_cache(self) -> Self:
+        if self.cache == "cells" and self.loader != "ogd":
+            raise ValueError("The cells cache requires the built-in OGD loader")
+        return self
 
 
 class Action(Settings):
