@@ -83,3 +83,15 @@ The [CH2 run](evidence/region-ch2.json) used the same 18 December 2026 06 UTC in
 Wall time inside the ensemble API was 1,796.75 s. Decoding accounted for 653.37 s, downscaling 8.97 s, simulation 113.69 s and Zarr serialization 44.12 s. The remainder includes validation and hashing, product construction, checkpoint handling, integrity checks and publication. This trial scanned full GRIB assets on a shared filesystem. No network acquisition time is included. The control ran in the same process and took 559.63 s.
 
 The [storage breakdown](evidence/region-ch2-storage.json) counts 3,327.81 MB of files. The seven road variables and coordinates used 592.26 MB, quality 0.08 MB, other road variables 1,688.65 MB, weather 970.17 MB, restart 75.21 MB and provenance 1.44 MB. None of these timings or sizes extrapolate directly to a national run.
+
+## Selecting road fields before classification
+
+The [paired Mac trial](evidence/road-products.json) used the 10,175-sample terrain-aware CH1 case, 18 December 2026 at 06 UTC, with the first ten hours, four scenarios and 11 members. Each of five spatial batches passed the same raw simulation result to both implementations per scenario. The order alternated across batches and scenarios. The timer includes constructing and masking road products. Equality checks ran outside the timer. The earlier code computed every road diagnostic and filtered them later. The current implementation prepares only requested fields and any inputs needed for joint events.
+
+| Export | Before, s | After, s | Matched fields including quality |
+|---|---:|---:|---:|
+| State and conditions | 1.696 | 0.247 | 20 |
+| Seven road fields | 1.688 | 0.442 | 40 |
+| Full standard | 1.715 | 1.020 | 122 |
+
+All selected road arrays were identical before storage rounding. Separate compute-only runs with the earlier and current implementation produced identical field hashes in storage precision. These measurements apply to the road product stage in this single case. They do not measure end-to-end speedup.

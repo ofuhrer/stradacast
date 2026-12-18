@@ -36,6 +36,27 @@ The initial build did not have a separate timer for final checksums. The last ro
 
 A separate Python process verified the input inventory, restart compatibility, output schema, member ordering and checksum-list digest. Selecting by sample coordinates in the Rhine valley took 4.97 seconds for 10,143 samples, including 44 masked. This selection uses sample midpoints in the national network. A separately prepared regional network can differ at the boundary. Opening the arrays and checking coordinates took 0.17 seconds. Reading natural-scenario surface temperature and state for all members touched 11 spatial chunks and took 0.182, 0.100 and 0.099 seconds for the first, next and repeated first frame. The repeated values were identical and a single supported point's complete time series took 0.097 seconds. These are server-side reads on shared storage. Browser and network costs are separate.
 
+## A national map of state and condition codes
+
+A second Linux CH1 invocation at revision `f0e3390` used the same network, initialization, preceding restart, 11 members, 33 hourly steps, four scenarios and block sizes. It read a [previously validated cell cache](storage.md#measured-national-input-storage) with network requests disabled. The following keys replace their counterparts in the benchmark plan. Keep the original output interval, chunk sizes, restart input and other settings.
+
+```toml
+[weather]
+loader = "ogd"
+cache = "cells"
+path = "data/selected-weather"
+
+[output]
+path = "data/condition-map"
+variables = ["state", "conditions"]
+products = "members"
+checkpoint = false
+```
+
+The committed directory occupied **770,127,475 bytes** by file length. This includes 755.92 MB of road groups, 13.22 MB of quality data and 0.99 MB of provenance. The [independent comparison](evidence/open-ch1.json) verified both listings and each selected file against the corresponding digest. It matched all 7,307 decompressed chunks and 39 metadata files to the full publication. State and condition masks still describe individual members. A client can count the fraction of members indicating ice, but cannot recover pavement temperature from these codes.
+
+The external invocation took 1,814.94 seconds, including startup and the allocation survey. This run used different inputs on disk and a different writer, produced fewer variables and omitted the final restart. It does not measure the effect of one change or satisfy the full timing test. The old 7.27 GB restart was still an input. A client reading a published snapshot needs only its forecast and corresponding geometry.
+
 ## Reproduction
 
 The first build used the source and solver at public revision `e2b1c3d` with CPython 3.12.13 on x86-64 Linux, 64 physical AMD EPYC 7713 cores, a 98,304 MiB application budget and shared storage. The filesystem cache state was uncontrolled. This was the first invocation for this horizon. Geographic preparation, data acquisition and the preceding cycle were outside the timer. A previous-cycle cold start supplies a compatible restart but does not establish realistic initial stores.

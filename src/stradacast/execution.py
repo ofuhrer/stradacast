@@ -34,6 +34,7 @@ from .products import (
     WEATHER_FIELDS,
     classify,
     event_products,
+    road_fields,
     select,
     validate_output,
     weather_products,
@@ -221,6 +222,18 @@ def _write_batch(
     times: dict[str, float],
 ) -> None:
     output = config.output
+    needed = road_fields(output)
+    names = output.export_variables
+    need_weather = (
+        names is None
+        or not WEATHER_FIELDS.isdisjoint(names)
+        or any(
+            p.variable in WEATHER_FIELDS
+            for event in output.reductions
+            for p in event.all_of
+        )
+    )
+    met = None
 
     def write(name, offset, dataset):
         mark = perf_counter()
@@ -263,26 +276,34 @@ def _write_batch(
             if c is not cycles[-1]:
                 continue
             if final is not None:
+                mark = perf_counter()
                 final[: len(points), j] = states[j]
+                times["serialization"] += perf_counter() - mark
             if j == 0:
-                write("quality", start, quality(points, config.physics, forcing, cells))
-                names = output.export_variables
-                if (
-                    names is None
-                    or WEATHER_FIELDS.intersection(names)
-                    or output.reductions
-                ):
+                mark = perf_counter()
+                flags = quality(points, config.physics, forcing, cells)
+                times["quality"] += perf_counter() - mark
+                write("quality", start, flags)
+                if need_weather:
+                    mark = perf_counter()
                     met = weather_products(
                         forcing, road.time, output.interval_minutes, supported
                     )
+                    times["weather_products"] += perf_counter() - mark
                     for name, ds in reduce_fields(met).items():
                         write(f"weather/{name}", start, ds)
-            diagnosis = classify(road, supported)
+            mark = perf_counter()
+            diagnosis = classify(road, supported, needed)
+            times["road_products"] += perf_counter() - mark
             for name, ds in reduce_fields(diagnosis).items():
                 write(f"{scenario}/{name}", start, ds)
             if output.reductions:
-                fields = xr.merge((met, diagnosis), join="exact", compat="no_conflicts")
                 mark = perf_counter()
+                fields = (
+                    diagnosis
+                    if met is None
+                    else xr.merge((met, diagnosis), join="exact", compat="no_conflicts")
+                )
                 events = event_products(fields, output)
                 times["selection_and_statistics"] += perf_counter() - mark
                 write(f"{scenario}/events", start, events)
@@ -501,6 +522,9 @@ class Forecast:
             times = dict(
                 downscaling=0.0,
                 simulation=0.0,
+                quality=0.0,
+                road_products=0.0,
+                weather_products=0.0,
                 serialization=0.0,
                 selection_and_statistics=0.0,
             )

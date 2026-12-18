@@ -65,6 +65,8 @@ For a new request the built-in OGD loader reads full assets in sequence. With ca
 
 Use `benchmark --compute-only` or `Forecast.benchmark_compute` to calculate selected products and hash each field in storage precision. This mode writes neither forecast nor checkpoint, leaves CURRENT unchanged and can still use temporary forcing space. The reported logical byte count excludes coordinates and uses uncompressed data types. Use ordinary benchmark mode for end-to-end timings.
 
+Batch timings separate `road_products`, `weather_products` and `quality` from the solver and ensemble statistics. A road-only request skips weather output unless a predicate needs a weather field. Road processing includes any hidden predicate inputs. The solver always advances the complete physical state.
+
 ## Python API
 
 ```{autoclass} stradacast.Forecast

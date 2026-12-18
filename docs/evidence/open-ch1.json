@@ -266,5 +266,146 @@
     ],
     "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
     "samples": 1877618
+  },
+  "codes_only": {
+    "source": "f0e3390",
+    "match": {
+      "files": 7346,
+      "hashes": {
+        "chunks": 7307,
+        "metadata": 39
+      },
+      "checksums_digest": "ec2f74673a6ee017f12aa03a6b8799c0bb35b90ff559dbd2a5601c56efdda90c",
+      "original_digest": "ac41b75640f38ef06eec1974fb8c2e7fb8c4737dfb14502633db4d4c11d93f14",
+      "groups": {
+        "quality": [
+          "layer_depth",
+          "source_cell",
+          "elevation_difference",
+          "coverage_reason",
+          "supported",
+          "mapping_uncertain",
+          "terrain_incomplete",
+          "local_incomplete",
+          "missing_bearing",
+          "near_portal",
+          "assumed_construction",
+          "deck_profile"
+        ],
+        "natural/members": [
+          "state",
+          "conditions"
+        ],
+        "representative/members": [
+          "state",
+          "conditions"
+        ],
+        "preventive_salting/members": [
+          "state",
+          "conditions"
+        ],
+        "winter_maintenance/members": [
+          "state",
+          "conditions"
+        ]
+      },
+      "native": {
+        "grid_cells": 1147980,
+        "selected_cells": 25300,
+        "projected_bytes": 1323291200,
+        "streamed": false,
+        "projection_reused": true
+      }
+    },
+    "storage": {
+      "allocated_bytes": 786546688,
+      "allocated_bytes_by_category": {
+        "provenance": 1003520,
+        "quality": 17219584,
+        "road": 768323584
+      },
+      "cycle": "2026-12-18T06:00:00+00:00",
+      "exported_members": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "file_bytes": 770127475,
+      "file_bytes_by_category": {
+        "provenance": 994477,
+        "quality": 13216350,
+        "road": 755916648
+      },
+      "file_bytes_by_field": {
+        "natural/members/conditions": 92032476,
+        "natural/members/state": 90415505,
+        "preventive_salting/members/conditions": 95447741,
+        "preventive_salting/members/state": 91910902,
+        "quality/assumed_construction": 13098,
+        "quality/coverage_reason": 61741,
+        "quality/deck_profile": 116493,
+        "quality/elevation_difference": 7023952,
+        "quality/layer_depth": 345780,
+        "quality/local_incomplete": 13098,
+        "quality/mapping_uncertain": 12507,
+        "quality/missing_bearing": 676,
+        "quality/near_portal": 22093,
+        "quality/source_cell": 2932178,
+        "quality/supported": 59698,
+        "quality/terrain_incomplete": 13098,
+        "representative/members/conditions": 94904431,
+        "representative/members/state": 93433454,
+        "winter_maintenance/members/conditions": 95443363,
+        "winter_maintenance/members/state": 91916735
+      },
+      "file_count": 7348,
+      "files_by_category": {
+        "provenance": 2,
+        "quality": 1337,
+        "road": 6009
+      },
+      "input_asset_bytes": 15006095251,
+      "model": "ch1",
+      "native_selection": [
+        {
+          "grid_cells": 1147980,
+          "projected_bytes": 1323291200,
+          "projection_reused": true,
+          "selected_cells": 25300,
+          "streamed": false
+        }
+      ],
+      "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+      "samples": 1877618
+    },
+    "external_wall_s": 1814.94,
+    "timings": {
+      "elapsed_s": 1743.6587664990002,
+      "stage_seconds": {
+        "downscaling": 235.35194152303302,
+        "simulation": 685.9014519839475,
+        "serialization": 34.05360396404285,
+        "selection_and_statistics": 0.10983207607932854,
+        "decode": 6.593231603997992,
+        "integrity": 0.7809703710008762
+      },
+      "validation_seconds": 13.862398244003998,
+      "resources": {
+        "threads": 64,
+        "block_points": 16384,
+        "forcing_bytes_per_cycle": 17179869184,
+        "fixed_bytes": 8100571524,
+        "bytes_per_point": 765952
+      },
+      "peak_rss_bytes": 13235838976
+    }
   }
 }

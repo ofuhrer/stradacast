@@ -134,48 +134,77 @@ def validate_output(options: Output) -> None:
         raise ValueError("Event name conflicts with an array dimension")
 
 
-def classify(road: xr.Dataset, supported: np.ndarray) -> xr.Dataset:
-    """State precedence is highest active display code. Mask before reductions."""
-    x = road.copy(deep=False)
-    cap = x.retention_capacity.values[:, None, None]
-    film = x.water.values
-    frost = x.frost.values >= 0.01
-    ice = x.ice.values >= 0.01
-    snow = x.snow.values >= 0.1
-    damp = film >= 0.01
-    wet = film >= 0.1
-    standing = film >= 1.0
-    slush = snow & wet
+def road_fields(options: Output) -> frozenset[str]:
+    """Include hidden inputs to joint events even when only codes are exported."""
+    names = options.export_variables
+    if names is None:
+        fields = (
+            ROAD_FIELDS if options.diagnostics else ROAD_FIELDS.difference(DIAGNOSTICS)
+        )
+    else:
+        fields = ROAD_FIELDS.intersection(names)
+    predicates = (p.variable for event in options.reductions for p in event.all_of)
+    return fields | ROAD_FIELDS.intersection(predicates)
+
+
+def classify(
+    road: xr.Dataset,
+    supported: np.ndarray,
+    fields: frozenset[str] = ROAD_FIELDS,
+) -> xr.Dataset:
+    """Apply display precedence and mask selected fields before reduction."""
+    # Keep the coordinates even when only weather variables were requested.
+    x = road.drop_vars([k for k in road.data_vars if k not in fields])
+    if not fields:
+        return x
+    film = road.water.values
     valid = supported[:, None, None] & np.isfinite(
         film
-        + x.surface_temperature.values
-        + x.ice.values
-        + x.snow.values
-        + x.frost.values
+        + road.surface_temperature.values
+        + road.ice.values
+        + road.snow.values
+        + road.frost.values
     )
-    state = np.select(
-        [~valid, snow & ice, ice, frost, slush, snow, standing, wet, damp],
-        [0, 9, 8, 7, 6, 5, 4, 3, 2],
-        default=1,
-    )
-    x["state"] = (DIMS, state.astype("u1"))
-    bits = sum(
-        flag.astype("u1") << j
-        for j, flag in enumerate((damp, wet, standing, frost, ice, snow, slush))
-    )
-    x["conditions"] = (DIMS, np.where(valid, bits, 0).astype("u1"))
-    x["retained_water"] = (DIMS, np.minimum(film, cap))
-    x["free_water"] = (DIMS, np.maximum(0, film - cap))
-    x["snow_depth"] = 100 * x.snow / x.snow_density
-    solution = x.water > 1e-8
-    x["salt_fraction"] = 100 * x.salt / (x.water + x.salt).where(solution)
-    x["freezing_temperature"] = x.freezing_temperature.where(solution)
-    x["salt"] = x.salt * 1000
-    for name in ("salt_added", "salt_removed"):
-        x[name] = x[name] * 1000
-    x = x.drop_vars("retention_capacity")
+    if fields.intersection(("state", "conditions")):
+        frost = road.frost.values >= 0.01
+        ice = road.ice.values >= 0.01
+        snow = road.snow.values >= 0.1
+        damp = film >= 0.01
+        wet = film >= 0.1
+        standing = film >= 1.0
+        slush = snow & wet
+        if "state" in fields:
+            state = np.select(
+                [~valid, snow & ice, ice, frost, slush, snow, standing, wet, damp],
+                np.array([0, 9, 8, 7, 6, 5, 4, 3, 2], dtype="u1"),
+                default=np.uint8(1),
+            )
+            x["state"] = (DIMS, state)
+        if "conditions" in fields:
+            bits = np.zeros_like(valid, dtype="u1")
+            for j, flag in enumerate((damp, wet, standing, frost, ice, snow, slush)):
+                bits |= flag.astype("u1") << j
+            x["conditions"] = (DIMS, np.where(valid, bits, 0))
+    if fields.intersection(("retained_water", "free_water")):
+        cap = road.retention_capacity.values[:, None, None]
+        if "retained_water" in fields:
+            x["retained_water"] = (DIMS, np.minimum(film, cap))
+        if "free_water" in fields:
+            x["free_water"] = (DIMS, np.maximum(0, film - cap))
+    if "snow_depth" in fields:
+        x["snow_depth"] = 100 * road.snow / road.snow_density
+    if "salt_fraction" in fields:
+        x["salt_fraction"] = (
+            100 * road.salt / (road.water + road.salt).where(road.water > 1e-8)
+        )
+    if "freezing_temperature" in fields:
+        x["freezing_temperature"] = road.freezing_temperature.where(road.water > 1e-8)
+    for name in ("salt", "salt_added", "salt_removed"):
+        if name in fields:
+            x[name] = road[name] * 1000
     for name in x.data_vars:
-        x[name] = x[name].where(valid, 0 if name in CODES else np.nan)
+        if name not in ("state", "conditions"):
+            x[name] = x[name].where(valid, 0 if name in CODES else np.nan)
     return x
 
 

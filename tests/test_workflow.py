@@ -403,3 +403,34 @@ def test_checksums_cover_final_files(tmp_path, monkeypatch, sizes):
     ]
     assert sorted(listing.read_text().splitlines()) == sorted(expected)
     assert any(p.name.isdigit() for p in calls) == (sizes[1] == 1)
+
+
+@pytest.mark.parametrize("weather", [False, True])
+def test_event_inputs_do_not_require_member_export(tmp_path, request_ch1, weather):
+    req = replace(request_ch1, hours=1, control=False)
+    file, _ = case(tmp_path, req)
+    rules = [dict(variable="free_water", operator="ge", threshold=0.0)]
+    if weather:
+        rules.append(dict(variable="rain", operator="ge", threshold=0.0))
+    fc = Forecast.from_config(
+        file,
+        output={
+            "variables": ["state"],
+            "reductions": [dict(name="eligible", all_of=rules)],
+        },
+    )
+    fc.prepare()
+    run = fc.run(req.model, req.cycle)
+    assert set(run.metadata["groups"]) == {
+        "natural/members",
+        "natural/events",
+        "quality",
+    }
+    assert set(run.metadata["groups"]["natural/members"]) == {"state"}
+    times = run.metadata["stage_seconds"]
+    assert (times["weather_products"] > 0) == weather
+    assert times["road_products"] > 0 and times["quality"] > 0
+    with run.open("natural/events") as event:
+        np.testing.assert_equal(event.eligible.values[0], 1.0)
+        np.testing.assert_equal(event.eligible_count.values[0], 11)
+        assert np.isnan(event.eligible.values[1]).all()

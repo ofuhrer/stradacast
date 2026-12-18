@@ -130,3 +130,33 @@ def test_shared_member_policy_and_population():
             select(invalid, opts, supported)
         with pytest.raises(ValueError, match="member IDs"):
             event_products(invalid, opts)
+
+
+def test_requested_road_fields_and_hidden_predicates():
+    from stradacast.products import ROAD_FIELDS, road_fields
+
+    x = raw()
+    x.water.values[0, :, 0] = [0, 0.009, 0.01, 0.1, 0.2, 0.3, 0.4, 1, 2, 3, 4]
+    x.ice.values[0, 4:7] = 0.02
+    x.snow.values[0, 6:9] = 1
+    x.salt.values[:] = 0.005
+    x.surface_temperature.values[0, -1] = np.nan
+    ok = np.array([True, False])
+    full = classify(x, ok)
+    for name in sorted(ROAD_FIELDS):
+        subset = classify(x, ok, frozenset([name]))
+        xr.testing.assert_identical(subset, full[[name]])
+    event = Reduction(
+        name="draining",
+        all_of=(
+            Predicate(variable="free_water", operator="gt", threshold=0),
+            Predicate(variable="rain", operator="gt", threshold=0),
+        ),
+    )
+    options = Output(variables=("state",), reductions=(event,))
+    fields = road_fields(options)
+    assert fields == {"state", "free_water"}
+    selected = classify(x, ok, fields)
+    assert set(select(selected, options, ok)["members"]) == {"state"}
+    weather = Output(variables=("air_temperature",))
+    assert select(classify(x, ok, road_fields(weather)), weather, ok) == {}

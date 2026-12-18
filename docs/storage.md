@@ -75,7 +75,7 @@ For a local comparison, run the same prepared network and raw inputs using `exam
 
 ## National sizes
 
-The [first full open-sky CH1 run](national.md) measured 106.86 GB of files across all scenarios and members. The seven road fields and quality account for 20.36 GB.
+The [first full open-sky CH1 run](national.md) measured 106.86 GB of files across all scenarios and members. The seven road fields and quality account for 20.36 GB. A [separate two-field run](national.md#a-national-map-of-state-and-condition-codes) wrote 770 MB total, keeping every member and scenario.
 
 ### Uncompressed estimates
 
