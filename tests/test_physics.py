@@ -204,3 +204,16 @@ def test_full_cold_and_warm_cycle():
             assert (case["ploughed_mm"] > 0) == (
                 case["scenario"] == "winter_maintenance"
             )
+
+
+def test_sharing_static_inputs_preserves_every_member_and_site():
+    f, p = setup(t=2, direct=350)
+    f["beam_factor"].values[0] = 0.0
+    f["air_temperature"].values[:, 1] = -1.0
+    together, final = solve(f, p, threads=2)
+    for i in range(2):
+        for j in range(2):
+            one = dict(sample=[i], member=[j])
+            solo, state = solve(f.isel(one), p.iloc[[i]])
+            xr.testing.assert_identical(together.isel(one), solo)
+            np.testing.assert_array_equal(final[i, j], state[0, 0])

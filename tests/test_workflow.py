@@ -310,3 +310,50 @@ def test_compute_only_matches_saved_fields(tmp_path, request_ch1, capsys):
             lean.metadata["restart_contract"],
             datetime.fromisoformat(lean.metadata["state_time"]),
         )
+
+
+def test_checkpoint_short_final_block(tmp_path, request_ch1):
+    """Each row holds all scenarios and all members in the original NPY order."""
+    import hashlib
+
+    from stradacast.storage import checkpoint
+
+    request = replace(request_ch1, hours=1, control=False)
+    file, _ = case(tmp_path, request)
+    points = [
+        dict(id=f"test{i}", lon=9.45 + i * 0.001, lat=47.1, elevation=480 + i)
+        for i in range(3)
+    ]
+
+    def make(size):
+        return Forecast.from_config(
+            file,
+            geography={"points": points},
+            execution={"scenarios": ["natural", "representative"]},
+            output={"block_points": size},
+        )
+
+    fc = make(2)
+    fc.prepare()
+    first = fc.run(request.model, request.cycle)
+    second = make(3).run(request.model, request.cycle)
+    full = np.load(second.path / "state.npy", allow_pickle=False)
+    assert full.shape == (3, 2, 11, 11)
+    expected = tmp_path / "previous.npy"
+    old = np.lib.format.open_memmap(expected, mode="w+", shape=full.shape, dtype="<f8")
+    old[:] = full
+    old.flush()
+    del old
+    actual = (first.path / "state.npy").read_bytes()
+    assert actual == expected.read_bytes()
+    digest = hashlib.sha256(actual).hexdigest()
+    assert first.metadata["state_digest"] == second.metadata["state_digest"] == digest
+    assert (
+        f"{digest}  state.npy" in (first.path / "SHA256SUMS").read_text().splitlines()
+    )
+    assert first.metadata["stage_seconds"]["integrity"] >= 0
+    with (
+        pytest.raises(StorageError, match="Incomplete checkpoint"),
+        checkpoint(tmp_path / "short.npy", full.shape) as stream,
+    ):
+        stream.write(full[:2].tobytes())

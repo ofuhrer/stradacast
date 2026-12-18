@@ -45,7 +45,7 @@ class Resources:
         # checkpoint pages and the resident geometry. Scenarios execute in order.
         state_bytes = 8 * 11 * members * len(execution.scenarios)
         skip_state = compute_only or not output.checkpoint
-        resident_state = 0 if skip_state and execution.restart is None else state_bytes
+        resident_state = 0 if execution.restart is None else state_bytes
         fixed = (
             256 * MIB + network_bytes + samples * (8 * len(requests) + resident_state)
         )
@@ -64,8 +64,9 @@ class Resources:
             members * (hourly * (hours + 1) + trajectory * steps)
             + steps * (summaries + 2 * len(output.reductions))
         )
-        if skip_state:
-            point += state_bytes
+        # Per-scenario simulation state and, when requested, a contiguous
+        # output block. Only the incoming restart may span the whole network.
+        point += state_bytes * (1 if skip_state else 2)
         batch = min(samples, output.block_points, (spare - forcing) // point)
         per_cycle = forcing // len(requests)
         if batch < 1 or per_cycle < 8 * (

@@ -1,0 +1,86 @@
+{
+  "counts": {
+    "gzip_mtime_only": 1143,
+    "byte_equal": 35,
+    "checkpoint": 1
+  },
+  "state_sha256": "682652a541fc7ff6060e6df20dc76086abff87fa03547ee4a990d2eb06ee0ab4",
+  "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+  "model": "ch1",
+  "init": "2026-12-18T03:00:00Z",
+  "hours": 3,
+  "threads": 64,
+  "members": 11,
+  "scenarios": 4,
+  "samples": 1877618,
+  "exposure": "open",
+  "step_seconds": 60,
+  "interval_minutes": 60,
+  "export": [
+    "state"
+  ],
+  "solver": "column-2",
+  "platform": "Linux x86-64, AMD EPYC 7713, shared filesystem",
+  "input_bytes": 1168418813,
+  "source_digest_sha256": "f7b2899b9acf82ede373c20e464d31b8a72227f44e48f0fd69acad23e6c1db3f",
+  "mapped": {
+    "wall_s": 744.8,
+    "elapsed_s": 633.3686901090005,
+    "peak_rss_bytes": 4211716096,
+    "physical_bytes": 7328216064,
+    "resources": {
+      "threads": 64,
+      "block_points": 32768,
+      "forcing_bytes_per_cycle": 17179869184,
+      "fixed_bytes": 8100571524,
+      "bytes_per_point": 75680
+    },
+    "stage_seconds": {
+      "downscaling": 60.77939379899908,
+      "simulation": 161.34586215300442,
+      "serialization": 15.828263442963362,
+      "selection_and_statistics": 1.139566416015441,
+      "decode": 4.793105486998684
+    },
+    "validation_seconds": 21.70921777699914,
+    "native_selection": [
+      {
+        "grid_cells": 1147980,
+        "selected_cells": 25300,
+        "projected_bytes": 0,
+        "streamed": false
+      }
+    ]
+  },
+  "sequential": {
+    "wall_s": 311.03,
+    "elapsed_s": 220.7910806539985,
+    "peak_rss_bytes": 3402326016,
+    "physical_bytes": 7320662528,
+    "resources": {
+      "threads": 64,
+      "block_points": 32768,
+      "forcing_bytes_per_cycle": 17179869184,
+      "fixed_bytes": 830434628,
+      "bytes_per_point": 83424
+    },
+    "stage_seconds": {
+      "downscaling": 22.262117870999646,
+      "simulation": 83.38583226301489,
+      "serialization": 13.281795445993339,
+      "selection_and_statistics": 0.03021331797208404,
+      "decode": 4.096270608999475,
+      "integrity": 6.0235018759995
+    },
+    "validation_seconds": 17.99622249299864,
+    "native_selection": [
+      {
+        "grid_cells": 1147980,
+        "selected_cells": 25300,
+        "projected_bytes": 0,
+        "streamed": false,
+        "projection_reused": false
+      }
+    ]
+  }
+}

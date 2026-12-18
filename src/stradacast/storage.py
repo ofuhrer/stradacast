@@ -1,6 +1,7 @@
 """Local versioned arrays and an atomic publication pointer."""
 
 import json
+import math
 import os
 import re
 import shutil
@@ -9,6 +10,8 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
+from typing import BinaryIO
 from uuid import uuid4
 
 import numpy as np
@@ -63,6 +66,19 @@ class Result:
         return xr.open_zarr(
             self.path / group, consolidated=False, mask_and_scale=False, chunks={}
         )
+
+
+@contextmanager
+def checkpoint(path: Path, shape: tuple[int, ...]) -> Generator[BinaryIO, None, None]:
+    """Append contiguous sample blocks in the existing C-order .npy format."""
+    with path.open("wb") as stream:
+        np.lib.format.write_array_header_1_0(
+            stream, {"descr": "<f8", "fortran_order": False, "shape": shape}
+        )
+        expected = stream.tell() + 8 * math.prod(shape)
+        yield stream
+        if stream.tell() != expected:
+            raise StorageError("Incomplete checkpoint")
 
 
 class Writer:
@@ -145,6 +161,9 @@ class Writer:
     def finish(self, metadata: dict) -> None:
         if not self.position or any(n != self.n for n in self.position.values()):
             raise StorageError("Incomplete groups")
+        started = perf_counter()
+        state = self.path / "state.npy"
+        state_digest = None
         digests = self.path / "SHA256SUMS"
         with digests.open("w") as f:
 
@@ -156,14 +175,22 @@ class Writer:
                 for filename in sorted(files):
                     path = Path(root) / filename
                     if path != digests:
+                        digest = checksum(path)
+                        if path == state:
+                            state_digest = digest
                         print(
-                            checksum(path),
+                            digest,
                             path.relative_to(self.path),
                             sep="  ",
                             file=f,
                         )
+        if self.options.checkpoint and state_digest is None:
+            raise StorageError("Missing checkpoint")
+        metadata["stage_seconds"]["integrity"] = perf_counter() - started
+        metadata["processing_seconds"] += metadata["stage_seconds"]["integrity"]
         doc = dict(
             metadata,
+            state_digest=state_digest,
             versions=VERSIONS,
             complete=True,
             groups=self.schema,

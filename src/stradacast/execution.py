@@ -39,7 +39,15 @@ from .products import (
     weather_products,
 )
 from .resources import Resources
-from .storage import Result, StorageError, Writer, current, new_id, publication
+from .storage import (
+    Result,
+    StorageError,
+    Writer,
+    checkpoint,
+    current,
+    new_id,
+    publication,
+)
 from .subset import project
 
 LOG = logging.getLogger("stradacast")
@@ -255,7 +263,7 @@ def _write_batch(
             if c is not cycles[-1]:
                 continue
             if final is not None:
-                final[region, j] = states[j]
+                final[: len(points), j] = states[j]
             if j == 0:
                 write("quality", start, quality(points, config.physics, forcing, cells))
                 names = output.export_variables
@@ -521,39 +529,46 @@ class Forecast:
                 times["decode"] = perf_counter() - mark
                 size = resources.block_points
                 if stage is None:
-                    final = None
                     writer = _Checksums()
                 else:
-                    final = (
-                        np.lib.format.open_memmap(
-                            stage / "state.npy", mode="w+", dtype="<f8", shape=shape
-                        )
-                        if cfg.output.checkpoint
-                        else None
-                    )
                     writer = Writer(
                         stage,
                         len(points),
                         cfg.output.model_copy(update={"block_points": size}),
                     )
-                for i in range(0, len(points), size):
-                    LOG.info(
-                        "processing samples %d through %d",
-                        i,
-                        min(len(points), i + size) - 1,
+                with (
+                    checkpoint(stage / "state.npy", shape)
+                    if stage is not None and cfg.output.checkpoint
+                    else nullcontext(None)
+                ) as stream:
+                    final = (
+                        np.empty((size, *shape[1:]), dtype="<f8")
+                        if stream is not None
+                        else None
                     )
-                    _write_batch(
-                        writer,
-                        cfg,
-                        self.model,
-                        cycles,
-                        points.iloc[i : i + size],
-                        i,
-                        restart,
-                        final,
-                        resources.threads,
-                        times,
-                    )
+                    for i in range(0, len(points), size):
+                        LOG.info(
+                            "processing samples %d through %d",
+                            i,
+                            min(len(points), i + size) - 1,
+                        )
+                        _write_batch(
+                            writer,
+                            cfg,
+                            self.model,
+                            cycles,
+                            points.iloc[i : i + size],
+                            i,
+                            restart,
+                            final,
+                            resources.threads,
+                            times,
+                        )
+                        if stream is not None and final is not None:
+                            mark = perf_counter()
+                            rows = min(size, len(points) - i)
+                            stream.write(memoryview(final[:rows]).cast("B"))
+                            times["serialization"] += perf_counter() - mark
                 if isinstance(writer, _Checksums):
                     times["checksum"] = times.pop("serialization")
                     return dict(
@@ -576,9 +591,6 @@ class Forecast:
                         },
                     )
                 assert stage is not None
-                if final is not None:
-                    final.flush()
-                del final
                 end = r.cycle + timedelta(hours=r.hours)
                 writer.finish(
                     dict(
@@ -650,9 +662,6 @@ class Forecast:
                         generated=start.isoformat(),
                         issue_time=None,
                         state_time=end.isoformat(),
-                        state_digest=checksum(stage / "state.npy")
-                        if cfg.output.checkpoint
-                        else None,
                         restart_contract=key,
                         config=cfg.model_dump(mode="json"),
                         input_assets=hashes,

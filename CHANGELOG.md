@@ -2,6 +2,7 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Write restart data in sequential sample blocks and record integrity-check time separately. The existing NPY layout and solver version are unchanged. The native extension now shares static material and shade arrays across members. Rebuild it with the matching Python source.
 - Added `weather.cache = "cells"` for offline reuse of an exact OGD road-cell selection. Use `tools/storage_breakdown.py` for measured field and restart sizes.
 - The column-2 solver preserves exactly 0 °C during partial fresh-water freezing and melting. This prevents floating-point residue from flipping strict temperature thresholds. Forecasts remain readable. Regenerate column-1 checkpoints before restarting with column-2.
 - Changed the default export to seven road fields and the default OGD forecast to temporary spatial extraction. To reproduce the previous defaults set `profile = "full"` under `[output]` and `cache = true` under `[weather]`. Explicit variable lists still take precedence. The export settings are independent of the solver version.

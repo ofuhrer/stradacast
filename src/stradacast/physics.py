@@ -166,7 +166,7 @@ class ColumnModel:
         met[..., -1] = np.where((hour >= 5) & (hour < 20), 1.0, 0.15)
         if not np.isfinite(met).all():
             raise SimulationError("Nonfinite required forcing")
-        beam = np.repeat(forcing.beam_factor.values, m, axis=0).astype(float, order="C")
+        beam = np.ascontiguousarray(forcing.beam_factor.values, dtype=float)
         actions = schedule(cfg, scenario, start, h - 1)
         deck = points.structure.to_numpy() == "bridge"
         normal = parameters(getattr(cfg, cfg.material), cfg.material == "deck", dt)
@@ -180,22 +180,18 @@ class ColumnModel:
                 0.6,
             )
         results = np.empty((n * m, kt, len(OUTPUT)))
-        _core.advance(
+        valid = _core.advance(
             state.reshape(n * m, -1),
             met.reshape(n * m, h, -1),
             beam,
-            np.repeat(materials, m, axis=0),
+            materials,
             actions,
             results,
             dt,
             minutes * 60 // dt,
             threads,
         )
-        if (
-            not np.isfinite(results).all()
-            or np.any(results[..., 4:10] < 0)
-            or np.any(results[..., 26:29] > [1.0e-5, 1.0e-10, 1.0e-12])
-        ):
+        if not valid:
             raise SimulationError(
                 "Nonphysical store, nonfinite result or excessive balance residual"
             )

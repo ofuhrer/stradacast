@@ -21,11 +21,16 @@ fn advance(
     dt: usize,
     stride: usize,
     threads: usize,
-) -> PyResult<()> {
+) -> PyResult<bool> {
     let n = state.shape()[0];
     let hours = forcing.shape()[1].saturating_sub(1);
     let count = actions.shape()[0];
+    // Flattened trajectories are sample-major, member-minor. Sky visibility
+    // and pavement properties are common to every member at a sample.
+    let samples = materials.shape()[0];
     if n == 0
+        || samples == 0
+        || !n.is_multiple_of(samples)
         || dt == 0
         || 300 % dt != 0
         || stride == 0
@@ -35,9 +40,9 @@ fn advance(
         || threads == 0
         || state.shape() != [n, STATE]
         || forcing.shape() != [n, hours + 1, MET]
-        || sun.shape() != [n, hours * 12]
+        || sun.shape() != [samples, hours * 12]
         || actions.shape() != [count, 2]
-        || materials.shape() != [n, MATERIAL]
+        || materials.shape() != [samples, MATERIAL]
         || output.shape() != [n, count / stride, OUTPUT]
         || !state.is_c_contiguous()
         || !forcing.is_c_contiguous()
@@ -50,6 +55,7 @@ fn advance(
             "Invalid batch shape, memory order or time resolution",
         ));
     }
+    let members = n / samples;
     let x = state.as_slice_mut()?;
     let weather = forcing.as_slice()?;
     let beam = sun.as_slice()?;
@@ -64,17 +70,51 @@ fn advance(
         .num_threads(threads)
         .build()
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    py.detach(|| {
+    Ok(py.detach(|| {
         pool.install(|| {
             x.par_chunks_exact_mut(STATE)
                 .zip(weather.par_chunks_exact((hours + 1) * MET))
-                .zip(beam.par_chunks_exact(hours * 12))
-                .zip(params.par_chunks_exact(MATERIAL))
                 .zip(result.par_chunks_exact_mut(count / stride * OUTPUT))
-                .for_each(|((((s, w), b), m), o)| run.advance::<Active>(s, w, b, m, o));
+                .enumerate()
+                .all(|(index, ((state, met), out))| {
+                    let sample = index / members;
+                    let sun_at = sample * hours * 12;
+                    let material_at = sample * MATERIAL;
+                    run.advance::<Active>(
+                        state,
+                        met,
+                        &beam[sun_at..sun_at + hours * 12],
+                        &params[material_at..material_at + MATERIAL],
+                        out,
+                    );
+                    out.chunks_exact(OUTPUT).all(valid_output)
+                })
         })
-    });
-    Ok(())
+    }))
+}
+
+fn valid_output(row: &[f64]) -> bool {
+    row.iter().all(|value| value.is_finite())
+        && row[4..10].iter().all(|&store| store >= 0.)
+        && row[26] <= 1e-5
+        && row[27] <= 1e-10
+        && row[28] <= 1e-12
+}
+
+#[test]
+fn check_every_output_and_balance_limit() {
+    let mut row = [0.; OUTPUT];
+    row[26..29].copy_from_slice(&[1e-5, 1e-10, 1e-12]);
+    assert!(valid_output(&row));
+    for k in 0..OUTPUT {
+        let mut trial = row;
+        trial[k] = f64::NAN;
+        assert!(!valid_output(&trial));
+        trial[k] = -1.;
+        assert_eq!(valid_output(&trial), !(4..10).contains(&k));
+        trial[k] = 1.;
+        assert_eq!(valid_output(&trial), !(26..29).contains(&k));
+    }
 }
 
 #[pymodule]
