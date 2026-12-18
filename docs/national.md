@@ -2,39 +2,43 @@
 
 These engineering trials measure the cost of publishing forecasts. They contain no comparison with observations. An open-sky run omits terrain and building shadows and cannot establish performance or skill for the terrain-aware configuration.
 
-## Initial open-sky trial
+## Initial open-sky trials
 
-[CH1 evidence](evidence/open-ch1.json) covers all 1,877,618 road samples and 33 hourly forecasts from 18 December 2026 at 06 UTC. It includes all 11 members, four scenarios and 15,342 masked tunnel or covered samples. Each of the 122 arrays holds values along the road network. The static network is separate. Atmospheric variables shared across scenarios appear once.
+[CH1 evidence](evidence/open-ch1.json) covers all 1,877,618 road samples and 33 hourly forecasts from 18 December 2026 at 06 UTC. It includes all 11 members, four scenarios and 15,342 masked tunnel or covered samples. [CH2 evidence](evidence/open-ch2.json) covers the same samples and initialization, 21 members and 120 hourly forecasts. Each of the 122 arrays holds values along the road network. The static network is separate. Atmospheric variables shared across scenarios appear once.
 
-| CH1 storage component | File lengths, decimal GB |
-|---|---:|
-| Seven road fields with group coordinates and metadata | 20.350 |
-| Shared quality data | 0.013 |
-| Other road variables | 53.154 |
-| Weather | 26.066 |
-| Final restart | 7.270 |
-| Manifest and checksums | 0.009 |
-| **Full output directory** | **106.862** |
+| Storage component | CH1, GB | CH2, GB |
+|---|---:|---:|
+| Seven road fields with group coordinates and metadata | 20.350 | 150.231 |
+| Shared quality data | 0.013 | 0.013 |
+| Other road variables | 53.154 | 391.622 |
+| Weather | 26.066 | 237.663 |
+| Final restart | 7.270 | 13.879 |
+| Manifest and checksums | 0.009 | 0.015 |
+| **Full output directory** | **106.862** | **793.424** |
 
-The seven-field groups plus quality total 20.36 GB. This is a subtotal of the full run. A separate road-only publication also has its own manifest and checksum list. Surface temperature alone accounts for 9.86 GB and water for 5.58 GB. Across all scenarios, the state and condition arrays occupy 368 and 378 MB. See [storage choices](storage.md) for input costs, optional restarts and the regional comparison.
+File lengths in decimal GB. The seven-field groups plus quality total 20.36 GB for CH1 and 150.24 GB for CH2. These are subtotals of the full runs. A separate road-only publication has its own manifest and checksum list. Surface temperature alone accounts for 9.86 and 67.50 GB respectively. State and condition arrays across all four scenarios occupy 0.746 and 6.480 GB. See [storage choices](storage.md) for input costs, optional restarts and the regional comparison.
 
 ### Timing and readback
 
-The full trial took **6,975 seconds** from invocation to publication of the local CURRENT pointer. This exceeds the CH1 target of 600 seconds. The timestamps have one-second resolution. External CLI time including the post-publication disk allocation survey was 7,073 seconds. The Python clock recorded 6,898 seconds after imports. Maximum resident memory was 13.81 GB.
+**Both full trials missed their timing targets.** The publication clock runs from CLI invocation until the new version becomes current. Timestamps have one-second resolution. External CLI wall time also includes a disk allocation survey. The Python clock starts after imports. Maximum process RSS was 13.81 GB for CH1 and 37.35 GB for CH2.
 
-| Python stage | Seconds |
-|---|---:|
-| Validation including matching restart | 257.8 |
-| Decoding | 71.5 |
-| Downscaling | 289.5 |
-| Simulation | 1,023.2 |
-| Selection, no ensemble reductions requested | 0.6 |
-| Serialization | 1,334.0 |
-| Remaining API time including finalization and checksums | 3,921.7 |
+| Measurement | CH1, s | CH2, s |
+|---|---:|---:|
+| Target | 600 | 1,800 |
+| **Invocation to publication** | **6,975** | **28,091** |
+| External CLI wall time | 7,073 | 28,251 |
+| Python elapsed time | 6,898.2 | 27,996.9 |
+| ↳ Validation including matching restart | 257.8 | 656.1 |
+| ↳ Decoding | 71.5 | 234.2 |
+| ↳ Downscaling | 289.5 | 1,292.5 |
+| ↳ Simulation | 1,023.2 | 5,799.7 |
+| ↳ Selection, no ensemble reductions requested | 0.6 | 1.3 |
+| ↳ Serialization | 1,334.0 | 7,530.4 |
+| ↳ Remaining API time including finalization and checksums | 3,921.7 | 12,482.8 |
 
 The initial build did not have a separate timer for final checksums. The last row is a subtraction and includes other uninstrumented work. Simulation alone exceeded the target. The [new writer](storage.md#checking-compressed-output) hashes aligned compressed chunks during serialization. Timings across these versions include different work in this stage.
 
-A separate Python process verified the input inventory, restart compatibility, output schema, member ordering and checksum-list digest. Selecting by sample coordinates in the Rhine valley took 4.97 seconds for 10,143 samples, including 44 masked. This selection uses sample midpoints in the national network. A separately prepared regional network can differ at the boundary. Opening the arrays and checking coordinates took 0.17 seconds. Reading natural-scenario surface temperature and state for all members touched 11 spatial chunks and took 0.182, 0.100 and 0.099 seconds for the first, next and repeated first frame. The repeated values were identical and a single supported point's complete time series took 0.097 seconds. These are server-side reads on shared storage. Browser and network costs are separate.
+A separate Python process verified the input inventory, restart compatibility, output schema, member ordering and checksum-list digest. For CH1, selecting by sample coordinates in the Rhine valley took 4.97 seconds for 10,143 samples, including 44 masked. This selection uses sample midpoints in the national network. A separately prepared regional network can differ at the boundary. Opening the arrays and checking coordinates took 0.17 seconds. Reading natural-scenario surface temperature and state for all members touched 11 spatial chunks and took 0.182, 0.100 and 0.099 seconds for the first, next and repeated first frame. The repeated values were identical and a single supported point's complete time series took 0.097 seconds. For CH2, the same selection took 4.32 seconds and opening arrays took 0.32 seconds. The three frames touched 22 spatial blocks and took 0.795, 0.610 and 0.580 seconds. Retrieving the complete point trajectory took 0.255 seconds. These are server-side reads on shared storage. Browser and network costs are separate.
 
 ## A national map of state and condition codes
 
@@ -111,3 +115,20 @@ The [prepared surface network](evidence/portable-terrain.json) has 1,862,276 sup
 The median sky-view factor for supported samples was 0.800. At 26,919 locations (1.45%) it was below 0.05. To investigate, the [raster consistency check](evidence/sky-check.json) sampled 128 supported rows from each side of this exploratory threshold, using pandas `sample` with random state 184. It compared the two source rasters at the road coordinates with the elevation from the road vector. The ground elevation agreed within 3 m for 127 of the 128 low-sky locations. The surface raster was over 10 m higher than the road at 119 of them, compared with 5 in the comparison sample.
 
 A surface far above the road is consistent with overhanging vegetation or other structures. This test does not identify individual obstructions. A static surface treated as opaque may overstate shading under a sparse or seasonally changing canopy. The comparison is a check on input geometry and cannot validate the radiation or road temperature forecasts.
+
+### Shorter time chunks for a map
+
+The [CH2 browser trial](evidence/viewport-ch2.json) used the same 10,143 road samples and both codes across 21 members. Selecting and preparing the geographic subset took 7.11 seconds on Linux. On the Mac the browser fetched 828,812 bytes during setup. Each original CH2 chunk held 24 hourly forecasts, although a single frame needed just one. For the [layout comparison](evidence/viewport-chunks.json), the trial repacked only the first two hourly slots from the staged blocks. It preserved the original array dimensions, global row numbers, gzip level and all member IDs. Every browser frame matched the original Python digest.
+
+| Model | Samples × hours per chunk | First-frame bytes | Requests | First frame, ms | Next hour, ms |
+|---|---:|---:|---:|---:|---:|
+| CH1 | 16,384 × 6 | 3,455,423 | 22 | 42.4 | 41.4 |
+| CH1 | 16,384 × 2 | 1,532,263 | 22 | 21.9 | 18.8 |
+| CH1 | 2,048 × 2 | 1,505,833 | 166 | 76.1 | 44.3 |
+| CH2 | 8,192 × 24 | 27,925,298 | 44 | 280.2 | 253.8 |
+| CH2 | 8,192 × 2 | 2,814,757 | 44 | 36.0 | 34.6 |
+| CH2 | 2,048 × 2 | 2,718,544 | 166 | 77.6 | 55.2 |
+
+Shortening time chunks to two hours cut the first CH2 frame transfer by about 90%. Smaller spatial chunks saved little extra and increased the number of requests. All adjacent frames used the HTTP cache. The comparison covers one viewport, one cycle and a single trial per layout on localhost. Repacking two frames cannot establish total archive size, throughput or performance across chunk boundaries.
+
+To rerun the layout trial, append `--chunks 16384 2` to the CH1 browser command. For a staged CH2 viewport use `--chunks 8192 2`. Both can use `--chunks 2048 2`. In a forecast plan, use `output.block_times = 2` to request two output slots per chunk. Smaller time chunks increase the number of files over a complete horizon.

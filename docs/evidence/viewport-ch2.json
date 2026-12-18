@@ -1,0 +1,52 @@
+{
+  "model": "ch2",
+  "cycle": "2026-12-18T06:00:00+00:00",
+  "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+  "samples": 10143,
+  "supported": 10099,
+  "members": 21,
+  "index_s": 7.113160820998019,
+  "bytes_staged": 28739410,
+  "hashes": [
+    "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509",
+    "374539313adf57d43b4e63007c4ebeb97d41c042ae63e5c05622dae35071cf27"
+  ],
+  "chrome": "159.0.8154.110",
+  "browser": {
+    "samples": 10143,
+    "supported": 10099,
+    "members": 21,
+    "setup": {
+      "ms": 28.599999994039536,
+      "requests": 5,
+      "transfers": 5,
+      "wire_bytes": 828812
+    },
+    "frames": [
+      {
+        "slot": 0,
+        "ms": 280.20000000298023,
+        "requests": 44,
+        "transfers": 44,
+        "wire_bytes": 27925298,
+        "digest": "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509"
+      },
+      {
+        "slot": 1,
+        "ms": 253.80000001192093,
+        "requests": 44,
+        "transfers": 0,
+        "wire_bytes": 0,
+        "digest": "374539313adf57d43b4e63007c4ebeb97d41c042ae63e5c05622dae35071cf27"
+      },
+      {
+        "slot": 0,
+        "ms": 257.29999999701977,
+        "requests": 44,
+        "transfers": 0,
+        "wire_bytes": 0,
+        "digest": "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509"
+      }
+    ]
+  }
+}

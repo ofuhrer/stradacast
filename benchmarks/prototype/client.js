@@ -115,6 +115,7 @@ window.validateForecast = async () => {
 // Read two adjacent map frames from the original national Zarr chunks.
 // Geometry is a spatial subset with explicit global row numbers.
 window.roadViewport = async () => {
+  performance.setResourceTimingBufferSize(4096);
   performance.clearResourceTimings();
   const metrics = (start) => {
     const entries = performance.getEntriesByType("resource");

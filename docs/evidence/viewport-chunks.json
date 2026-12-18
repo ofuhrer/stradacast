@@ -1,0 +1,226 @@
+{
+  "layout-ch1-16384-2": {
+    "model": "ch1",
+    "cycle": "2026-12-18T06:00:00+00:00",
+    "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+    "samples": 10143,
+    "supported": 10099,
+    "members": 11,
+    "index_s": 11.231143757999234,
+    "hashes": [
+      "4ac7675fc7ce1ee92d81655690999cf0199d816903ccf4529457627f4e2d674e",
+      "95a5435788148bf3e4b25a0e2d541eb344ca0688ba1b8006838947ed9002e28b"
+    ],
+    "trial_points_times": [
+      16384,
+      2
+    ],
+    "original_bytes_staged": 4276119,
+    "chrome": "159.0.8154.110",
+    "browser": {
+      "samples": 10143,
+      "supported": 10099,
+      "members": 11,
+      "setup": {
+        "ms": 27.399999991059303,
+        "requests": 5,
+        "transfers": 5,
+        "wire_bytes": 828083
+      },
+      "frames": [
+        {
+          "slot": 0,
+          "ms": 21.900000005960464,
+          "requests": 22,
+          "transfers": 22,
+          "wire_bytes": 1532263,
+          "digest": "4ac7675fc7ce1ee92d81655690999cf0199d816903ccf4529457627f4e2d674e"
+        },
+        {
+          "slot": 1,
+          "ms": 18.80000001192093,
+          "requests": 22,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "digest": "95a5435788148bf3e4b25a0e2d541eb344ca0688ba1b8006838947ed9002e28b"
+        },
+        {
+          "slot": 0,
+          "ms": 17.100000008940697,
+          "requests": 22,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "digest": "4ac7675fc7ce1ee92d81655690999cf0199d816903ccf4529457627f4e2d674e"
+        }
+      ]
+    }
+  },
+  "layout-ch1-2048-2": {
+    "model": "ch1",
+    "cycle": "2026-12-18T06:00:00+00:00",
+    "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+    "samples": 10143,
+    "supported": 10099,
+    "members": 11,
+    "index_s": 11.231143757999234,
+    "hashes": [
+      "4ac7675fc7ce1ee92d81655690999cf0199d816903ccf4529457627f4e2d674e",
+      "95a5435788148bf3e4b25a0e2d541eb344ca0688ba1b8006838947ed9002e28b"
+    ],
+    "trial_points_times": [
+      2048,
+      2
+    ],
+    "original_bytes_staged": 4276119,
+    "chrome": "159.0.8154.110",
+    "browser": {
+      "samples": 10143,
+      "supported": 10099,
+      "members": 11,
+      "setup": {
+        "ms": 25.700000002980232,
+        "requests": 6,
+        "transfers": 6,
+        "wire_bytes": 828716
+      },
+      "frames": [
+        {
+          "slot": 0,
+          "ms": 76.09999999403954,
+          "requests": 166,
+          "transfers": 166,
+          "wire_bytes": 1505833,
+          "digest": "4ac7675fc7ce1ee92d81655690999cf0199d816903ccf4529457627f4e2d674e"
+        },
+        {
+          "slot": 1,
+          "ms": 44.29999999701977,
+          "requests": 166,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "digest": "95a5435788148bf3e4b25a0e2d541eb344ca0688ba1b8006838947ed9002e28b"
+        },
+        {
+          "slot": 0,
+          "ms": 43.8999999910593,
+          "requests": 166,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "digest": "4ac7675fc7ce1ee92d81655690999cf0199d816903ccf4529457627f4e2d674e"
+        }
+      ]
+    }
+  },
+  "layout-ch2-2048-2": {
+    "model": "ch2",
+    "cycle": "2026-12-18T06:00:00+00:00",
+    "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+    "samples": 10143,
+    "supported": 10099,
+    "members": 21,
+    "index_s": 7.113160820998019,
+    "hashes": [
+      "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509",
+      "374539313adf57d43b4e63007c4ebeb97d41c042ae63e5c05622dae35071cf27"
+    ],
+    "trial_points_times": [
+      2048,
+      2
+    ],
+    "original_bytes_staged": 28739410,
+    "chrome": "159.0.8154.110",
+    "browser": {
+      "samples": 10143,
+      "supported": 10099,
+      "members": 21,
+      "setup": {
+        "ms": 28.899999991059303,
+        "requests": 5,
+        "transfers": 5,
+        "wire_bytes": 828097
+      },
+      "frames": [
+        {
+          "slot": 0,
+          "ms": 77.6000000089407,
+          "requests": 166,
+          "transfers": 166,
+          "wire_bytes": 2718544,
+          "digest": "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509"
+        },
+        {
+          "slot": 1,
+          "ms": 55.20000000298023,
+          "requests": 166,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "digest": "374539313adf57d43b4e63007c4ebeb97d41c042ae63e5c05622dae35071cf27"
+        },
+        {
+          "slot": 0,
+          "ms": 56.599999994039536,
+          "requests": 166,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "digest": "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509"
+        }
+      ]
+    }
+  },
+  "layout-ch2-8192-2": {
+    "model": "ch2",
+    "cycle": "2026-12-18T06:00:00+00:00",
+    "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+    "samples": 10143,
+    "supported": 10099,
+    "members": 21,
+    "index_s": 7.113160820998019,
+    "hashes": [
+      "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509",
+      "374539313adf57d43b4e63007c4ebeb97d41c042ae63e5c05622dae35071cf27"
+    ],
+    "trial_points_times": [
+      8192,
+      2
+    ],
+    "original_bytes_staged": 28739410,
+    "chrome": "159.0.8154.110",
+    "browser": {
+      "samples": 10143,
+      "supported": 10099,
+      "members": 21,
+      "setup": {
+        "ms": 24.799999997019768,
+        "requests": 6,
+        "transfers": 6,
+        "wire_bytes": 828732
+      },
+      "frames": [
+        {
+          "slot": 0,
+          "ms": 36,
+          "requests": 44,
+          "transfers": 44,
+          "wire_bytes": 2814757,
+          "digest": "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509"
+        },
+        {
+          "slot": 1,
+          "ms": 34.6000000089407,
+          "requests": 44,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "digest": "374539313adf57d43b4e63007c4ebeb97d41c042ae63e5c05622dae35071cf27"
+        },
+        {
+          "slot": 0,
+          "ms": 36.20000000298023,
+          "requests": 44,
+          "transfers": 0,
+          "wire_bytes": 0,
+          "digest": "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509"
+        }
+      ]
+    }
+  }
+}

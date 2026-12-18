@@ -80,15 +80,47 @@ def stage(network, run, output):
     (output / "expected.json").write_text(json.dumps(report, indent=2))
 
 
-def read(folder):
+def layout(folder, root, rows, steps):
+    """Repack only the chunks needed by the two frames for a browser trial."""
+    indices = pq.read_table(folder / "samples.parquet", columns=["row"])[
+        "row"
+    ].to_numpy()
+    shutil.copytree(folder / "member", root / "member")
+    for name in ("state", "conditions"):
+        source = zarr.open_array(str(folder / name), mode="r")
+        size, members, times = source.chunks
+        if rows < 1 or steps < 2 or size % rows or times % steps:
+            raise ValueError(
+                "Choose divisors of the original chunks and at least two times"
+            )
+        target = zarr.create_array(
+            str(root / name),
+            shape=source.shape,
+            dtype=source.dtype,
+            chunks=(rows, members, steps),
+            compressors=[zarr.codecs.GzipCodec(level=1)],
+            zarr_format=3,
+        )
+        for block in np.unique(indices // size):
+            start = int(block) * size
+            stop = min(start + size, source.shape[0])
+            target[start:stop, :, :steps] = source[start:stop, :, :steps]
+
+
+def read(folder, chunks=None):
     from browser import Static
     from playwright.sync_api import sync_playwright
 
     report = json.loads((folder / "expected.json").read_text())
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for name in ("member", "state", "conditions"):
-            shutil.copytree(folder / name, root / name)
+        if chunks is None:
+            for name in ("member", "state", "conditions"):
+                shutil.copytree(folder / name, root / name)
+        else:
+            layout(folder, root, *chunks)
+            report["trial_points_times"] = chunks
+            report["original_bytes_staged"] = report.pop("bytes_staged")
         shutil.copyfile(folder / "samples.parquet", root / "samples.parquet")
         shutil.copyfile("../../.work/trial.js", root / "trial.js")
         (root / "index.html").write_text('<script src="trial.js"></script>')
@@ -121,9 +153,11 @@ if __name__ == "__main__":
     prepare = sub.add_parser("stage")
     for name in ("network", "run", "output"):
         prepare.add_argument(name, type=Path)
-    sub.add_parser("read").add_argument("directory", type=Path)
+    viewer = sub.add_parser("read")
+    viewer.add_argument("directory", type=Path)
+    viewer.add_argument("--chunks", nargs=2, type=int, metavar=("POINTS", "TIMES"))
     args = parser.parse_args()
     if args.action == "stage":
         stage(args.network, args.run, args.output)
     else:
-        print(json.dumps(read(args.directory), indent=2))
+        print(json.dumps(read(args.directory, args.chunks), indent=2))
