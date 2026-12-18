@@ -75,3 +75,11 @@ Use [motorways.toml](../examples/motorways.toml) to run the same road selection 
 The separate control matched member zero in all 110 dynamic variables and agreed on all 12 quality fields. Maximum final control state difference was zero. All 44 masked samples had unknown state and missing surface temperature throughout. All 10,131 supported samples had defined state and finite temperature. This checks trajectory alignment on one cycle. It cannot verify observed road conditions.
 
 The [storage breakdown](evidence/region-ch1-storage.json) counts 461.17 MB of files. The seven road fields and their coordinates occupied 57.70 MB, quality 0.08 MB, additional road variables 219.94 MB, weather 143.52 MB, checkpoint 39.40 MB and provenance 0.53 MB. These are components of the original run. A separate, smaller export can have different metadata sizes.
+
+## Full regional CH2 horizon with real forecasts
+
+The [CH2 run](evidence/region-ch2.json) used the same 18 December 2026 06 UTC initialization, 10,175 road samples, revision, machine class, physics, scenarios and output settings as the regional CH1 test. CH2 ran independently using its own 4,321 source assets and 41 native cells, from +1 through +120 hours with all 21 members. It did not borrow the shorter product's early hours. A separate control run matched the full run's member zero on all 110 dynamic variables and the 12 common quality fields. Its final model state matched exactly. All 44 masked samples remained unknown and all other surface temperatures were finite.
+
+Wall time inside the ensemble API was 1,796.75 s. Decoding accounted for 653.37 s, downscaling 8.97 s, simulation 113.69 s and Zarr serialization 44.12 s. The remainder includes validation and hashing, product construction, checkpoint handling, integrity checks and publication. This trial scanned full GRIB assets on a shared filesystem. No network acquisition time is included. The control ran in the same process and took 559.63 s.
+
+The [storage breakdown](evidence/region-ch2-storage.json) counts 3,327.81 MB of files. The seven road variables and coordinates used 592.26 MB, quality 0.08 MB, other road variables 1,688.65 MB, weather 970.17 MB, restart 75.21 MB and provenance 1.44 MB. None of these timings or sizes extrapolate directly to a national run.

@@ -1,0 +1,139 @@
+{
+  "model": "ch2",
+  "hours": 120,
+  "cycle": "2026-12-18T06:00:00+00:00",
+  "ensemble": {
+    "samples": 10175,
+    "masked": 44,
+    "members": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+    "native": [
+      {
+        "grid_cells": 283876,
+        "selected_cells": 41,
+        "projected_bytes": 0,
+        "streamed": false
+      }
+    ],
+    "assets": 4321,
+    "input_bytes": 25622006203,
+    "state_sha256": "cac5f38f49814d88a3629a28ad6360146fccb5301192a5a65f27e9587fb6a03d",
+    "stage_seconds": {
+      "downscaling": 8.97126870700231,
+      "simulation": 113.68715975098894,
+      "serialization": 44.1194036880006,
+      "selection_and_statistics": 0.026279677007551072,
+      "decode": 653.3684873029997
+    },
+    "elapsed_s": 1796.754658212998,
+    "output_bytes": 3327810805,
+    "peak_rss_bytes": 5170573312
+  },
+  "control": {
+    "samples": 10175,
+    "masked": 44,
+    "members": [
+      0
+    ],
+    "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+    "native": [
+      {
+        "grid_cells": 283876,
+        "selected_cells": 41,
+        "projected_bytes": 0,
+        "streamed": false
+      }
+    ],
+    "assets": 2161,
+    "input_bytes": 1228684677,
+    "state_sha256": "9666c31e6a5dff202b125d10b6cde14718968d02804c83d10f72b70e511d74f5",
+    "stage_seconds": {
+      "downscaling": 2.9986626130012155,
+      "simulation": 6.23552192700663,
+      "serialization": 15.455958939004631,
+      "selection_and_statistics": 0.022162498000398045,
+      "decode": 41.53821681500267
+    },
+    "elapsed_s": 559.6335741639996,
+    "output_bytes": 154582990,
+    "peak_rss_bytes": 5170573312
+  },
+  "platform": "x86_64",
+  "trajectory_fields": 110,
+  "identical": 122,
+  "diffs": {},
+  "categories": {
+    "natural/members": [
+      110880,
+      10672284,
+      1341310,
+      10855937,
+      0,
+      17060,
+      101460,
+      45355,
+      2232269,
+      264445
+    ],
+    "representative/members": [
+      110880,
+      18154401,
+      3362735,
+      3416383,
+      0,
+      134851,
+      55780,
+      44878,
+      248210,
+      112882
+    ],
+    "preventive_salting/members": [
+      110880,
+      18154401,
+      3362735,
+      3416383,
+      0,
+      134851,
+      55780,
+      44878,
+      248210,
+      112882
+    ],
+    "winter_maintenance/members": [
+      110880,
+      18154401,
+      3362735,
+      3416383,
+      0,
+      134851,
+      55780,
+      44878,
+      248210,
+      112882
+    ]
+  },
+  "nonfinite_supported": 0,
+  "ctrl_state_max_diff": 0.0
+}

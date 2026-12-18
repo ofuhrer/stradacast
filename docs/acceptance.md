@@ -40,7 +40,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 5 | PROB-01, PROB-02, PROB-03, PROB-04, PROB-05 | Checked | [Member-wise statistics](../tests/test_products.py), [coverage and mask checks](../tests/test_metadata.py), [control comparison](evidence/horizons.jsonl). |
 | 5 | PROB-06 | Checked | [Policy substitution test](../tests/test_products.py) covers state, condition, continuous and joint reductions. Only the equal-weight policy is used in forecasts. |
 | 5 | PROB-07, PROB-08, PROB-09 | Checked | [Raw statistics](guide/data.md), [joint events](../tests/test_products.py) and [physical units](../tests/test_metadata.py). |
-| 5 | TIME-01, TIME-02 | Partial | [Independent full synthetic horizons](evidence/horizons.jsonl) and [timestamp checks](../tests/test_metadata.py). [Regional CH1](pilot.md) passed all 33 hours. The full real CH2 result is outstanding. |
+| 5 | TIME-01, TIME-02 | Checked | [Independent full synthetic horizons](evidence/horizons.jsonl) and [timestamp checks](../tests/test_metadata.py). [Regional replays](pilot.md) passed all 33 and 120 hourly endpoints with real independent CH1 and CH2 cycles and separate control runs. |
 | 5 | TIME-03 | Checked | [Mass and flux checks](../tests/test_metadata.py) for 10, 15, 30 and 60 minutes. |
 | 5 | OUT-04, PROV-01 | Checked | [Run metadata](../src/stradacast/execution.py) and [consumer checks](../tests/test_metadata.py) include explicit unknown issue time. |
 | 5 | RUN-04 | Checked | [Failure and retry tests](../tests/test_workflow.py). |
@@ -49,7 +49,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 6 | VER-05 | Pending | [Season and holdout plan](../verification/PROTOCOL.md) awaits verified overlap. |
 | 6 | VER-06, VER-08 | Partial | [Known-answer tests](../tests/test_verification.py) and [exploratory reports](../verification/README.md). [Hazards and episode timing](../verification/hazards.py) include gap handling. Independent case studies remain outstanding. |
 | 7 | SCALE-01, PERF-06 | Partial | [National vector inventory](evidence/network.json), [cell counts and storage](storage.md) and [regional and road subset timings](pilot.md). Full-scale stage timings remain unknown. |
-| 7 | PERF-01, PERF-02 | Pending | [Workloads](../benchmarks/WORKLOADS.md) define the two national timing targets. Neither has been measured. |
+| 7 | PERF-01, PERF-02 | Partial | Both [timing targets](../benchmarks/WORKLOADS.md) were exceeded in the national open-sky baseline on shared storage. Complete timings and repeat trials remain outstanding. |
 | 7 | PERF-04, PERF-05 | Checked | [Thread results](pilot.md) and [batch planning](../tests/test_resources.py) on regional workloads. No hard process memory guarantee. |
 | 8 | PROD-01, QA-02, QA-03 | Checked | [Source builds](builds.md), [CI](../.github/workflows/test.yml) and [combined coverage](evidence/coverage.json). |
 | 8 | DOC-01 | Checked | [User guide](guide/usage.md), [dictionary](guide/data.md) and [developer notes](guide/development.md). [Material assumptions](guide/materials.md) documented. [Component guide](guide/components.md) exercised in [offline tests](../tests/test_examples.py). |
