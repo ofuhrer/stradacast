@@ -1,0 +1,28 @@
+# Size a 10 h map on the national motorway network. Open sky omits terrain shadows.
+# Use exposure = "surface" and prepare again to include terrain and local obstructions.
+cache = "data/static"
+
+[geography]
+network = "data/motorways"
+categories = ["Autobahn"]
+exposure = "open"
+
+[weather]
+loader = "ogd"
+path = "data/motorway-weather"
+cache = "cells"
+
+[execution]
+hours = 10
+threads = 6
+memory_mib = 4096
+forcing_memory_mib = 768
+
+[output]
+path = "data/motorway-forecasts"
+profile = "road"
+checkpoint = false
+products = "members"
+interval_minutes = 60
+block_points = 2048
+block_times = 10

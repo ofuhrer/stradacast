@@ -1,0 +1,129 @@
+{
+  "model": "ch1",
+  "hours": 33,
+  "cycle": "2026-12-18T06:00:00+00:00",
+  "ensemble": {
+    "samples": 10175,
+    "masked": 44,
+    "members": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+    "native": [
+      {
+        "grid_cells": 1147980,
+        "selected_cells": 112,
+        "projected_bytes": 0,
+        "streamed": false
+      }
+    ],
+    "assets": 1189,
+    "input_bytes": 15006095251,
+    "state_sha256": "ee8426c2ba219ac0cdcff7dde49ce1b66faae92234e36476a58951bdf10c2e7d",
+    "stage_seconds": {
+      "downscaling": 2.07154606799304,
+      "simulation": 21.64208833900193,
+      "serialization": 20.25362800500079,
+      "selection_and_statistics": 0.02250832100980915,
+      "decode": 134.27469651499996
+    },
+    "elapsed_s": 403.56867090200103,
+    "output_bytes": 461174600,
+    "peak_rss_bytes": 1007775744
+  },
+  "control": {
+    "samples": 10175,
+    "masked": 44,
+    "members": [
+      0
+    ],
+    "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+    "native": [
+      {
+        "grid_cells": 1147980,
+        "selected_cells": 112,
+        "projected_bytes": 0,
+        "streamed": false
+      }
+    ],
+    "assets": 595,
+    "input_bytes": 1397586155,
+    "state_sha256": "a38a0eb8182aeec437f72f19036fa9fceafa3e31681e8bc275463fa4a8c5a94e",
+    "stage_seconds": {
+      "downscaling": 0.776543138003035,
+      "simulation": 2.5054625970005873,
+      "serialization": 7.7038979020035185,
+      "selection_and_statistics": 0.02257107999685104,
+      "decode": 2.9545590020024974
+    },
+    "elapsed_s": 161.48102288299924,
+    "output_bytes": 41729839,
+    "peak_rss_bytes": 1007775744
+  },
+  "platform": "x86_64",
+  "trajectory_fields": 110,
+  "identical": 122,
+  "diffs": {},
+  "categories": {
+    "natural/members": [
+      15972,
+      3661429,
+      8943,
+      3891,
+      0,
+      0,
+      0,
+      2274,
+      1016,
+      0
+    ],
+    "representative/members": [
+      15972,
+      3669825,
+      4552,
+      1208,
+      0,
+      0,
+      0,
+      1538,
+      430,
+      0
+    ],
+    "preventive_salting/members": [
+      15972,
+      3669825,
+      4552,
+      1208,
+      0,
+      0,
+      0,
+      1538,
+      430,
+      0
+    ],
+    "winter_maintenance/members": [
+      15972,
+      3669825,
+      4552,
+      1208,
+      0,
+      0,
+      0,
+      1538,
+      430,
+      0
+    ]
+  },
+  "nonfinite_supported": 0,
+  "ctrl_state_max_diff": 0.0
+}

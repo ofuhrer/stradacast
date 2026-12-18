@@ -1,0 +1,131 @@
+{
+  "source": "MeteoSwiss OGD and Federal Office of Topography swisstopo",
+  "platform": "Apple M1, 16 GiB, macOS, CPython 3.12",
+  "model": "ch1",
+  "cycle": "2026-12-18T06:00:00Z",
+  "hours": 10,
+  "interval_minutes": 60,
+  "scenarios": 4,
+  "members": 11,
+  "solver": "column-2",
+  "mode": "standard",
+  "initialization": "cold",
+  "threads": 6,
+  "exposure": "open",
+  "block_points": 2048,
+  "block_times": 10,
+  "checkpoint": false,
+  "profile": "road",
+  "runs": [
+    {
+      "scope": "high",
+      "selection": {
+        "categories": [
+          "Autobahn",
+          "Autostrasse",
+          "8m Strasse",
+          "10m Strasse"
+        ],
+        "cantons": [
+          "GR"
+        ],
+        "elevation": [
+          1000,
+          5000
+        ]
+      },
+      "network": "27fb07c74a7ea4038f8d10ed50c59dc4feaa80e4ca5dd7977105d2fe50a8e935",
+      "samples": 984,
+      "masked": 149,
+      "native_cells": 128,
+      "source_sha256": "672b4aec19a8d3e00d537e6531a1ca01ae681cb3baab96e6c85a9fa4ef02b26a",
+      "prepare_s": [
+        6.629904458000965,
+        5.213901499999338
+      ],
+      "forecast_s": 3.062805166999169,
+      "peak_rss_bytes": 764936192,
+      "stage_s": {
+        "downscaling": 0.02878933300235076,
+        "simulation": 0.5806855420087231,
+        "serialization": 0.21985025100730127,
+        "selection_and_statistics": 0.0005963329967926256,
+        "decode": 0.4161979170021368
+      },
+      "validation_s": 1.5850965830031782,
+      "output_bytes": 2975312,
+      "allocated_bytes": 3325952,
+      "read_512_s": 0.0032317500008502975,
+      "read_trajectory_s": 0.002473167005518917,
+      "sampled_length_m": 74812.02506839443,
+      "unique_roads": 413
+    },
+    {
+      "scope": "motorway",
+      "selection": {
+        "categories": [
+          "Autobahn"
+        ]
+      },
+      "network": "741190af80509f2c07c21bbbf17fbed8dd8e37ff070356380be6d41c75a52a6d",
+      "samples": 35194,
+      "masked": 4066,
+      "native_cells": 1956,
+      "source_sha256": "672b4aec19a8d3e00d537e6531a1ca01ae681cb3baab96e6c85a9fa4ef02b26a",
+      "prepare_s": [
+        4.1959155420045136,
+        3.1266716249956517
+      ],
+      "forecast_s": 34.539544915998704,
+      "peak_rss_bytes": 2172616704,
+      "stage_s": {
+        "downscaling": 0.7055872499695397,
+        "simulation": 21.767173077991174,
+        "serialization": 2.928452247979294,
+        "selection_and_statistics": 0.01015258404368069,
+        "decode": 2.0268928750010673
+      },
+      "validation_s": 1.4923888750054175,
+      "output_bytes": 67567105,
+      "allocated_bytes": 69627904,
+      "read_512_s": 0.004766833000758197,
+      "read_trajectory_s": 0.003919374998076819,
+      "sampled_length_m": 3196435.119586969,
+      "unique_roads": 6160
+    },
+    {
+      "scope": "fast",
+      "selection": {
+        "categories": [
+          "Autobahn",
+          "Autostrasse"
+        ]
+      },
+      "network": "cab23abec74319907dd37c2aaf00ca4c85f9c2293f52aca99215c679eca9fa40",
+      "samples": 41424,
+      "masked": 5817,
+      "native_cells": 2432,
+      "source_sha256": "672b4aec19a8d3e00d537e6531a1ca01ae681cb3baab96e6c85a9fa4ef02b26a",
+      "prepare_s": [
+        4.885090958996443,
+        3.1253435000035097
+      ],
+      "forecast_s": 40.03466145800485,
+      "peak_rss_bytes": 2384920576,
+      "stage_s": {
+        "downscaling": 0.8488409580168081,
+        "simulation": 26.79056229199341,
+        "serialization": 3.3795650840183953,
+        "selection_and_statistics": 0.012101086009352002,
+        "decode": 0.6337105420025182
+      },
+      "validation_s": 1.612843167000392,
+      "output_bytes": 78741627,
+      "allocated_bytes": 81133568,
+      "read_512_s": 0.004695708004874177,
+      "read_trajectory_s": 0.0038269590004347265,
+      "sampled_length_m": 3735152.2191552306,
+      "unique_roads": 7702
+    }
+  ]
+}

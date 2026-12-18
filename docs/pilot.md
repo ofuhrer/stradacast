@@ -29,7 +29,7 @@ Two hours from 17 December 2026 at 12 UTC, all members, four scenarios, hourly o
 
 Run `python -m tools.horizons` at the repository root in the project environment. A one-point GRIB fixture on a 16-cell synthetic grid exercises all native leads, four scenarios and local loading. The first two hours use the tutorial fixture. Subsequent air temperatures and cumulative radiation means hold at their second-hour values. Precipitation totals continue accumulating. Member identity and output coverage are under test. The weather patterns are artificial.
 
-[Recorded results](evidence/horizons.jsonl) include 6,538 CH1 messages for 33 hourly endpoints and 45,364 CH2 messages for 120 endpoints. Each test compares a four-thread ensemble with a separate single-thread control. All 110 exported weather and scenario variables for member zero agreed exactly for both systems. Full-horizon live data availability, real weather accuracy and national timing remain untested.
+[Recorded results](evidence/horizons.jsonl) include 6,538 CH1 messages for 33 hourly endpoints and 45,364 CH2 messages for 120 endpoints. Each test compares a four-thread ensemble with a separate single-thread control. All 110 exported weather and scenario variables for member zero agreed exactly for both systems. The synthetic test does not assess real weather accuracy or national timing.
 
 ## Instrumented regional replay
 
@@ -53,3 +53,25 @@ The [crossing audit](evidence/crossings.json) checks the regional network and tw
 Of 62 pairs of intersecting road interiors, 28 included a bridge, 32 a covered structure and two a tunnel. Use the interval containing the crossing according to distance along each road. Merely choosing the closest sample centre can pick a short neighbouring interval. In all 28 bridge cases the deck sample was higher and had a different sky-view factor. The median elevation difference was 6.99 m and the range was 4.60–10.11 m. These are differences between sample centres up to 46.93 m from an intersection. They do not measure engineering clearance at the crossing itself.
 
 Both systems retained all 44 unsupported samples with explicit tunnel or covered reasons. Across the four scenarios, 3,872 CH1 and 7,392 CH2 masked sample-member-hours carried state 0 and unavailable surface temperatures. Every supported sample-member-hour had a finite surface temperature and a known state. This checks geometry and masking independently of skill.
+
+## Road selections on Apple Silicon
+
+The [Mac measurements](evidence/mac-subsets.json) used the same first ten hours of the 18 December 2026 06 UTC CH1 ensemble for three selections, on a 16 GiB M1 with six solver threads. All 11 members and four scenarios were run with column-2, cold initialization, hourly output and no treatment events. Road samples used 100 m maximum intervals. The table includes masked samples in the counts and excludes checkpoint output. The source was swissTLM3D 2026-02 with open sky. The timing excludes terrain and local obstacle shadows.
+
+| Selection | Sampled km | Samples | Masked | Native cells | Forecast s | Output MB | Peak RSS GiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| High roads in GR | 74.8 | 984 | 149 | 128 | 3.06 | 2.98 | 0.71 |
+| Motorways | 3,196.4 | 35,194 | 4,066 | 1,956 | 34.54 | 67.57 | 2.02 |
+| Motorways and expressways | 3,735.2 | 41,424 | 5,817 | 2,432 | 40.03 | 78.74 | 2.22 |
+
+Lengths sum the selected interval weights, including distinct carriageways. The GR filter keeps motorway, expressway, 8 m and 10 m classes at sampled elevations of 1,000–5,000 m. For each selection the network was prepared twice with cached vectors. Its version matched on repeat. Each selection used a fresh Python process. Peak memory covers preparation, forecast and readback. Times are single API calls including validation and serialization. The runs used a local loader with a pre-extracted national ICON cell set, per-asset hashes and the original grid constants. They exclude network transfers and preprocessing of the source files. Bytes sum file lengths in each forecast directory. The recorded reader times cover access to a first 512-row slice and one point trajectory in an already opened group.
+
+Use [motorways.toml](../examples/motorways.toml) to run the same road selection and product with the built-in OGD cell cache. Run prepare, then validate with the desired model and cycle before timing a forecast. The OGD cache format and initial acquisition times differ from this staged input experiment. Add `"Autostrasse"` to `geography.categories` for the third selection. Prepare again after changing geography.
+
+## Full regional CH1 horizon with real forecasts
+
+[CH1 result](evidence/region-ch1.json) for 18 December 2026 at 06 UTC, using revision 82e9fcd and the surface-exposure network from [regional.toml](../examples/regional.toml). The local directory had 1,189 OGD files totalling 15.006 GB. The standard cold-start run used all 11 members, four scenarios without treatment actions and every hourly endpoint from +1 through +33. Output used the full member profile, 1,024 rows and 24 times per block with a checkpoint. Linux x86-64, eight physical cores, 24 GiB planning budget and shared filesystem. Ensemble elapsed time was 403.57 s in the API. Timing includes input validation and publication. Acquisition, geography and inspection are separate. Process peak RSS in the control section is cumulative after the ensemble.
+
+The separate control matched member zero in all 110 dynamic variables and agreed on all 12 quality fields. Maximum final control state difference was zero. All 44 masked samples had unknown state and missing surface temperature throughout. All 10,131 supported samples had defined state and finite temperature. This checks trajectory alignment on one cycle. It cannot verify observed road conditions.
+
+The [storage breakdown](evidence/region-ch1-storage.json) counts 461.17 MB of files. The seven road fields and their coordinates occupied 57.70 MB, quality 0.08 MB, additional road variables 219.94 MB, weather 143.52 MB, checkpoint 39.40 MB and provenance 0.53 MB. These are components of the original run. A separate, smaller export can have different metadata sizes.
