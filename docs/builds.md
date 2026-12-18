@@ -12,7 +12,7 @@
 
 The Linux environment used the Python 3.12 slim Bookworm image. Distribution checks run outside the source directory and include import, CLI help, GRIB generation and reading, geographic preparation, an 11-member forecast and comparison of stored summaries with members. Test scripts are tools/build.sh and tools/smoke.sh. Some macOS toolchains require the [linker workaround](guide/development.md). The local CLI build passed with the 26.5 SDK. Neither Linux emulation nor the regional timings certify production throughput.
 
-[Coverage](evidence/coverage.json) was measured with LLVM instrumentation of the Python-loaded native extension and Python line coverage. With forcing and parameter versions 2, 76 Python and seven Rust tests passed locally. Overall 89.54% and scientific core 95.30% exceeded the configured 80% and 90% thresholds. The [pilot](pilot.md) covers live inputs, a regional replay, geometry, browser reads and limitations. The [offline verification guide](../verification/README.md) describes retrospective use. No operational claim follows from these tests.
+[Coverage](evidence/coverage.json) was measured with LLVM instrumentation of the Python-loaded native extension and Python line coverage. With forcing and parameter versions 2, 78 Python and seven Rust tests passed locally. Overall 89.65% and scientific core 95.30% exceeded the configured 80% and 90% thresholds. The [pilot](pilot.md) covers live inputs, a regional replay, geometry, browser reads and limitations. The [offline verification guide](../verification/README.md) describes retrospective use. No operational claim follows from these tests.
 
 ## Dependencies and notices
 

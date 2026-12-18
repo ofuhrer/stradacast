@@ -357,3 +357,49 @@ def test_checkpoint_short_final_block(tmp_path, request_ch1):
         checkpoint(tmp_path / "short.npy", full.shape) as stream,
     ):
         stream.write(full[:2].tobytes())
+
+
+@pytest.mark.parametrize("sizes", [(2, 2, 1), (2, 1, 2)])
+def test_checksums_cover_final_files(tmp_path, monkeypatch, sizes):
+    import hashlib
+
+    import xarray as xr
+
+    from stradacast import storage
+    from stradacast.config import Output
+
+    calls = []
+    checksum = storage.checksum
+
+    def record(path):
+        calls.append(path)
+        return checksum(path)
+
+    monkeypatch.setattr(storage, "checksum", record)
+    writer = Writer(tmp_path, sum(sizes), Output(block_points=2, block_times=2))
+    start = 0
+    for count in sizes:
+        rows = np.arange(start, start + count)
+        ds = xr.Dataset(
+            data_vars={
+                "c": (("sample", "time"), rows[:, None] + np.arange(3)),
+                "sparse": ("sample", np.where(rows < 4, np.nan, 1.0)),
+            },
+            coords={"time": np.arange(3).astype("datetime64[h]")},
+        )
+        for name in ("natural/members", "quality"):
+            writer.write(name, start, ds)
+        start += count
+    np.save(tmp_path / "state.npy", rows)
+    writer.finish({"stage_seconds": {}, "processing_seconds": 0})
+    manifest = Result(tmp_path).metadata
+    listing = tmp_path / "SHA256SUMS"
+    assert checksum(listing) == manifest["checksums_digest"]
+    assert checksum(tmp_path / "state.npy") == manifest["state_digest"]
+    expected = [
+        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(tmp_path)}"
+        for p in tmp_path.rglob("*")
+        if p.is_file() and p not in (listing, tmp_path / "manifest.json")
+    ]
+    assert sorted(listing.read_text().splitlines()) == sorted(expected)
+    assert any(p.name.isdigit() for p in calls) == (sizes[1] == 1)

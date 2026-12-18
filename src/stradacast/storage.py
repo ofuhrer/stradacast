@@ -1,5 +1,6 @@
 """Local versioned arrays and an atomic publication pointer."""
 
+import hashlib
 import json
 import math
 import os
@@ -18,6 +19,8 @@ import numpy as np
 import xarray as xr
 import zarr
 import zarr.codecs
+from zarr.core.buffer import Buffer
+from zarr.storage import LocalStore
 
 from .config import Output
 from .ogd import checksum
@@ -81,6 +84,23 @@ def checkpoint(path: Path, shape: tuple[int, ...]) -> Generator[BinaryIO, None, 
             raise StorageError("Incomplete checkpoint")
 
 
+class _ChunkStore(LocalStore):
+    """Collect digests of encoded data for one group and spatial batch."""
+
+    def __init__(self, root: Path):
+        super().__init__(root)
+        self.pending: dict[str, str] = {}
+
+    async def set(self, key: str, value: Buffer) -> None:
+        await super().set(key, value)
+        if key.partition("/")[2].startswith("c/"):
+            self.pending[key] = hashlib.sha256(value.as_numpy_array()).hexdigest()
+
+    async def delete(self, key: str) -> None:
+        await super().delete(key)
+        self.pending.pop(key, None)
+
+
 class Writer:
     """One writer per immutable run. Each group receives contiguous spatial batches."""
 
@@ -88,6 +108,8 @@ class Writer:
         self.path, self.n, self.options = path, n, options
         self.arrays = {}
         self.position = {}
+        self.stores: dict[str, _ChunkStore] = {}
+        self.aligned = True
         self.schema = {}
 
     def write(self, name: str, start: int, ds: xr.Dataset) -> None:
@@ -95,7 +117,8 @@ class Writer:
         if start != self.position.get(name, 0) or stop > self.n:
             raise StorageError("Noncontiguous spatial partition")
         if name not in self.arrays:
-            group = zarr.open_group(str(self.path / name), mode="w", zarr_format=3)
+            store = self.stores[name] = _ChunkStore(self.path / name)
+            group = zarr.open_group(store, mode="w", zarr_format=3)
             group.attrs.update(ds.attrs)
             self.arrays[name] = {}
             self.schema[name] = {}
@@ -156,6 +179,16 @@ class Writer:
             raise StorageError("Variables changed between partitions")
         for key, arr in ds.data_vars.items():
             self.arrays[name][key][start:stop] = arr.values
+        # Aligned writes seal entire chunks. If a caller splits one across
+        # batches, recompute the listing from final files in finish instead.
+        if stop != self.n and stop % self.options.block_points:
+            self.aligned = False
+        pending = self.stores[name].pending
+        if self.aligned and pending:
+            with (self.path / "SHA256SUMS").open("a") as f:
+                for key, digest in sorted(pending.items()):
+                    print(digest, name + "/" + key, sep="  ", file=f)
+        pending.clear()
         self.position[name] = stop
 
     def finish(self, metadata: dict) -> None:
@@ -165,12 +198,20 @@ class Writer:
         state = self.path / "state.npy"
         state_digest = None
         digests = self.path / "SHA256SUMS"
-        with digests.open("w") as f:
+        with digests.open("a" if self.aligned else "w") as f:
 
             def fail(error: OSError) -> None:
                 raise error
 
             for root, dirs, files in os.walk(self.path, onerror=fail):
+                if (
+                    self.aligned
+                    and "c" in dirs
+                    and Path(root).relative_to(self.path).parent.as_posix()
+                    in self.stores
+                ):
+                    # Each v3 array has one data subtree rooted at c/.
+                    dirs.remove("c")
                 dirs.sort()
                 for filename in sorted(files):
                     path = Path(root) / filename

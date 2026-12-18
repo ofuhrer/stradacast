@@ -1,9 +1,9 @@
 {
   "groups": {
     "python": {
-      "covered": 1850,
-      "total": 2106,
-      "percent": 87.84
+      "covered": 1877,
+      "total": 2133,
+      "percent": 88.0
     },
     "native": {
       "covered": 376,
@@ -16,9 +16,9 @@
       "percent": 95.3
     },
     "total": {
-      "covered": 2226,
-      "total": 2486,
-      "percent": 89.54
+      "covered": 2253,
+      "total": 2513,
+      "percent": 89.65
     }
   },
   "files": {
@@ -83,8 +83,8 @@
       20
     ],
     "storage.py": [
-      115,
-      125
+      142,
+      152
     ],
     "subset.py": [
       117,

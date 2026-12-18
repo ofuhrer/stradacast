@@ -96,3 +96,11 @@ To compare retained inputs, use the regional example with ten hours and hourly o
 The earlier writer filled separate scenario slices of a file-backed state array and hashed it twice. The new writer fills one contiguous batch in RAM, appends it in sample order, then derives the state digest from the output integrity check. External CLI wall time was 744.80 s for the earlier invocation and 311.03 s for the repeat. These were different shared nodes with other jobs running. Simulation alone varied from 161.35 s to 83.39 s. The comparison cannot isolate a speedup due to writing.
 
 Both restarts were byte-identical. A direct comparison of checksum listings failed. Rehashing every file and decompressing each differing chunk identified 1,143 gzip timestamps as the sole differences. All other 35 files in the listings agreed. Compare decoded arrays for reproducibility, and verify each run's integrity with its own checksums. The separate manifest contains generation and timing metadata.
+
+## Checking compressed output
+
+For spatial batches aligned with the Zarr chunk boundaries, the writer hashes each compressed chunk in memory as it saves it. The last batch can be shorter. The writer still reads the checkpoint and array metadata at completion. If successive batches share a chunk, the final pass rereads the complete output so the digest describes the last write. The serialization timer includes hashing during writes. The integrity timer covers the final pass.
+
+On Apple Silicon, the ten-hour CH1 regional case above used the full profile, 1,024 points and six times per block. A separate read verified all 2,404 listed files (164,749,643 bytes) in each run. The 122 fields, coordinates, Zarr metadata and restart matched after decompressing chunks. Serialization and final integrity together took 4.80 s with the earlier writer and 4.56 s with write-time hashing. The final pass alone fell from 0.38 s to 0.05 s. This single pair measures those two stages only.
+
+To check stored bytes independently, run `shasum -a 256 -c SHA256SUMS` inside a committed version directory. Also compare the SHA256 of the listing with `checksums_digest` in `manifest.json`. This reads the full output and can take considerable time on shared filesystems.
