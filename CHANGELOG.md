@@ -2,7 +2,8 @@
 
 ## 0.1.0.dev0 · unreleased
 
-- Changed the default export to seven road fields and the default OGD forecast to temporary spatial extraction. To reproduce the previous defaults set `profile = "full"` under `[output]` and `cache = true` under `[weather]`. Explicit variable lists still take precedence. Previous forecasts and compatible restart files remain readable.
+- The column-2 solver preserves exactly 0 °C during partial fresh-water freezing and melting. This prevents floating-point residue from flipping strict temperature thresholds. Forecasts remain readable. Regenerate column-1 checkpoints before restarting with column-2.
+- Changed the default export to seven road fields and the default OGD forecast to temporary spatial extraction. To reproduce the previous defaults set `profile = "full"` under `[output]` and `cache = true` under `[weather]`. Explicit variable lists still take precedence. The export settings are independent of the solver version.
 - Added `output.checkpoint = false` for snapshots and `benchmark --compute-only` for field checksums without forecast writes. The original national and regional benchmarks explicitly select full output.
 
 - Added local directory and MeteoSwiss OGD inputs, static road preparation, four scenario simulations, member and probability products, CLI and Python interfaces.

@@ -147,7 +147,7 @@ impl Run<'_> {
             b += dt * gain[2] / cb;
             d += dt * gain[3] / cd;
             t += (dt * gain[0] - surface_melt * FREEZE) / ct;
-            let phase = P::adjust(t, ct, w, i + f + snow, salt);
+            let (phase, equilibrium) = P::adjust(t, ct, w, i + f + snow, salt);
             if phase < 0. {
                 w += phase;
                 i -= phase;
@@ -157,7 +157,7 @@ impl Run<'_> {
                 remove(&mut snow, phase - ice - deposition);
                 w += phase;
             }
-            t -= phase * FREEZE / ct;
+            t = equilibrium;
             skin = if snow > 0. { top } else { t };
             let before = w;
             let runoff = remove(&mut w, P::drainage(before, retain, dt));

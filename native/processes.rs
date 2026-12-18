@@ -91,17 +91,24 @@ pub(crate) trait Processes {
             -(63.65 * s / w.max(1e-12)).min(21.1)
         }
     }
-    fn adjust(t: f64, c: f64, water: f64, solid: f64, salt: f64) -> f64 {
+    fn adjust(t: f64, c: f64, water: f64, solid: f64, salt: f64) -> (f64, f64) {
         // Positive transfer melts solid. A brine becomes less concentrated as it melts.
         if salt == 0. {
-            return (t * c / FREEZE).clamp(-water, solid);
+            let required = t * c / FREEZE;
+            // While both phases coexist, energy determines mass and the phase
+            // boundary fixes temperature. Subtraction here can flip its sign.
+            if required > -water && required < solid {
+                return (required, 0.);
+            }
+            let change = required.clamp(-water, solid);
+            return (change, t - change * FREEZE / c);
         }
         let residual = |x: f64| t - x * FREEZE / c - Self::freezing(water + x, salt);
         if residual(-water) <= 0. {
-            return -water;
+            return (-water, t + water * FREEZE / c);
         }
         if residual(solid) >= 0. {
-            return solid;
+            return (solid, t - solid * FREEZE / c);
         }
         let (mut lo, mut hi) = (-water, solid);
         for _ in 0..48 {
@@ -112,13 +119,14 @@ pub(crate) trait Processes {
                 hi = mid;
             }
         }
-        0.5 * (lo + hi)
+        let change = 0.5 * (lo + hi);
+        (change, t - change * FREEZE / c)
     }
 }
 
 pub(crate) struct Reference;
 impl Processes for Reference {
-    const VERSION: &'static str = "column-1";
+    const VERSION: &'static str = "column-2";
 }
 
 pub(crate) type Active = Reference;
@@ -144,6 +152,25 @@ mod tests {
     }
 
     #[test]
+    fn fresh_water_equilibrium_is_exact_only_while_energy_allows_it() {
+        let c = 50_000.;
+        for t in [-0.037, -0.001, 0., 0.001, 0.037] {
+            let (change, temp) = Reference::adjust(t, c, 1., 1., 0.);
+            assert_eq!(temp.to_bits(), 0.0_f64.to_bits());
+            assert!((c * t - change * FREEZE).abs() < 1e-10);
+        }
+        for t in [-1e-16, 1e-16] {
+            let (_, temp) = Reference::adjust(t, c, 0., 0., 0.);
+            assert_eq!(temp, t);
+        }
+        for t in [-2.0_f64, 2.] {
+            let (change, temp) = Reference::adjust(t, c, 0.1, 0.1, 0.);
+            assert_eq!(change, t.signum() * 0.1);
+            assert_eq!(temp, t - change * FREEZE / c);
+        }
+    }
+
+    #[test]
     fn snow_ages_and_brine_equilibrates() {
         let fresh = Reference::snow_properties(2., 0., 0.15);
         let old = Reference::snow_properties(2., 172800., 0.15);
@@ -152,9 +179,9 @@ mod tests {
             old.alb < fresh.alb && old.density > fresh.density && old.resistance < fresh.resistance
         );
         assert_eq!(Reference::freezing(0., 0.01), -21.1);
-        let change = Reference::adjust(-2., 50000., 1., 0., 0.01);
+        let (change, final_temp) = Reference::adjust(-2., 50000., 1., 0., 0.01);
         assert!(change > -1. && change < 0.);
-        let final_temp = -2. - change * FREEZE / 50000.;
+        assert_eq!(final_temp, -2. - change * FREEZE / 50000.);
         assert!((final_temp - Reference::freezing(1. + change, 0.01)).abs() < 1e-12);
     }
 

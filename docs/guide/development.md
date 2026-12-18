@@ -34,4 +34,4 @@ From the repository root run `uv run --locked python -m verification.report .wor
 
 ## Compatibility
 
-Development version 0.1.0.dev0 uses configuration, network, forecast, restart, classification and array schema versions 1, forcing and parameter versions 2 with the column-1 model. Check the manifest and restart contract. Recompute networks or rerun incompatible forecasts from retained inputs. Record any incompatible change in CHANGELOG.md during 0.x. From 1.0, deprecations require documented warnings for at least one minor release before removal in a later major version.
+Development version 0.1.0.dev0 uses configuration, network, forecast, restart, classification and array schema versions 1, forcing and parameter versions 2 with the column-2 model. Check the manifest and restart contract. Recompute networks or rerun incompatible forecasts from retained inputs. Record any incompatible change in CHANGELOG.md during 0.x. From 1.0, deprecations require documented warnings for at least one minor release before removal in a later major version.
