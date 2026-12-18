@@ -72,7 +72,7 @@ class Weather(Settings):
     loader: Literal["ogd", "directory"] = "ogd"
     path: Path = Path("weather")
     pattern: str = "**/*"
-    cache: bool = True
+    cache: bool = False
 
 
 class Action(Settings):
@@ -161,7 +161,20 @@ class Statistics(Settings):
     quantiles: tuple[float, ...] = ()
 
 
+ROAD_EXPORT = (
+    "surface_temperature",
+    "state",
+    "conditions",
+    "water",
+    "snow",
+    "ice",
+    "freezing_temperature",
+)
+
+
 class Output(Settings):
+    profile: Literal["road", "full"] = "road"
+    checkpoint: bool = True
     reductions: tuple[Reduction, ...] = ()
     by_variable: tuple[Statistics, ...] = ()
     path: Path = Path("forecasts")
@@ -177,6 +190,12 @@ class Output(Settings):
     block_points: int = Field(256, gt=0, strict=True)
     block_times: int = Field(4, gt=0, strict=True)
     diagnostics: bool = False
+
+    @property
+    def export_variables(self) -> tuple[str, ...] | None:
+        if self.variables is not None or self.diagnostics or self.profile == "full":
+            return self.variables
+        return ROAD_EXPORT
 
 
 def utc(value: datetime) -> datetime:

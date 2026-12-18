@@ -11,6 +11,7 @@ science = {
     "downscaling.py",
     "products.py",
     "forcing.py",
+    "subset.py",
     "exposure.py",
     "column.rs",
     "processes.rs",

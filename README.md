@@ -4,6 +4,12 @@ Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCas
 
 **Development build.** Forecast skill on independent road observations and full national performance remain unverified. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
 
+## What a frontend receives
+
+The default forecast publishes surface temperature, road state, condition flags, liquid water, snow water equivalent, ice and freezing temperature for each road sample, member and scenario. Samples lie along road vectors at up to 100 m spacing. Geometry is stored once per network. The [frontend example](examples/frontend.toml) runs a two-hour regional ensemble without a restart file.
+
+Set `output.profile = "full"` for the previous comprehensive fields and `weather.cache = true` to retain full-domain OGD assets. The default OGD forecast downloads one asset at a time and keeps only the required ICON cells temporarily. See [measured cell counts and storage](docs/storage.md).
+
 ## Run a forecast offline
 
 In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required.

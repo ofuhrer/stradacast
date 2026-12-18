@@ -10,6 +10,7 @@ threads = 32
 memory_mib = 98304
 forcing_memory_mib = 16384
 [output]
+profile = "full"
 path = "data/national-runs"
 interval_minutes = 60
 products = "members"

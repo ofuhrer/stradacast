@@ -9,6 +9,7 @@ path="data/weather"
 hours=2
 threads=6
 [output]
+profile = "full"
 interval_minutes=60
 block_points=512
 block_times=2

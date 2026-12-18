@@ -251,3 +251,62 @@ def test_cli_error_redaction_and_remedy():
         assert data["category"] == category and "hidden" not in json.dumps(data)
         if isinstance(error, StorageError):
             assert data["inputs"] == ["execution.restart"]
+
+
+def test_compute_only_matches_saved_fields(tmp_path, request_ch1, capsys):
+    import hashlib
+
+    r = request_ch1
+    file, _ = case(tmp_path, r)
+    fc = Forecast.from_config(file)
+    fc.prepare()
+    args = [
+        "--config",
+        str(file),
+        "--model",
+        r.model,
+        "--init-time",
+        r.cycle.isoformat(),
+    ]
+    assert main(["benchmark", "--compute-only", *args]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["benchmark"] == "compute_only"
+    assert report["disk"]["checkpoint_bytes"] == 0
+    assert not list((tmp_path / "forecasts").iterdir())
+    saved = fc.run(r.model, r.cycle)
+    expected = {}
+    total = 0
+    for group in saved.metadata["groups"]:
+        with saved.open(group) as dataset:
+            for key, arr in dataset.data_vars.items():
+                expected[f"{group}/{key}"] = hashlib.sha256(
+                    arr.values.tobytes()
+                ).hexdigest()
+                total += arr.nbytes
+    assert report["field_sha256"] == expected
+    assert report["logical_bytes"] == total
+    larger = Forecast.from_config(file, output={"block_points": 2})
+    assert larger.benchmark_compute(r.model, r.cycle)["field_sha256"] == expected
+    assert current(tmp_path / "forecasts") == saved.path
+    frontend = Forecast.from_config(file, output={"checkpoint": False})
+    lean = frontend.run(r.model, r.cycle)
+    assert (
+        lean.metadata["state_digest"] is None and not (lean.path / "state.npy").exists()
+    )
+    assert lean.metadata["disk"]["checkpoint_bytes"] == 0
+    for name in saved.metadata["groups"]:
+        with lean.open(name) as x, saved.open(name) as y:
+            assert x.identical(y)
+    from datetime import datetime
+
+    from stradacast.execution import _restart
+
+    resume = Forecast.from_config(
+        file, execution={"initialization": "restart", "restart": lean.path}
+    )
+    with pytest.raises(StorageError, match="Incompatible restart"):
+        _restart(
+            resume.config,
+            lean.metadata["restart_contract"],
+            datetime.fromisoformat(lean.metadata["state_time"]),
+        )

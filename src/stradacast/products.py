@@ -109,7 +109,7 @@ ROAD_FIELDS = frozenset(
 
 def validate_output(options: Output) -> None:
     """Check product requests before geography, weather or simulation is accessed."""
-    selected = set(options.variables or ())
+    selected = set(options.export_variables or ())
     overrides = {item.variable for item in options.by_variable}
     predicate_fields = {p.variable for rule in options.reductions for p in rule.all_of}
     unknown = (selected | overrides | predicate_fields) - WEATHER_FIELDS - ROAD_FIELDS
@@ -502,7 +502,7 @@ def select(
         for k in data.data_vars
         if isinstance(k, str)
         and (k not in DIAGNOSTICS + MET_DIAGNOSTICS or options.diagnostics)
-        and (options.variables is None or k in options.variables)
+        and (options.export_variables is None or k in options.export_variables)
     ]
     if not names:
         return {}

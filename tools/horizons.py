@@ -31,6 +31,7 @@ def check(root: Path, model: str):
         output={
             "path": root / "runs",
             "products": "members",
+            "profile": "full",
             "block_times": 12,
             "interval_minutes": 60,
         },

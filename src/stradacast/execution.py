@@ -5,7 +5,7 @@ import logging
 import shutil
 import subprocess
 from collections.abc import Generator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
@@ -31,6 +31,7 @@ from .products import (
     FLAGS,
     PROCESSES,
     STATES,
+    WEATHER_FIELDS,
     classify,
     event_products,
     select,
@@ -39,6 +40,7 @@ from .products import (
 )
 from .resources import Resources
 from .storage import Result, StorageError, Writer, current, new_id, publication
+from .subset import project
 
 LOG = logging.getLogger("stradacast")
 
@@ -49,6 +51,16 @@ class Cycle:
     inventory: Inventory
     mapping: np.ndarray
     decoded: xr.Dataset | None = None
+    streamed_assets: list[dict] | None = None
+    projected_bytes: int = 0
+
+    def selection(self) -> dict:
+        return dict(
+            grid_cells=self.inventory["CLON", 0, 0].cells,
+            selected_cells=len(np.unique(self.mapping)),
+            projected_bytes=self.projected_bytes,
+            streamed=self.streamed_assets is not None,
+        )
 
     def bytes_per_cell(self) -> int:
         fields = 360 if self.request.advanced else 28
@@ -158,6 +170,8 @@ def _restart(cfg: Config, key: dict, start: datetime) -> np.ndarray | None:
         meta["versions"].get("state") != 1
         or meta["restart_contract"] != key
         or meta["state_time"] != start.isoformat()
+        or not meta.get("state_digest")
+        or not file.is_file()
         or checksum(file) != meta["state_digest"]
     ):
         raise StorageError(
@@ -166,15 +180,33 @@ def _restart(cfg: Config, key: dict, start: datetime) -> np.ndarray | None:
     return np.load(file, mmap_mode="r", allow_pickle=False)
 
 
+class _Checksums:
+    """Hash the same row-major, storage-precision data fields across batch boundaries."""
+
+    def __init__(self):
+        self.hashes: dict[str, Any] = {}
+        self.logical_bytes = 0
+
+    def write(self, name: str, start: int, ds: xr.Dataset) -> None:
+        for field, arr in ds.data_vars.items():
+            key = f"{name}/{field}"
+            dtype = np.dtype("f4") if arr.dtype.kind == "f" else arr.dtype
+            values = np.ascontiguousarray(arr.values, dtype=dtype)
+            self.hashes.setdefault(key, hashlib.sha256()).update(
+                memoryview(values).cast("B")
+            )
+            self.logical_bytes += values.nbytes
+
+
 def _write_batch(
-    writer: Writer,
+    writer: Writer | _Checksums,
     config: Config,
     model: Model,
     cycles: list[Cycle],
     points: gp.GeoDataFrame,
     start: int,
     restart: np.ndarray | None,
-    final: np.ndarray,
+    final: np.ndarray | None,
     workers: int,
     times: dict[str, float],
 ) -> None:
@@ -220,14 +252,21 @@ def _write_batch(
             times["simulation"] += perf_counter() - mark
             if c is not cycles[-1]:
                 continue
-            final[region, j] = states[j]
+            if final is not None:
+                final[region, j] = states[j]
             if j == 0:
-                met = weather_products(
-                    forcing, road.time, output.interval_minutes, supported
-                )
-                for name, ds in reduce_fields(met).items():
-                    write(f"weather/{name}", start, ds)
                 write("quality", start, quality(points, config.physics, forcing, cells))
+                names = output.export_variables
+                if (
+                    names is None
+                    or WEATHER_FIELDS.intersection(names)
+                    or output.reductions
+                ):
+                    met = weather_products(
+                        forcing, road.time, output.interval_minutes, supported
+                    )
+                    for name, ds in reduce_fields(met).items():
+                        write(f"weather/{name}", start, ds)
             diagnosis = classify(road, supported)
             for name, ds in reduce_fields(diagnosis).items():
                 write(f"{scenario}/{name}", start, ds)
@@ -240,7 +279,12 @@ def _write_batch(
 
 
 def _disk_plan(
-    cfg: Config, cycles: list[Cycle], resources: Resources, count: int
+    cfg: Config,
+    cycles: list[Cycle],
+    resources: Resources,
+    count: int,
+    *,
+    compute_only: bool = False,
 ) -> dict[str, int]:
     """Account for simultaneous forcing spills and final state before any integration."""
     volume = cfg.output.path
@@ -256,6 +300,8 @@ def _disk_plan(
         * len(STATE)
         * 8
     )
+    if compute_only or not cfg.output.checkpoint:
+        state = 0
     spill = 0
     for cycle in cycles:
         size = cycle.bytes_per_cell() * len(np.unique(cycle.mapping))
@@ -334,6 +380,24 @@ class Forecast:
         with ExitStack() as stack:
             cycles = []
             for r in _cycles(request, cfg):
+                if (
+                    cfg.weather.loader == "ogd"
+                    and not cfg.weather.cache
+                    and self.loader is None
+                ):
+                    subset = stack.enter_context(
+                        project(r, points, cfg.cache, cfg.weather.path)
+                    )
+                    cycles.append(
+                        Cycle(
+                            r,
+                            subset.inventory,
+                            subset.mapping,
+                            streamed_assets=subset.assets,
+                            projected_bytes=subset.projected_bytes,
+                        )
+                    )
+                    continue
                 inventory = stack.enter_context(inputs(r, cfg.weather, self.loader))
                 mapping = grid_map(points, inventory, cfg.cache)
                 cycles.append(Cycle(r, inventory, mapping))
@@ -359,10 +423,24 @@ class Forecast:
                 disk=_disk_plan(self.config, cycles, resources, len(points)),
                 samples=len(points),
                 messages=[len(c.inventory) for c in cycles],
+                native_selection=[c.selection() for c in cycles],
                 contract=key,
             )
 
+    def benchmark_compute(self, model: str, init_time: datetime) -> dict:
+        """Hash selected fields without publishing a forecast or restart file."""
+        report = self._execute(model, init_time, compute_only=True)
+        assert isinstance(report, dict)
+        return report
+
     def run(self, model: str, init_time: datetime) -> Result:
+        result = self._execute(model, init_time, compute_only=False)
+        assert isinstance(result, Result)
+        return result
+
+    def _execute(
+        self, model: str, init_time: datetime, *, compute_only: bool
+    ) -> Result | dict:
         cfg = self.config
         r = cfg.plan(model, init_time)
         start = datetime.now(UTC)
@@ -372,19 +450,33 @@ class Forecast:
         LOG.info("validating model=%s cycle=%s", r.model, r.cycle.isoformat())
         with self._validated(r) as (points, cycles, key, restart):
             assets = sorted(
-                {message.path for c in cycles for message in c.inventory.values()}
+                {
+                    message.path
+                    for c in cycles
+                    if c.streamed_assets is None
+                    for message in c.inventory.values()
+                }
             )
             hashes = [
                 dict(file=p.name, sha256=checksum(p), bytes=p.stat().st_size)
                 for p in assets
             ]
+            hashes.extend(
+                sorted(
+                    (item for c in cycles for item in c.streamed_assets or []),
+                    key=lambda item: item["file"],
+                )
+            )
             resources = Resources.plan(
                 cfg,
                 [c.request for c in cycles],
                 len(points),
                 int(points.memory_usage(deep=True).sum()),
+                compute_only=compute_only,
             )
-            disk = _disk_plan(cfg, cycles, resources, len(points))
+            disk = _disk_plan(
+                cfg, cycles, resources, len(points), compute_only=compute_only
+            )
             times = dict(
                 downscaling=0.0,
                 simulation=0.0,
@@ -398,9 +490,14 @@ class Forecast:
                 len(r.members),
                 len(STATE),
             )
+            root.mkdir(parents=True, exist_ok=True)
             with (
-                publication(
-                    root, identifier, int(np.prod(shape)) * 8 + 1024**2
+                (
+                    nullcontext(None)
+                    if compute_only
+                    else publication(
+                        root, identifier, disk["checkpoint_bytes"] + 1024**2
+                    )
                 ) as stage,
                 TemporaryDirectory(dir=root, prefix=".forcing-") as scratch,
             ):
@@ -409,15 +506,23 @@ class Forecast:
                 for n, c in enumerate(cycles):
                     c.decode(budget, Path(scratch) / str(n))
                 times["decode"] = perf_counter() - mark
-                final = np.lib.format.open_memmap(
-                    stage / "state.npy", mode="w+", dtype="<f8", shape=shape
-                )
                 size = resources.block_points
-                writer = Writer(
-                    stage,
-                    len(points),
-                    cfg.output.model_copy(update={"block_points": size}),
-                )
+                if stage is None:
+                    final = None
+                    writer = _Checksums()
+                else:
+                    final = (
+                        np.lib.format.open_memmap(
+                            stage / "state.npy", mode="w+", dtype="<f8", shape=shape
+                        )
+                        if cfg.output.checkpoint
+                        else None
+                    )
+                    writer = Writer(
+                        stage,
+                        len(points),
+                        cfg.output.model_copy(update={"block_points": size}),
+                    )
                 for i in range(0, len(points), size):
                     LOG.info(
                         "processing samples %d through %d",
@@ -436,7 +541,30 @@ class Forecast:
                         resources.threads,
                         times,
                     )
-                final.flush()
+                if isinstance(writer, _Checksums):
+                    times["checksum"] = times.pop("serialization")
+                    return dict(
+                        benchmark="compute_only",
+                        model=r.model,
+                        init_time=r.cycle.isoformat(),
+                        samples=len(points),
+                        network_version=key["network"],
+                        engine=key["engine"],
+                        native_selection=[c.selection() for c in cycles],
+                        settings=cfg.model_dump(mode="json"),
+                        inputs=hashes,
+                        resources=asdict(resources),
+                        disk=disk,
+                        validation_seconds=checked - tic,
+                        stage_seconds=times,
+                        logical_bytes=writer.logical_bytes,
+                        field_sha256={
+                            k: v.hexdigest() for k, v in writer.hashes.items()
+                        },
+                    )
+                assert stage is not None
+                if final is not None:
+                    final.flush()
                 del final
                 end = r.cycle + timedelta(hours=r.hours)
                 writer.finish(
@@ -509,10 +637,13 @@ class Forecast:
                         generated=start.isoformat(),
                         issue_time=None,
                         state_time=end.isoformat(),
-                        state_digest=checksum(stage / "state.npy"),
+                        state_digest=checksum(stage / "state.npy")
+                        if cfg.output.checkpoint
+                        else None,
                         restart_contract=key,
                         config=cfg.model_dump(mode="json"),
                         input_assets=hashes,
+                        native_selection=[c.selection() for c in cycles],
                         states=STATES,
                         condition_bits=FLAGS,
                         process_bits=PROCESSES,

@@ -154,6 +154,12 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("prepare", "download", "validate", "forecast", "inspect", "benchmark"):
         cmd = commands.add_parser(name)
         cmd.add_argument("--config", type=Path, required=True)
+        if name == "benchmark":
+            cmd.add_argument(
+                "--compute-only",
+                action="store_true",
+                help="Hash fields without writing forecasts or checkpoints",
+            )
         if name not in ("prepare", "inspect"):
             cmd.add_argument("--model", required=True)
             cmd.add_argument("--init-time", type=datetime.fromisoformat, required=True)
@@ -186,6 +192,13 @@ def main(argv: list[str] | None = None) -> int:
             data = fc.validate(args.model, args.init_time)
         elif args.stage == "download":
             data = fc.download(args.model, args.init_time)
+        elif args.stage == "benchmark" and args.compute_only:
+            data = fc.benchmark_compute(args.model, args.init_time)
+            data.update(
+                elapsed_s=perf_counter() - start,
+                peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+                * (1 if sys.platform == "darwin" else 1024),
+            )
         else:
             result = fc.run(args.model, args.init_time)
             elapsed = perf_counter() - start
@@ -203,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
                     stage_seconds=result.metadata["stage_seconds"],
                     validation_seconds=result.metadata["validation_seconds"],
                     inputs=result.metadata["input_assets"],
+                    native_selection=result.metadata["native_selection"],
                     samples=result.metadata["samples"],
                     settings=result.metadata["config"],
                 )

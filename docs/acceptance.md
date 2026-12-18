@@ -48,7 +48,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 6 | VER-04 | Partial | [Native and adjusted comparators](../tests/test_examples.py), [slab and RoadSurf](comparison.md). [Persistence](../verification/cohort.py) handles late reports. No independent comparator results. |
 | 6 | VER-05 | Pending | [Season and holdout plan](../verification/PROTOCOL.md) awaits verified overlap. |
 | 6 | VER-06, VER-08 | Partial | [Known-answer tests](../tests/test_verification.py) and [exploratory reports](../verification/README.md). [Hazards and episode timing](../verification/hazards.py) include gap handling. Independent case studies remain outstanding. |
-| 7 | SCALE-01, PERF-06 | Partial | [National vector inventory](evidence/network.json) and [regional timings](pilot.md). Full-scale stage timings remain unknown. |
+| 7 | SCALE-01, PERF-06 | Partial | [National vector inventory](evidence/network.json), [cell counts and storage](storage.md) and [regional timings](pilot.md). Full-scale stage timings remain unknown. |
 | 7 | PERF-01, PERF-02 | Pending | [Workloads](../benchmarks/WORKLOADS.md) define the two national timing targets. Neither has been measured. |
 | 7 | PERF-04, PERF-05 | Checked | [Thread results](pilot.md) and [batch planning](../tests/test_resources.py) on regional workloads. No hard process memory guarantee. |
 | 8 | PROD-01, QA-02, QA-03 | Checked | [Source builds](builds.md), [CI](../.github/workflows/test.yml) and [combined coverage](evidence/coverage.json). |

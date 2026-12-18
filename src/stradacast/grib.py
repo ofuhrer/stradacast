@@ -242,36 +242,46 @@ def files(root: Path, pattern: str = "**/*") -> Iterator[Path]:
                     yield p
 
 
+def scan(request: Request, path: Path) -> Iterator[tuple[Key, Message]]:
+    """Read one asset, validating message metadata before extracting any values."""
+    with path.open("rb") as stream:
+        size = path.stat().st_size
+        while stream.tell() < size:
+            offset = stream.tell()
+            g = ec.codes_grib_new_from_file(stream)
+            if g is None:
+                raise InputError(f"Truncated GRIB in {path.name} at {offset}")
+            try:
+                if ec.codes_get_message_offset(g) != offset:
+                    raise InputError(f"Unexpected data in {path.name} at {offset}")
+                pair = _message(g, path, request)
+            finally:
+                ec.codes_release(g)
+            if pair is not None:
+                yield pair
+
+
 def index(request: Request, paths: Iterable[Path]) -> dict[Key, Message]:
+    return checked(request, (item for path in paths for item in scan(request, path)))
+
+
+def checked(
+    request: Request, pairs: Iterable[tuple[Key, Message]]
+) -> dict[Key, Message]:
+    """Enforce one inventory contract for whole files and spatial projections."""
     result: dict[Key, Message] = {}
     grids = set()
-    for path in paths:
-        with path.open("rb") as stream:
-            size = path.stat().st_size
-            while stream.tell() < size:
-                offset = stream.tell()
-                g = ec.codes_grib_new_from_file(stream)
-                if g is None:
-                    raise InputError(f"Truncated GRIB in {path.name} at {offset}")
-                try:
-                    if ec.codes_get_message_offset(g) != offset:
-                        raise InputError(f"Unexpected data in {path.name} at {offset}")
-                    pair = _message(g, path, request)
-                    if pair is None:
-                        continue
-                    key, message = pair
-                    if key in result:
-                        raise InputError(
-                            f"Duplicate {key} for {request.model} {request.cycle}. Narrow the file pattern."
-                        )
-                    grids.add((message.grid, message.cells))
-                    if len(grids) > 1:
-                        raise InputError(
-                            f"Incompatible grid at {key}. Supply matching horizontal constants."
-                        )
-                    result[key] = message
-                finally:
-                    ec.codes_release(g)
+    for key, message in pairs:
+        if key in result:
+            raise InputError(
+                f"Duplicate {key} for {request.model} {request.cycle}. Narrow the file pattern."
+            )
+        grids.add((message.grid, message.cells))
+        if len(grids) > 1:
+            raise InputError(
+                f"Incompatible grid at {key}. Supply matching horizontal constants."
+            )
+        result[key] = message
     required = [(f, 0, 0) for f in GRID] + [
         (f, h, m) for f, h in request.fields() for m in request.members
     ]

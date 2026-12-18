@@ -1,0 +1,10 @@
+# Same road selection as the regional benchmark. Prepare the network once.
+include = ["regional.toml"]
+[weather]
+loader = "ogd"
+cache = false
+[output]
+profile = "road"
+products = "members"
+checkpoint = false
+path = "data/frontend-runs"

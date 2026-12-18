@@ -2,6 +2,9 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Changed the default export to seven road fields and the default OGD forecast to temporary spatial extraction. To reproduce the previous defaults set `profile = "full"` under `[output]` and `cache = true` under `[weather]`. Explicit variable lists still take precedence. Previous forecasts and compatible restart files remain readable.
+- Added `output.checkpoint = false` for snapshots and `benchmark --compute-only` for field checksums without forecast writes. The original national and regional benchmarks explicitly select full output.
+
 - Added local directory and MeteoSwiss OGD inputs, static road preparation, four scenario simulations, member and probability products, CLI and Python interfaces.
 - Introduced version 1 persistence contracts and the experimental column-1 solver. No previous released data formats exist.
 - Added snowfall-limit mask diagnostics, explicit shortwave split corrections and local spill storage for large forcing arrays.

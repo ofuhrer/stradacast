@@ -1,0 +1,76 @@
+[
+  {
+    "model": "ch1",
+    "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+    "samples": 10175,
+    "cycle": "2026-12-17T12:00:00+00:00",
+    "selection": [
+      {
+        "grid_cells": 1147980,
+        "selected_cells": 112,
+        "projected_bytes": 358400,
+        "streamed": true
+      }
+    ],
+    "arrays_matched": 40,
+    "checkpoint_sha256": "d710f1955841c8198d1aadd1e8e8d4855f630fc5f5b2df9ac947d0610d8e0dec",
+    "input_bytes": 944965219,
+    "max_asset": 36738335,
+    "assets": 73,
+    "full": {
+      "weather/members": 8185461,
+      "quality": 82373,
+      "natural/members": 3965929,
+      "representative/members": 3966940,
+      "preventive_salting/members": 3966944,
+      "winter_maintenance/members": 3966944
+    },
+    "compact": {
+      "quality": 82373,
+      "natural/members": 819798,
+      "representative/members": 819847,
+      "preventive_salting/members": 819851,
+      "winter_maintenance/members": 819851
+    },
+    "matched_compute_digests": 40,
+    "previous_total_with_checkpoint": 63850580,
+    "road_total_without_checkpoint": 3475435
+  },
+  {
+    "model": "ch2",
+    "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+    "samples": 10175,
+    "cycle": "2026-12-17T12:00:00+00:00",
+    "selection": [
+      {
+        "grid_cells": 283876,
+        "selected_cells": 41,
+        "projected_bytes": 249280,
+        "streamed": true
+      }
+    ],
+    "arrays_matched": 40,
+    "checkpoint_sha256": "0a54f8fc63bc94decbae4bcbd41cbf434c64bdebf3712ee98cdc0e8e4fc39ab3",
+    "input_bytes": 437430209,
+    "max_asset": 11359020,
+    "assets": 73,
+    "full": {
+      "weather/members": 15230268,
+      "quality": 80143,
+      "natural/members": 7519382,
+      "representative/members": 7520044,
+      "preventive_salting/members": 7520048,
+      "winter_maintenance/members": 7520048
+    },
+    "compact": {
+      "quality": 80143,
+      "natural/members": 1538104,
+      "representative/members": 1537581,
+      "preventive_salting/members": 1537585,
+      "winter_maintenance/members": 1537585
+    },
+    "matched_compute_digests": 40,
+    "previous_total_with_checkpoint": 120921553,
+    "road_total_without_checkpoint": 6345613
+  }
+]

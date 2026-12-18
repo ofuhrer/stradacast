@@ -1,0 +1,20 @@
+{
+  "samples": 1877618,
+  "spacing_m": 100,
+  "models": {
+    "ch1": {
+      "grid_sha256": "b750426e73094049b55004f15b0c7a09df5f84e8e9e5be14af47f708389ffefb",
+      "grid_id": "17643da2574959b644d254a3cd6e2bc0",
+      "grid_cells": 1147980,
+      "selected_cells": 25300,
+      "percent": 2.2038711475809682
+    },
+    "ch2": {
+      "grid_sha256": "7aa9a88f74c28ccb59f10a6a750f992886768a99a911db51a3c8c905ef9dfcce",
+      "grid_id": "bbbd5a09855499243c7a4aa4c8762920",
+      "grid_cells": 283876,
+      "selected_cells": 7690,
+      "percent": 2.708929250799645
+    }
+  }
+}

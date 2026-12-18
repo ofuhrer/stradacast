@@ -59,6 +59,7 @@ def test_end_to_end(tmp_path, model, request_ch1, monkeypatch, capsys):
 [weather]
 loader="ogd"
 path="inputs"
+cache=true
 [geography]
 exposure="open"
 points=[{id="demo",lon=9.45,lat=47.1,elevation=480,bearing=60}]
@@ -87,6 +88,31 @@ interval_minutes=30
     ctrl = Result(Path(cli("forecast", *args, "--control")["result"]))
     assert ctrl.metadata["mode"] == "deterministic"
     assert len(cli("download", *args)) == len(streams)
+    # Recreate the STAC calls without a persistent cache. Discard each complete
+    # asset after projection, leaving any existing caller files alone.
+    use = tmp_path / "transient"
+    use.mkdir()
+    unrelated = use / "existing.grib2"
+    unrelated.write_bytes(b"unrelated")
+
+    def uncached(url, body=None):
+        assert not list(use.glob(".stradacast-*/*.grib2"))
+        return catalogue(url, body)
+
+    monkeypatch.setattr(ogd, "_request", uncached)
+    transient = Forecast.from_config(
+        file,
+        weather={"cache": False, "path": use},
+        output={"diagnostics": False, "products": "members"},
+    )
+    projected = transient.run(model, request.cycle)
+    assert list(use.iterdir()) == [unrelated]
+    assert unrelated.read_bytes() == b"unrelated"
+    assert set(projected.metadata["groups"]) == {"quality", "natural/members"}
+    assert projected.metadata["native_selection"][0]["selected_cells"] == 1
+    assert projected.metadata["native_selection"][0]["projected_bytes"] == 8 * (
+        4 + 18 * len(request.members)
+    )
     monkeypatch.setattr(
         ogd, "_request", lambda *args: pytest.fail("unexpected network access")
     )
@@ -96,6 +122,19 @@ interval_minutes=30
     web = Result(Path(benchmark["result"]))
     assert cli("inspect", *common)["id"] == web.path.name
     local = api.run(model, request.cycle)
+    for field in ("input_assets", "state_digest", "restart_contract"):
+        assert projected.metadata[field] == web.metadata[field]
+    with projected.open("natural/members") as lean, web.open("natural/members") as full:
+        assert set(lean.data_vars) == {
+            "state",
+            "conditions",
+            "water",
+            "ice",
+            "snow",
+            "surface_temperature",
+            "freezing_temperature",
+        }
+        xr.testing.assert_identical(lean.load(), full[list(lean.data_vars)].load())
     assert local.metadata["input_assets"] == web.metadata["input_assets"]
     assert local.metadata["restart_contract"] == web.metadata["restart_contract"]
     assert local.metadata["state_digest"] == web.metadata["state_digest"]
@@ -128,3 +167,28 @@ interval_minutes=30
             np.testing.assert_array_equal(
                 v.values.astype(published[k].dtype), published[k].values
             )
+
+
+def test_bad_projection_is_removed(tmp_path, request_ch1, monkeypatch):
+    from stradacast.grib import InputError, Request
+    from stradacast.subset import project
+
+    def incomplete(self, root):
+        grid = root / "grid.grib2"
+        grid.write_bytes(
+            b"".join(
+                msg for (field, _, _), msg in fixture_messages(self) if field in GRID
+            )
+        )
+        yield grid
+        assert not grid.exists()
+
+    monkeypatch.setattr(Request, "download", incomplete)
+    points = gp.GeoDataFrame(
+        {"lon": [9.45], "lat": [47.1], "elevation": [480.0]},
+        geometry=gp.points_from_xy([9.45], [47.1], crs=4326),
+    ).to_crs(2056)
+    with pytest.raises(InputError, match="missing"):
+        with project(request_ch1, points, tmp_path / "cache", tmp_path / "temporary"):
+            pytest.fail("incomplete projection accepted")
+    assert not list((tmp_path / "temporary").iterdir())

@@ -204,3 +204,14 @@ def test_dictionary_and_annotations():
                 ), (file.name, f.name)
                 if f.name != "__init__":
                     assert f.returns, (file.name, f.name)
+
+
+def test_storage_profiles():
+    from stradacast.config import ROAD_EXPORT, Output, Weather
+
+    assert Weather().cache is False
+    assert Output().export_variables == ROAD_EXPORT
+    assert Output(diagnostics=True).export_variables is None
+    assert Output(variables=("wind_speed",)).export_variables == ("wind_speed",)
+    for filename in ("national.toml", "regional.toml"):
+        assert Config.load(EXAMPLES / filename).output.export_variables is None
