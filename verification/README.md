@@ -1,6 +1,6 @@
 # Retrospective evaluation
 
-This directory is separate from the installed package. Run commands at the repository root. Keep source extracts, registers, mapped observations and generated reports on approved private storage. Reports can include site identifiers and coordinates. The [protocol](PROTOCOL.md) defines the target, split and review criteria.
+This directory is separate from the installed package. Run commands at the repository root. Keep source extracts, registers, mapped observations and generated reports on approved private storage. Reports can include site identifiers and coordinates. The [protocol](PROTOCOL.md) defines the target, split and review criteria. The [source review](../docs/validation-sources.md) identifies installation records, treatment logs and options for prospective collection.
 
 ## Run an offline demonstration
 

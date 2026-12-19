@@ -5,7 +5,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | Phase | Requirements | Status | Evidence and limits |
 |---|---|---|---|
 | 0 | DATA-03 | Checked | [Cold start, restart and spin-up](../tests/test_workflow.py) use only forecasts and static data. [Weather inventory](../tests/test_inputs.py) excludes lead-zero weather. |
-| 0 | VER-01 | Partial | [SwissMetNet diagnostic](atmosphere.md) covers atmospheric inputs. The road [inventory](inventory.md) lacks approved sensor associations, confirmed rights and complete historical overlap. |
+| 0 | VER-01 | Partial | [SwissMetNet diagnostic](atmosphere.md) covers atmospheric inputs. [Additional sources and collection plan](validation-sources.md) identify options for pavement and treatment records. The road [inventory](inventory.md) lacks approved sensor associations, confirmed rights and complete historical overlap. |
 | 1 | ARCH-01, PERF-03 | Checked | [Matched solver and browser trials](decisions/001-prototypes.md) informed the Rust and Zarr choices. |
 | 1 | ARCH-03 | Checked | [Independent CPU batches](../src/stradacast/physics.py) isolate the native implementation. No accelerator required. |
 | 2 | DATA-01 | Checked | [Short operational-input replays](pilot.md) for both systems. |
