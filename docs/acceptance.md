@@ -21,7 +21,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 3 | DATA-02, GEO-01, GEO-05, OUT-02 | Checked | [Two-country pilot](pilot.md) and [point and cache tests](../tests/test_geography.py) cover preparation and reuse. |
 | 3 | GEO-02 | Checked | [Short bridge and length conservation](../tests/test_geography.py). |
 | 3 | GEO-04 | Checked | [Structure and portal tests](../tests/test_geography.py) and [masked probabilities](../tests/test_products.py). [Regional audit](evidence/crossings.json) covers 62 grade-separated crossings including 28 distinct deck and lower-road exposures. |
-| 3 | GEO-06 | Partial | [High roads in GR and ID subset](evidence/selection.json). National vector counts exist. A complete national terrain preparation remains untested. |
+| 3 | GEO-06 | Checked | [High roads in GR and ID subset](evidence/selection.json), [two national surface preparations](evidence/terrain-metrics.json) and [Mac readback](evidence/portable-terrain.json). |
 | 4 | GEO-03, SCI-04 | Checked | [Mapped inversions](evidence/profiles.json) and [synthetic profile checks](../tests/test_metadata.py). Sensitivity only. |
 | 4 | SCI-01 | Checked | [Model interface](../src/stradacast/physics.py) and [uncoupled comparison](comparison.md). |
 | 4 | SCI-02, SCI-03 | Checked | [Named profile assumptions](guide/materials.md), [36-hour budgets](evidence/thermal-cycle.json) and [controlled tests](../tests/test_physics.py) cover sparse overrides, storage, phase change and deck exchange. |
@@ -49,7 +49,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 6 | VER-05 | Pending | [Season and holdout plan](../verification/PROTOCOL.md) awaits verified overlap. |
 | 6 | VER-06, VER-08 | Partial | [Known-answer tests](../tests/test_verification.py) and [exploratory reports](../verification/README.md). [Hazards and episode timing](../verification/hazards.py) include gap handling. Independent case studies remain outstanding. |
 | 7 | SCALE-01, PERF-06 | Partial | [National vector inventory](evidence/network.json), [cell counts and storage](storage.md) and [regional and road subset timings](pilot.md). The [national trials](national.md) measure open-sky stages and browser retrieval for both models. |
-| 7 | PERF-01, PERF-02 | Partial | Both [timing targets](../benchmarks/WORKLOADS.md) were exceeded in the national open-sky baseline on shared storage. The [national runs](national.md) took 6,975 s and 28,091 s through publication. Terrain-aware repeat trials remain outstanding. |
+| 7 | PERF-01, PERF-02 | Partial | Both [timing targets](../benchmarks/WORKLOADS.md) were exceeded in the national open-sky baseline on shared storage. The [national runs](national.md) took 6,975 s and 28,091 s through publication. Terrain-aware CH1 took 3,520 s and 3,308 s. The CH2 pair is outstanding. |
 | 7 | PERF-04, PERF-05 | Checked | [Thread results](pilot.md) and [batch planning](../tests/test_resources.py) on regional workloads. No hard process memory guarantee. |
 | 8 | PROD-01, QA-02, QA-03 | Checked | [Source builds](builds.md), [CI](../.github/workflows/test.yml) and [combined coverage](evidence/coverage.json). |
 | 8 | DOC-01 | Checked | [User guide](guide/usage.md), [dictionary](guide/data.md) and [developer notes](guide/development.md). [Material assumptions](guide/materials.md) documented. [Component guide](guide/components.md) exercised in [offline tests](../tests/test_examples.py). |

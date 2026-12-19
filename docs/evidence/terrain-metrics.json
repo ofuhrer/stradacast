@@ -1,0 +1,57 @@
+{
+  "coverage": "Swiss and Liechtenstein road sample neighbourhoods",
+  "groups_2km": 8362,
+  "tiles": 74079,
+  "new": 73983,
+  "reused": 96,
+  "sha256_plan": "cd0894b4ca521c5590f010f810f3ac65b59f7768120351f55d7676aadf5e87a4",
+  "layers": {
+    "swissalti3d": {
+      "tiles": 41852,
+      "file_bytes": 46810885185
+    },
+    "swisssurface3d-raster": {
+      "tiles": 32227,
+      "file_bytes": 466335827602
+    }
+  },
+  "raster_file_bytes": 513146712787,
+  "raster_acquisition_s": 19849.7,
+  "shading_workers": 8,
+  "shading_samples": 1877618,
+  "shading_s": 1806.49,
+  "first": {
+    "elapsed_s": 4871.733029027993,
+    "version": "e9d99838040dd5f81e3ce23c15e10377e068afa35e2c9a5f57ec21a395cf50e0",
+    "points": 1877618,
+    "unsupported": 15342,
+    "sources": 74080,
+    "terrain_missing": 125411,
+    "local_missing": 6093,
+    "sky_view": {
+      "0.0": 3.8627431422355585e-06,
+      "0.25": 0.6241196841001511,
+      "0.5": 0.7975371479988098,
+      "0.75": 0.9060038328170776,
+      "1.0": 1.0
+    },
+    "output_bytes": 720886066
+  },
+  "second": {
+    "elapsed_s": 4771.630108393001,
+    "version": "e9d99838040dd5f81e3ce23c15e10377e068afa35e2c9a5f57ec21a395cf50e0",
+    "points": 1877618,
+    "unsupported": 15342,
+    "sources": 74080,
+    "terrain_missing": 125411,
+    "local_missing": 6093,
+    "sky_view": {
+      "0.0": 3.8627431422355585e-06,
+      "0.25": 0.6241196841001511,
+      "0.5": 0.7975371479988098,
+      "0.75": 0.9060038328170776,
+      "1.0": 1.0
+    },
+    "output_bytes": 720886066
+  }
+}

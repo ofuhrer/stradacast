@@ -108,6 +108,19 @@ npm run bundle
 uv run --locked python viewport.py read ../../.work/viewport
 ```
 
+## Preparing the national terrain network
+
+The [preparation trial](evidence/terrain-metrics.json) separated raster acquisition, calculation of horizon angles and the two subsequent network preparations. The input was the national road selection, partitioned into 8,362 groups of 2 km. The trial staged the latest available tiles in a conservative envelope for each group. The 74,079 unique raster files occupied 513.15 GB. The initial catalogue lookup, road extraction and previous 96-tile pilot were outside these clocks.
+
+| Stage | Seconds | Scope |
+|---|---:|---|
+| Raster acquisition | 19,849.7 | 73,983 new files plus verification of 96 existing files with the source checksums |
+| Compute and cache horizon angles | 1,806.5 | Eight worker processes, through the last returned group |
+| First offline preparation | 4,871.7 | Build the surface network from the staged cache and save versioned files |
+| Repeat offline preparation | 4,771.6 | Repeat with the same cache and verify the existing version |
+
+This staged workflow used a separate script to distribute independent horizon calculations across processes before calling the public preparation code. Both offline preparations disabled acquisition and produced the same network identity. Both checked the planned source hashes, sample positions and elevations against the open-sky network. The repeat reuses cached angles but still reads the raster files to establish their hashes. The [portable network](storage.md#moving-a-prepared-network-to-a-laptop) avoids that step during routine forecasts.
+
 ## Coverage of terrain and local obstructions
 
 The [prepared surface network](evidence/portable-terrain.json) has 1,862,276 supported samples and 15,342 masked samples. Among supported samples, 124,470 have at least one missing terrain value and 6,038 have at least one missing local surface value. The union is 126,914 (6.81%). The categories overlap. Read `quality/terrain_incomplete` and `quality/local_incomplete` alongside the forecast. A missing ray sample neither masks the entire road nor proves the horizon is unobstructed. The algorithm uses the maximum available positive angle in each of 24 sectors, with zero where no positive angle is available.
@@ -132,3 +145,35 @@ The [CH2 browser trial](evidence/viewport-ch2.json) used the same 10,143 road sa
 Shortening time chunks to two hours cut the first CH2 frame transfer by about 90%. Smaller spatial chunks saved little extra and increased the number of requests. All adjacent frames used the HTTP cache. The comparison covers one viewport, one cycle and a single trial per layout on localhost. Repacking two frames cannot establish total archive size, throughput or performance across chunk boundaries.
 
 To rerun the layout trial, append `--chunks 16384 2` to the CH1 browser command. For a staged CH2 viewport use `--chunks 8192 2`. Both can use `--chunks 2048 2`. In a forecast plan, use `output.block_times = 2` to request two output slots per chunk. Smaller time chunks increase the number of files over a complete horizon.
+
+## Terrain-aware first and repeat runs
+
+Each model used one allocation on x86-64 Linux with 64 physical AMD EPYC 7713 cores, a 98,304 MiB application budget, local GRIB inputs on shared storage and a preceding-cycle restart. The surface network and forcing were fixed for each pair. The same node ran the two invocations sequentially, with no operating system cache flush. The first run may already have benefited from warm filesystem caches. Both include all members, four scenarios, hourly values and the full profile. Use the [reproduction commands](#reproduction) with surface exposure and invoke the forecast benchmark twice, keeping the original seed.
+
+The seed build was `f0e3390`. The forecast build was `c39f776` with the same column-2 physics. It includes earlier filtering of unused fields, sequential checkpoint writing and hashing of compressed chunks during serialization. The open-sky trial used different code, exposure and machine allocations. These measurements do not isolate the effect of any single change.
+
+### CH1 surface results
+
+[First and repeat evidence](evidence/surface-ch1.json) includes the two output listing digests, input inventory hash, stage times, readback, thread counts, block sizes, memory and storage. Both invocations exceeded the 10-minute target. The restart digests matched. The readback matched the first two map frames and a repeat of the first frame for temperature and state on the same 10,143-sample viewport. These checks cover the full final checkpoint and selected forecast values. They do not compare every forecast value.
+
+The original CH1 comparison script reused a report filename and failed after both forecasts committed. The corrected check read both immutable output versions again and passed. The table uses the original publication times and the corrected readback reports.
+
+| Measurement | First | Repeat |
+|---|---:|---:|
+| Invocation to publication, s | 3,520.0 | 3,308.0 |
+| External CLI wall time, s | 3,613.0 | 3,400.9 |
+| Python elapsed time, s | 3,458.8 | 3,261.2 |
+| Validation, s | 189.3 | 197.9 |
+| Decode, s | 104.6 | 158.4 |
+| Downscaling, s | 266.4 | 229.6 |
+| Simulation, s | 772.1 | 671.2 |
+| Road products, s | 533.6 | 482.6 |
+| Weather products, s | 204.6 | 217.4 |
+| Quality, s | 3.2 | 1.6 |
+| Selection, s | 1.1 | 0.3 |
+| Serialization, s | 1,341.8 | 1,267.3 |
+| Final integrity pass, s | 9.3 | 10.7 |
+| Other Python time, s | 32.9 | 24.2 |
+| Peak resident memory, GB | 11.79 | 13.16 |
+
+The repeat used **112.02 GB** by file length. The seven road fields with group coordinates and quality accounted for 20.46 GB. Within those fields, state and condition arrays alone accounted for 0.776 GB. The final restart used 7.27 GB.
