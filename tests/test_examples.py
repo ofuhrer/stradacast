@@ -257,3 +257,14 @@ def test_national_benchmark_plans(tmp_path):
             assert trial.model_dump(exclude=settings) == second.model_dump(
                 exclude=settings
             )
+            path.write_text(plan(model, mode, START.date(), False, overlap_256=True))
+            overlap = Config.load(path)
+            assert overlap.execution.threads == 256
+            assert overlap.execution.spatial_workers == 8
+            assert overlap.execution.overlap_writes
+            assert overlap.output.compression == "zstd"
+            assert overlap.output.path not in (trial.output.path, second.output.path)
+            settings["execution"].add("overlap_writes")
+            assert overlap.model_dump(exclude=settings) == second.model_dump(
+                exclude=settings
+            )

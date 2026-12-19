@@ -2,7 +2,7 @@
 
 Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCast runs a Rust pavement model for each ICON-CH1-EPS or ICON-CH2-EPS trajectory. The Python package prepares road geometry, reads one explicit forecast cycle, applies local exposure and elevation corrections and writes arrays for downstream applications.
 
-**Development build.** Independent forecast skill remains unverified. Both national runs without a warm-up exceeded their runtime targets. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
+**Development build.** Independent forecast skill remains unverified. Both national forecasts met their runtime targets once after warm-up. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
 
 ## What a frontend receives
 
@@ -12,7 +12,9 @@ Set `output.profile = "full"` for the previous comprehensive fields and `weather
 
 ## What national runs cost
 
-[Measured national benchmarks](docs/national.md) cover 1,877,618 road samples, including 15,342 masked samples. The [128-core terrain-aware runs](docs/national.md#national-runs-on-128-cores) on shared storage took **11 min 19 s for CH1** and **45 min 55 s for CH2** against targets of 10 and 30 minutes. A separate CH1 repeat published in **9 min 19 s** after 2 min 25 s of standalone validation. All three benchmarks include the full output profile and restart file. The prepared terrain-aware network occupies 721 MB and can be [copied to another machine](docs/storage.md#moving-a-prepared-network-to-a-laptop). Its 513 GB of source rasters are only needed for preparation. Use the [motorway example](examples/motorways.toml) to start with a smaller road selection.
+[Measured national benchmarks](docs/national.md) cover 1,877,618 road samples, including 15,342 masked samples. On a 128-core server the [warmed CH1 forecast](docs/national.md#national-runs-on-128-cores) published in **9 min 19 s** and the [warmed CH2 forecast](docs/national.md#national-ch2-with-overlapping-writes) in **29 min 50 s**. Both included full hourly member output and restart files. Including the separate validation passes brings the totals to 11 min 44 s and 35 min. These are single runs of different builds on one winter cycle.
+
+The prepared terrain-aware network occupies 721 MB and can be [copied to another machine](docs/storage.md#moving-a-prepared-network-to-a-laptop). Its 513 GB of source rasters are only needed for preparation. Use the [motorway example](examples/motorways.toml) to start with a smaller road selection.
 
 For a map that only needs state and condition flags, set `output.variables = ["state", "conditions"]` and `output.checkpoint = false`. The [national open-sky CH1 example](docs/national.md#a-national-map-of-state-and-condition-codes) used 770 MB for all 33 hours, 11 members and four scenarios. This selection omits continuous variables such as pavement temperature.
 

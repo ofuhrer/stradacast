@@ -11,9 +11,11 @@ The [terrain-aware runs](#terrain-aware-first-and-repeat-runs) cover the complet
 | Hourly endpoints × members × scenarios | 33 × 11 × 4 | 120 × 21 × 4 |
 | Earlier gzip repeat | 55 min 8 s | 4 h 59 min 33 s |
 | [64 cores, Zstandard](#revised-national-runs) | 27 min 31 s | 2 h 10 min 58 s |
-| [128 cores, Zstandard](#national-runs-on-128-cores) | **11 min 19 s** | **45 min 55 s** |
+| [128 cores, Zstandard](#national-runs-on-128-cores) | 11 min 19 s | 45 min 55 s |
 | Time saved vs. 64-core Zstandard run | 58.9% | 64.9% |
-| 128 cores after standalone validation | 9 min 19 s | Untested |
+| 128 cores after standalone validation | [**9 min 19 s**](#national-runs-on-128-cores) | [**29 min 50 s**](#national-ch2-with-overlapping-writes) |
+| Standalone validation | 2 min 25 s | 5 min 10 s |
+| Validation and forecast combined | 11 min 44 s | 35 min 0 s |
 | Target | 10 min | 30 min |
 | Full directory on 128 cores, including restart | 102.15 GB | 710.66 GB |
 | Seven road fields, group coordinates and quality | 19.50 GB | 142.19 GB |
@@ -22,7 +24,7 @@ The [terrain-aware runs](#terrain-aware-first-and-repeat-runs) cover the complet
 
 The size rows overlap. Only the full directory includes all provenance. State and conditions are included in the seven-field subtotal. The shared 721 MB network, input files, preceding restart and temporary files are outside these sizes. All measurements refer to a single winter cycle and use decimal GB.
 
-The [128-core trials](#national-runs-on-128-cores) without deliberate warm-up missed the targets by 79 s and 955 s. CH1 met its target after a separate 145 s validation pass. Counting that pass brings time to publication to 11 min 44 s. The checksum lists for both models matched the 64-core Zstandard runs. These results cover the complete hourly member output, including the restart. The seven-field default uses a subset of these arrays.
+The [128-core trials](#national-runs-on-128-cores) without deliberate warm-up missed the targets by 79 s and 955 s. Each system met its target in one warmed trial. The CH2 repeat used a newer build and two hardware threads per core. These results do not establish cold-cache or routine performance. The checksum lists for both models matched the 64-core Zstandard runs. These results cover the complete hourly member output, including the restart. The seven-field default uses a subset of these arrays.
 
 For a map of state and condition flags, [the two-hour chunk experiment](#shorter-time-chunks-for-a-map) reduced CH2 transfers for an initial viewport from 27.93 MB to 2.81 MB without altering the codes. The trial used one scenario. Large multi-scenario archives need not be sent to the browser.
 
@@ -596,3 +598,44 @@ A [three-batch prototype](evidence/overlap-prototype.json) exercised the full CH
 The timer started with decoded inputs and included output creation, all three batches, the restart and publication. We ran the rows in order and then reversed the order in the same process. Peak resident memory reached 52.48 GiB across the eight trials. Every checksum list and restart digest matched. Independent reads of winter maintenance surface temperature and snow matched for all samples, members and times.
 
 With 32 compression workers the overlapping prototype saved 10.5% on average. It reserved one additional worker to coordinate writes and kept at most one group in flight. The prototype waited for the preventive salting group before reusing its buffer. The packaged implementation checks the actual scenario order and waits at the point of reuse. The [configuration guide](guide/usage.md#spatial-concurrency) explains how to enable it. Overlap is off by default.
+
+## National CH2 with overlapping writes
+
+The [updated build](https://github.com/ofuhrer/stradacast/tree/be28871d3b7d707aabbdd3ed6434a5b72e868d30) published the complete CH2 forecast in **29 min 50 s**, about ten seconds below the 30-minute target. This is one measurement on a warmed filesystem cache. The standalone validation and the forecast together took **35 minutes** through publication. An application starting from unvalidated files should allow for the uncertainty in startup and input costs.
+
+The [run record](evidence/overlap-national.json) covers 1,877,618 terrain-aware road samples, 21 members, 120 hourly endpoints, all four scenarios and the restart. We used a single dual-socket AMD EPYC 7713 server with 128 physical cores, 256 hardware threads and shared storage. The application memory budget was 98,304 MiB. Eight road sections shared 223 compute workers. A coordinator managed 32 compression workers. The 230 batches each contained up to 8,192 road samples with 24 hours per time chunk.
+
+| Measurement | Seconds |
+|---|---:|
+| Standalone validation before timing | 309.7 |
+| **Forecast invocation to publication** | **1,790.4** |
+| Forecast command including the subsequent disk survey | 1,880.2 |
+| Python elapsed | 1,789.7 |
+| Validation within the forecast | 70.6 |
+| Decoding | 91.6 |
+| Downscaling | 221.0 |
+| Simulation | 857.4 |
+| Road products | 173.9 |
+| Weather products | 93.3 |
+| Quality and selection | 2.1 |
+| Foreground serialization and waits | 132.0 |
+| Section coordination and other batch time | 114.9 |
+| Final integrity pass | 15.7 |
+| Other Python time | 17.1 |
+
+As in the [128-core comparison](#national-runs-on-128-cores), the publication timestamp has one-second resolution. The benchmark command returned after 31 min 20 s because it also surveyed disk allocation. Peak resident memory reached 63.82 GB. The 710.66 GB temporary forecast was released after verification. The driver read local GRIB files for both invocations. The timed command checked them again and decoded the 7,690 native cells used by the roads. No predecoded cell bundle was used.
+
+All 130,483 checksum entries matched the earlier Zstandard runs, including 130,337 chunks. A separate process rehashed the restart, compared the input and output inventories and read the same two map frames and full point trajectory. The 35.0% reduction from 45 min 55 s includes the combined effects of cache conditions, hardware threading, reuse of unchanged maintenance trajectories, fewer GRIB reads and overlapping writes. The margin is small and road snow cover affects the reuse rate.
+
+### Reproduce the CH2 repeat
+
+Prepare the original terrain-aware CH2 network, preceding restart and local GRIB files in the trial directory. Give the process access to both threads of all 128 cores. Run the two commands as separate processes on the same server. The forecast clock starts immediately before the benchmark command and ends when the new version becomes current.
+
+```sh
+plan=trial/surface-ch2-overlap.toml
+python tools/benchmark_plan.py ch2 surface 2026-12-18 --overlap-256 > "$plan"
+stradacast validate --config "$plan" --model ch2 --init-time 2026-12-18T06:00Z
+stradacast benchmark --config "$plan" --model ch2 --init-time 2026-12-18T06:00Z
+```
+
+The plan reproduces the measured settings with a new output path. Its configuration digest therefore differs from the recorded one.

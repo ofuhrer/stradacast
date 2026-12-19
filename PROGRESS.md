@@ -1,6 +1,6 @@
 # StradaCast implementation evidence
 
-The [acceptance ledger](docs/acceptance.md) links requirements to evidence and outstanding work. The [roadmap](ROADMAP.md) assigns the 105 requirements to phases. Green tests apply only to the recorded cases. As of 19 December 2026, 93 requirements were checked, 10 were partial, one was pending and one was deferred.
+The [acceptance ledger](docs/acceptance.md) links requirements to evidence and outstanding work. The [roadmap](ROADMAP.md) assigns the 105 requirements to phases. Green tests apply only to the recorded cases. As of 19 December 2026, 94 requirements were checked, nine were partial, one was pending and one was deferred.
 
 | Phase | State | Evidence and remaining checks |
 |---|---|---|
@@ -11,6 +11,6 @@ The [acceptance ledger](docs/acceptance.md) links requirements to evidence and o
 | 4 | Experimental | [Equations and tolerances](docs/decisions/003-physics.md), [thermal sensitivity](docs/evidence/thermal-cycle.json) and [independent model comparison](docs/comparison.md). Road observations are still needed to assess skill. |
 | 5 | Full ensembles exercised | [CH1 and CH2](docs/national.md) completed their full horizons with all native members and four scenarios. Separate checks cover control, summaries, joint events, masks and restarts. |
 | 6 | Partial | [Frozen protocol](verification/PROTOCOL.md), [replay checks](verification/README.md), synthetic reporting and known-answer scores. The [SwissMetNet comparison](docs/atmosphere.md) covers one cycle of atmospheric inputs. No admissible held-out road pairs yet. |
-| 7 | CH1 target met after warm-up, CH2 target missed | The [128-core national runs](docs/national.md#national-runs-on-128-cores) with full hourly member output took 11 min 19 s for CH1 and 45 min 55 s for CH2. After a separate validation pass of 2 min 25 s, a CH1 repeat published in 9 min 19 s. Targets are 10 and 30 minutes. |
+| 7 | Both targets met once after warm-up | Full hourly member output reached publication in [9 min 19 s for CH1](docs/national.md#national-runs-on-128-cores) and [29 min 50 s for CH2](docs/national.md#national-ch2-with-overlapping-writes). With standalone validation the totals were 11 min 44 s and 35 min. The two trials used different builds. Cold-cache performance remains unverified. |
 | 8 | Development builds | [Build checks](docs/builds.md) and [guide](docs/guide/usage.md). Source-only preview. No PyPI or binary release. |
 | 9 | Insufficient evidence | [Decision report](docs/assessment.md). No independent skill claims or operational approval. |

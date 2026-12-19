@@ -5,11 +5,19 @@ from datetime import date
 
 
 def plan(
-    model: str, exposure: str, day: date, seed: bool, *, parallel_128: bool = False
+    model: str,
+    exposure: str,
+    day: date,
+    seed: bool,
+    *,
+    parallel_128: bool = False,
+    overlap_256: bool = False,
 ) -> str:
     """Use the 06 UTC cycle and a short restart from the preceding cycle."""
-    if seed and parallel_128:
-        raise ValueError("The parallel trial reuses the original seed")
+    if sum((seed, parallel_128, overlap_256)) > 1:
+        raise ValueError(
+            "Select one trial. Both parallel settings reuse the original seed."
+        )
     duration, horizon, points, times = {
         "ch1": (3, 33, 16384, 6),
         "ch2": (6, 120, 8192, 24),
@@ -22,6 +30,10 @@ def plan(
     if parallel_128:
         role = "parallel-128"
         workers = f"threads=128\nspatial_workers={4 if model == 'ch1' else 8}"
+        compression = '\ncompression="zstd"'
+    elif overlap_256:
+        role = "overlap-256"
+        workers = "threads=256\nspatial_workers=8\noverlap_writes=true"
         compression = '\ncompression="zstd"'
     restart = "" if seed else f'initialization="restart"\nrestart="data/{tag}-seed"'
     variables = 'variables=["state"]' if seed else ""
@@ -71,6 +83,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Use the 128-core Zstandard trial settings and the original restart",
     )
+    trial.add_argument(
+        "--overlap-256",
+        action="store_true",
+        help="Use 256 hardware threads, eight sections, overlapping writes and Zstandard",
+    )
     args = parser.parse_args()
     print(
         plan(
@@ -79,6 +96,7 @@ if __name__ == "__main__":
             args.day,
             args.seed,
             parallel_128=args.parallel_128,
+            overlap_256=args.overlap_256,
         ),
         end="",
     )
