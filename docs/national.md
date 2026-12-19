@@ -441,3 +441,16 @@ The [regional comparison](evidence/column-regional.json) used the 18 December 20
 | Seven road fields without actions | 3.60 s | 2.43 s | 5.08 s | 3.89 s |
 
 Each figure is the arithmetic mean of four fresh processes. The paired runs alternated order. The API timer covers local loading of previously extracted weather, downscaling, simulation, products and publication. Readback followed timing. Within each profile the file checksum list, decoded arrays including coordinates (139 or 54), group attributes and restart digest matched in every run. The mean end-to-end reductions were 23.0% and 23.3%. This regional cycle was predominantly dry. National results depend on surface conditions, processor, parallelism, storage and profile.
+
+### Full horizons on Linux
+
+The [Linux comparison](evidence/column-linux.json) used 32 physical AMD EPYC 7713 cores. Compared with the [previous build](https://github.com/ofuhrer/stradacast/tree/70f86e997225dba977151a5834a69d22cab61408), the [revised solver](https://github.com/ofuhrer/stradacast/tree/0057adc9b1613ba923381033782e75b0a2ab9b05) reduced mean simulation time by **16.6% on CH1 and 15.0% on CH2**. Each model used one spatial batch in the [full-horizon block trial](#full-horizon-block-trials) with all native members, the previous cycle's restart, four scenarios, both maintenance actions and 122 fields.
+
+| Model and sample size | Earlier simulation | Revised simulation | Earlier compute and hash | Revised compute and hash |
+|---|---:|---:|---:|---:|
+| CH1 · 8,192 points × 11 members × 33 h | 3.906 s | 3.259 s | 6.850 s | 6.058 s |
+| CH2 · 4,096 points × 21 members × 120 h | 13.000 s | 11.047 s | 21.816 s | 19.955 s |
+
+Both builds used the same Python code, predecoded inputs and hardware allocation. Each model ran in the order earlier, revised, revised, earlier. The table shows means of two measurements per build. The combined time includes downscaling, simulation, derived products, in-memory field hashing and assembling the final state. It excludes validation, decoding, forecast file writes and publication. Peak resident memory for the Python process across both models was 12.87 GiB.
+
+Every field digest and restart digest matched across builds. The combined field digests and restart digests also matched the [earlier block records](evidence/block-trial.json). The observed combined reductions were 11.6% for CH1 and 8.5% for CH2. Some variation occurred outside the solver. For example, the first CH1 downscaling pass took 1.105 s and the other three took 0.871–0.874 s. These small trials cannot establish nationwide throughput. The last measured national times remain 27 min 31 s and 2 h 10 min 58 s.
