@@ -2,6 +2,7 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Reuse packed weather across scenarios and store each variable’s time series contiguously in the native batch. Rebuild the extension with the Python code. The private native function changed to `advance_fields`. The Python model interface, checkpoint format and exported array dimensions are unchanged. See the [full-horizon block trials](docs/national.md#full-horizon-block-trials).
 - Added lossless Zstandard compression for forecast arrays with `output.compression = "zstd"`. Gzip remains the default. The [writer and browser comparisons](docs/national.md#compression-comparison) include read-back checks.
 - Added reproducible national benchmark plans and a browser trial that checks a geographic subset against the national member arrays.
 - Skip unused road products while preserving inputs to joint events. Report time spent on road products, weather products and quality data separately.

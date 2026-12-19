@@ -472,3 +472,31 @@ def test_compression_preserves_products_and_restart(tmp_path, request_ch1):
     assert not list(scratch.iterdir())
     with pytest.raises(ValueError, match="block"):
         trial(first.path, scratch, 3)
+
+
+def test_block_trial_reproduces_compute_only_and_restart(tmp_path, request_ch1):
+    import hashlib
+
+    from tools.block_trial import sample_rows, trial
+
+    assert sample_rows(10, 3, 2).tolist() == [0, 1, 4, 5, 8, 9]
+    for dims in [(10, 0, 3), (10, 2, -1), (10, 3, 4)]:
+        with pytest.raises(ValueError, match="Strips"):
+            sample_rows(*dims)
+    req = replace(request_ch1, hours=1)
+    path, _ = case(tmp_path, req)
+    api = Forecast.from_config(path, output={"block_points": 2, "interval_minutes": 60})
+    api.prepare()
+    with pytest.raises(ValueError, match="block size"):
+        trial(api, req.model, req.cycle, strips=3, width=1)
+    result = trial(api, req.model, req.cycle, strips=2, width=1)
+    assert not list(api.config.output.path.iterdir())
+    saved = api.run(req.model, req.cycle)
+    state = np.load(saved.path / "state.npy", allow_pickle=False)
+    assert result["state"] == hashlib.sha256(state.tobytes()).hexdigest()
+    hashes = api.benchmark_compute(req.model, req.cycle)["field_sha256"]
+    assert result["fields"] == len(hashes)
+    assert (
+        result["digest"]
+        == hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+    )

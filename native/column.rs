@@ -44,7 +44,8 @@ impl Run<'_> {
         sun: &[f64],
         mat: &[f64],
         out: &mut [f64],
-    ) {
+    ) -> bool {
+        let times = out.len() / OUTPUT;
         let [
             mut t,
             mut a,
@@ -210,12 +211,20 @@ impl Run<'_> {
                 acc[..STATE].copy_from_slice(&[t, a, b, d, w, i, f, snow, salt, age, skin]);
                 acc[30] = P::freezing(w, salt);
                 acc[31] = density;
-                let pos = k / self.stride * OUTPUT;
-                out[pos..pos + OUTPUT].copy_from_slice(&acc);
+                // Check the entire row while it is still contiguous. Each field's
+                // time series then occupies one contiguous slice for readers.
+                if !crate::valid_output(&acc) {
+                    return false;
+                }
+                let pos = k / self.stride;
+                for (field, value) in acc.iter().enumerate() {
+                    out[field * times + pos] = *value;
+                }
                 acc.fill(0.);
             }
         }
         state.copy_from_slice(&[t, a, b, d, w, i, f, snow, salt, age, skin]);
+        true
     }
 }
 

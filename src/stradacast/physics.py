@@ -1,5 +1,6 @@
 """Contiguous batch adapter to the native road column model."""
 
+from collections.abc import Callable
 from datetime import datetime
 from typing import Protocol
 
@@ -137,7 +138,43 @@ class ColumnModel:
         minutes: int,
         threads: int,
     ) -> tuple[xr.Dataset, np.ndarray]:
-        cfg = self.cfg
+        batch = _ColumnBatch(self, forcing, points, minutes, threads)
+        return batch.run(scenario, initial)
+
+
+def bind_scenarios(
+    model: Model,
+    forcing: xr.Dataset,
+    points: gp.GeoDataFrame,
+    minutes: int,
+    threads: int,
+) -> Callable[[Scenario, np.ndarray | None], tuple[xr.Dataset, np.ndarray]]:
+    """Prepare one block and cycle. Respect simulate overrides in custom models."""
+    if type(model) is ColumnModel:
+        return _ColumnBatch(model, forcing, points, minutes, threads).run
+
+    def run(scenario: Scenario, initial: np.ndarray | None):
+        return model.simulate(forcing, points, scenario, initial, minutes, threads)
+
+    return run
+
+
+class _ColumnBatch:
+    """Inputs shared only across scenarios of the same spatial block and cycle."""
+
+    def __init__(
+        self,
+        model: ColumnModel,
+        forcing: xr.Dataset,
+        points: gp.GeoDataFrame,
+        minutes: int,
+        threads: int,
+    ):
+        self.model = model
+        self.forcing = forcing
+        self.minutes = minutes
+        self.threads = threads
+        cfg = model.cfg
         start = datetime.fromisoformat(forcing.attrs["cycle"])
         n, m, h = (forcing.sizes[d] for d in ("sample", "member", "hour"))
         if not np.array_equal(forcing["sample"].values, points.sample_id):
@@ -146,6 +183,32 @@ class ColumnModel:
             raise ValueError("Unsupported cadence")
         dt = cfg.step_seconds
         kt = (h - 1) * 60 // minutes
+        met = np.empty((n, m, h, len(MET) + 1), dtype=float)
+        for j, k in enumerate(MET):
+            met[..., j] = forcing[k].values
+        met[..., 7] += forcing.reflected.values
+        met[:, :, 0, 4:9] = 0
+        hour = (start.hour + np.arange(h) - 1) % 24
+        met[..., -1] = np.where((hour >= 5) & (hour < 20), 1.0, 0.15)
+        if not np.isfinite(met).all():
+            raise SimulationError("Nonfinite required forcing")
+        self.beam = np.ascontiguousarray(forcing.beam_factor.values, dtype=float)
+        deck = points.structure.to_numpy() == "bridge"
+        normal = parameters(getattr(cfg, cfg.material), cfg.material == "deck", dt)
+        self.materials = np.where(deck[:, None], parameters(cfg.deck, True, dt), normal)
+        self.times = np.datetime64(start.replace(tzinfo=None), "ns") + np.arange(
+            1, kt + 1
+        ) * np.timedelta64(minutes, "m")
+        self.start = start
+        self.met = met.reshape(n * m, h, -1)
+        self.points = points
+
+    def run(
+        self, scenario: Scenario, initial: np.ndarray | None
+    ) -> tuple[xr.Dataset, np.ndarray]:
+        cfg = self.model.cfg
+        forcing = self.forcing
+        n, m, h = (forcing.sizes[d] for d in ("sample", "member", "hour"))
         state = (
             cold_start(forcing)
             if initial is None
@@ -157,59 +220,47 @@ class ColumnModel:
             or np.any(state[..., 4:10] < 0)
         ):
             raise ValueError("Invalid initial road state")
-        met = np.zeros((n, m, h, len(MET) + 1), dtype=float)
-        for j, k in enumerate(MET):
-            met[..., j] = forcing[k].values
-        met[..., 7] += forcing.reflected.values
-        met[:, :, 0, 4:9] = 0
-        hour = (start.hour + np.arange(h) - 1) % 24
-        met[..., -1] = np.where((hour >= 5) & (hour < 20), 1.0, 0.15)
-        if not np.isfinite(met).all():
-            raise SimulationError("Nonfinite required forcing")
-        beam = np.ascontiguousarray(forcing.beam_factor.values, dtype=float)
-        actions = schedule(cfg, scenario, start, h - 1)
-        deck = points.structure.to_numpy() == "bridge"
-        normal = parameters(getattr(cfg, cfg.material), cfg.material == "deck", dt)
-        materials = np.where(deck[:, None], parameters(cfg.deck, True, dt), normal)
+        actions = schedule(cfg, scenario, self.start, h - 1)
+        materials = self.materials.copy()
         if scenario != "natural":
             materials[:, -1] = np.where(
-                points.category.isin(
+                self.points.category.isin(
                     ["Autobahn", "Autostrasse", "10m Strasse", "8m Strasse"]
                 ),
                 1.5,
                 0.6,
             )
-        results = np.empty((n * m, kt, len(OUTPUT)))
-        valid = _core.advance(
+        kt = len(self.times)
+        results = np.empty((n * m, len(OUTPUT), kt))
+        valid = _core.advance_fields(
             state.reshape(n * m, -1),
-            met.reshape(n * m, h, -1),
-            beam,
+            self.met,
+            self.beam,
             materials,
             actions,
             results,
-            dt,
-            minutes * 60 // dt,
-            threads,
+            cfg.step_seconds,
+            self.minutes * 60 // cfg.step_seconds,
+            self.threads,
         )
         if not valid:
             raise SimulationError(
                 "Nonphysical store, nonfinite result or excessive balance residual"
             )
-        raw = results.reshape(n, m, kt, -1)
-        times = np.datetime64(start.replace(tzinfo=None), "ns") + np.arange(
-            1, kt + 1
-        ) * np.timedelta64(minutes, "m")
+        raw = results.reshape(n, m, len(OUTPUT), kt)
         ds = xr.Dataset(
-            {k: (DIMS, raw[..., j]) for j, k in enumerate(OUTPUT)},
+            {k: (DIMS, raw[:, :, j, :]) for j, k in enumerate(OUTPUT)},
             coords={
                 "sample": forcing["sample"],
                 "member": forcing.member,
-                "time": times,
+                "time": self.times,
             },
         )
         ds["process"] = ds.process.astype("uint8")
         ds["retention_capacity"] = ("sample", materials[:, 10])
         ds.attrs.update(
-            model_version=self.version, scenario=scenario, interval_minutes=minutes
+            model_version=self.model.version,
+            scenario=scenario,
+            interval_minutes=self.minutes,
         )
         return ds, state

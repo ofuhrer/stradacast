@@ -217,3 +217,61 @@ def test_sharing_static_inputs_preserves_every_member_and_site():
             solo, state = solve(f.isel(one), p.iloc[[i]])
             xr.testing.assert_identical(together.isel(one), solo)
             np.testing.assert_array_equal(final[i, j], state[0, 0])
+
+
+def test_shared_weather_preserves_independent_scenarios():
+    from stradacast.config import SCENARIOS
+    from stradacast.physics import bind_scenarios
+
+    f, p = setup(-2.0, hours=3, solid=0.4, rain=0.1)
+    cfg = Physics(
+        actions=(
+            Action(
+                time=datetime(2026, 1, 1, 1, tzinfo=UTC),
+                salt_g_m2=12,
+                plough_fraction=0.7,
+            ),
+        )
+    )
+    before = f.copy(deep=True)
+    initial = cold_start(f)
+    initial[..., 4] = 0.08
+    old = initial.copy()
+    run = bind_scenarios(ColumnModel(cfg), f, p, 10, 2)
+    for scenario in (*reversed(SCENARIOS), "natural", "winter_maintenance"):
+        ds, state = run(scenario, initial)
+        direct, separate = solve(f, p, cfg, initial, scenario, cadence=10)
+        xr.testing.assert_identical(ds, direct)
+        np.testing.assert_array_equal(state, separate)
+        assert not np.shares_memory(initial, state)
+    xr.testing.assert_identical(f, before)
+    np.testing.assert_array_equal(initial, old)
+
+
+def test_model_subclass_keeps_its_simulation_hook():
+    from stradacast.physics import bind_scenarios
+
+    class Custom(ColumnModel):
+        def simulate(self, forcing, points, scenario, initial, minutes, threads):
+            result, state = super().simulate(
+                forcing, points, scenario, initial, minutes, threads
+            )
+            result.attrs["custom"] = (scenario, minutes, threads)
+            return result, state
+
+    f, p = setup()
+    run = bind_scenarios(Custom(Physics()), f, p, 30, 2)
+    assert run("natural", None)[0].attrs["custom"] == ("natural", 30, 2)
+
+
+def test_equal_field_and_time_dimensions_match_hourly_restarts():
+    # 32 fields and 32 slots can hide an axis swap in a shape check.
+    f, p = setup(-3.0, hours=8, solid=0.5)
+    ds, final = solve(f, p, cadence=15, threads=2)
+    state = None
+    for hour in range(8):
+        one, state = solve(
+            *setup(-3.0, hours=1, begin=hour, solid=0.5), state=state, cadence=15
+        )
+        xr.testing.assert_identical(ds.isel(time=slice(4 * hour, 4 * hour + 4)), one)
+    np.testing.assert_array_equal(final, state)

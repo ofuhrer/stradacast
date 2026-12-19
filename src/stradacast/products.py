@@ -202,9 +202,12 @@ def classify(
     for name in ("salt", "salt_added", "salt_removed"):
         if name in fields:
             x[name] = road[name] * 1000
-    for name in x.data_vars:
-        if name not in ("state", "conditions"):
-            x[name] = x[name].where(valid, 0 if name in CODES else np.nan)
+    if not valid.all():
+        for name, field in x.data_vars.items():
+            if name not in ("state", "conditions"):
+                field.data = np.where(
+                    valid, field.values, 0 if name in CODES else np.nan
+                )
     return x
 
 
@@ -221,25 +224,32 @@ def weather_products(
     for name, arr in forcing.data_vars.items():
         if arr.dims != ("sample", "member", "hour"):
             continue
+        # Derive wind diagnostics once from the output components below.
+        if name in ("wind_speed", "wind_direction", "crosswind"):
+            continue
         v = arr.values
-        y = v[..., hi]
-        if name in (
+        if ratio == 1 and name != "direct":
+            # Every hourly endpoint already exists. Avoid advanced indexing
+            # and allocating two interpolants for each meteorological field.
+            y = v[..., 1:]
+        elif name in (
             "precipitation",
             "rain",
             "solid",
             "unresolved",
             "precipitation_residual",
         ):
-            y = y / ratio
+            y = v[..., hi] / ratio
         elif name == "direct":
-            y = y * forcing.beam_factor.values.reshape(
+            y = v[..., hi] * forcing.beam_factor.values.reshape(
                 len(supported), 1, len(hi), -1
             ).mean(axis=-1)
-        elif name not in INTERVAL:
-            if name in ("snowfall_limit", "snowfall_limit_flag"):
-                y = v[..., np.where(fraction < 0.5, hi - 1, hi)]
-            else:
-                y = v[..., hi - 1] * (1 - fraction) + y * fraction
+        elif name in INTERVAL:
+            y = v[..., hi]
+        elif name in ("snowfall_limit", "snowfall_limit_flag"):
+            y = v[..., np.where(fraction < 0.5, hi - 1, hi)]
+        else:
+            y = v[..., hi - 1] * (1 - fraction) + v[..., hi] * fraction
         out[name] = (DIMS, y)
     out["precipitation_intensity"] = out.precipitation * ratio
     out["wind_speed"] = np.hypot(out.wind_u, out.wind_v)
@@ -252,10 +262,11 @@ def weather_products(
     ).where(out.wind_speed >= 0.1)
     flags = forcing.sun.values[:, minutes // 5 - 1 :: minutes // 5]
     out["sun"] = (DIMS, np.broadcast_to(flags[:, None, :], out.wind_speed.shape))
-    for name in out.data_vars:
-        out[name] = out[name].where(
-            supported[:, None, None], 255 if name in CODES else np.nan
-        )
+    if not supported.all():
+        for name, field in out.data_vars.items():
+            field.data = np.where(
+                supported[:, None, None], field.values, 255 if name in CODES else np.nan
+            )
     return out
 
 

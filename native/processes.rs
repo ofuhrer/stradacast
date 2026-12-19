@@ -217,7 +217,7 @@ mod tests {
             stride: 1,
             schedule: &[0., 0.],
         };
-        run.advance::<P>(&mut state, &weather.repeat(2), &[1.], &material, &mut out);
+        assert!(run.advance::<P>(&mut state, &weather.repeat(2), &[1.], &material, &mut out));
         out
     }
 

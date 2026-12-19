@@ -160,3 +160,18 @@ def test_requested_road_fields_and_hidden_predicates():
     assert set(select(selected, options, ok)["members"]) == {"state"}
     weather = Output(variables=("air_temperature",))
     assert select(classify(x, ok, road_fields(weather)), weather, ok) == {}
+
+
+def test_product_masks_do_not_change_input_data_or_storage_types():
+    road = raw()
+    road.water[:] = 0.75
+    road.process[:] = 3
+    before = road.copy(deep=True)
+    unmasked = classify(road, np.array([True, True]))
+    masked = classify(road, np.array([False, True]))
+    xr.testing.assert_identical(before, road)
+    for field in masked.data_vars:
+        assert masked[field].dtype == unmasked[field].dtype
+        xr.testing.assert_identical(masked[field][1], unmasked[field][1])
+    assert masked.process[0].max() == 0
+    assert np.isnan(masked.water[0]).all()

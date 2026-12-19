@@ -3,7 +3,7 @@ import numpy as np
 MODEL_VERSION: str
 STATE_VERSION: int
 
-def advance(
+def advance_fields(
     state: np.ndarray,
     forcing: np.ndarray,
     sun: np.ndarray,

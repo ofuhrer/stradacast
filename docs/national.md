@@ -285,3 +285,47 @@ Using the [open-sky browser setup](#browser-access-to-the-national-output), Chro
 | CH2 | 8,192 × 2 | 2.81 MB | 1.90 MB |
 
 For CH2, append `--chunks 8192 2 --compression zstd` to the staged viewport read command. Substitute the row and hour counts above and `--compression gzip` to repeat the other cases. Zstandard reduced transfer size in every case. Browser setup took longer, and only the 24-hour CH2 case showed a faster first frame on localhost. Test the target browser and network before choosing a layout.
+
+## Full-horizon block trials
+
+On 32 physical Linux cores, reusing weather across scenarios and changing the in-memory field layout reduced the mean time for computation and hashing by **25.8% for CH1** and **27.9% for CH2** in this sample. Each measurement covers one spatial batch with the complete forecast horizon. It excludes validation, input decoding, file writes and publication. The national timing results above remain the evidence for both runtime targets.
+
+| Configuration | CH1, 8,192 road samples | CH2, 4,096 road samples |
+|---|---:|---:|
+| Original | 8.90 and 8.73 s | 29.43 and 29.74 s |
+| Shared weather and revised product calculation | 7.50 and 7.34 s | 24.99 and 25.33 s |
+| Also group each field by time within the native trajectory | 6.55 and 6.55 s | 21.31 and 21.37 s |
+
+[Recorded timings and digests](evidence/block-trial.json) follow the execution order. The driver ran the three variants in table order, then reversed that order in the same process. The starting point was [5809d4b](https://github.com/ofuhrer/stradacast/tree/5809d4b). All six executions per model gave identical SHA-256 hashes for each of the 122 fields at storage precision and for the double-precision restart array. The Rust solver checks the same physical limits before storing a row. Hourly products reuse the endpoints. Wind diagnostics are calculated after selecting or interpolating the components. Custom models still receive separate simulation calls for each scenario.
+
+After the three-way comparison, the final implementation moved scenario setup into a helper to keep the orchestration independent of model internals. A separate Linux run with the [block trial tool](../tools/block_trial.py) confirmed all 122 field digests and the restart on both models. It took 7.16 s for CH1 and 22.58 s for CH2. These confirmation runs are separate from the paired timings above.
+
+### Sampling and reproduction
+
+The input was the 18 December 2026 06 UTC terrain-aware experiment with preceding-cycle restarts, all members, four scenarios and maintenance actions. The sample comprises 16 contiguous strips evenly spaced in the latitude-sorted network. CH1 included 160 bridge and 69 masked samples. CH2 included 80 bridge and 33 masked samples. The trial used the projected weather for the same grid and road mapping, with the mapping checked against the restart contract. Spatial sampling limits how well these numbers describe other road and weather conditions.
+
+From the [national plans](#reproduction), prepare the surface networks and seeds and retain weather inputs. Run the commands below from a source checkout with its own matching native extension installed. The helper uses the configured loader, checks the restart and outputs digests without publishing forecast arrays. For comparison with an older checkout, copy the helper into its tools directory.
+
+```sh
+python tools/benchmark_plan.py ch1 surface 2026-12-18 > trial/surface-ch1-run.toml
+python tools/benchmark_plan.py ch2 surface 2026-12-18 > trial/surface-ch2-run.toml
+python tools/block_trial.py --config trial/surface-ch1-run.toml --model ch1 \
+  --init-time 2026-12-18T06:00Z --width 512 --threads 32
+python tools/block_trial.py --config trial/surface-ch2-run.toml --model ch2 \
+  --init-time 2026-12-18T06:00Z --width 256 --threads 32
+```
+
+### Regional Mac check
+
+On the Apple M1 the same cycle drove 10 hours on the 10,175-sample regional network with all 11 members, four scenarios, a cold start, a 10 g/m² salt application at 09 UTC and a plough fraction of 0.8 at 14 UTC. Each forecast used six threads and Zstandard level 1. The full export and checkpoint were read back. The 139 decoded arrays including coordinates and the restart matched across all four runs.
+
+| Measurement | Original | Revised |
+|---|---:|---:|
+| Road and weather products combined | 1.44 and 1.41 s | 0.71 and 0.71 s |
+| Simulation including weather packing | 5.83 and 5.57 s | 5.85 and 6.03 s |
+| Input decoding | 0.22 and 0.22 s | 7.80 and 4.27 s |
+| Complete API run | 10.90 and 10.22 s | 17.35 and 13.95 s |
+
+The first four Mac runs mapped previously extracted weather cells separately for each message. The revised runs were slower overall. Most of the difference came from the unchanged decoding stage. The test cannot establish why that stage varied or predict a speedup on another Mac.
+
+To isolate input handling, four more runs reversed the order and loaded the same extracted weather into read-only memory buffers during validation. The resulting API times were 10.99 and 10.11 seconds for the revised code and 10.82 and 10.80 seconds for the original. All field, coordinate and restart hashes matched the earlier runs. With this input path the speed difference was small. The packaged persistent cell cache already shares one read-only file mapping across leads and members.

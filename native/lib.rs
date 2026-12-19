@@ -10,7 +10,7 @@ use rayon::prelude::*;
 
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-fn advance(
+fn advance_fields(
     py: Python<'_>,
     mut state: PyReadwriteArray2<'_, f64>,
     forcing: PyReadonlyArray3<'_, f64>,
@@ -43,7 +43,7 @@ fn advance(
         || sun.shape() != [samples, hours * 12]
         || actions.shape() != [count, 2]
         || materials.shape() != [samples, MATERIAL]
-        || output.shape() != [n, count / stride, OUTPUT]
+        || output.shape() != [n, OUTPUT, count / stride]
         || !state.is_c_contiguous()
         || !forcing.is_c_contiguous()
         || !sun.is_c_contiguous()
@@ -86,8 +86,7 @@ fn advance(
                         &beam[sun_at..sun_at + hours * 12],
                         &params[material_at..material_at + MATERIAL],
                         out,
-                    );
-                    out.chunks_exact(OUTPUT).all(valid_output)
+                    )
                 })
         })
     }))
@@ -121,6 +120,6 @@ fn check_every_output_and_balance_limit() {
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("MODEL_VERSION", Active::VERSION)?;
     m.add("STATE_VERSION", 1)?;
-    m.add_function(wrap_pyfunction!(advance, m)?)?;
+    m.add_function(wrap_pyfunction!(advance_fields, m)?)?;
     Ok(())
 }

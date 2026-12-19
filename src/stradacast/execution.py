@@ -26,7 +26,7 @@ from .geography import grid_map
 from .grib import Request
 from .metadata import quality
 from .ogd import checksum
-from .physics import STATE, ColumnModel, Model, parameters
+from .physics import STATE, ColumnModel, Model, bind_scenarios, parameters
 from .products import (
     FLAGS,
     PROCESSES,
@@ -258,16 +258,14 @@ def _write_batch(
         native = c.read(region)
         forcing = downscale(native, points, cells)
         times["downscaling"] += perf_counter() - mark
+        mark = perf_counter()
+        simulate = bind_scenarios(
+            model, forcing, points, output.interval_minutes, workers
+        )
+        times["simulation"] += perf_counter() - mark
         for j, scenario in enumerate(config.execution.scenarios):
             mark = perf_counter()
-            road, states[j] = model.simulate(
-                forcing,
-                points,
-                scenario,
-                states[j],
-                output.interval_minutes,
-                workers,
-            )
+            road, states[j] = simulate(scenario, states[j])
             if not np.array_equal(
                 road.member.values, c.request.members
             ) or not np.array_equal(road["sample"].values, points.sample_id):
@@ -307,6 +305,7 @@ def _write_batch(
                 events = event_products(fields, output)
                 times["selection_and_statistics"] += perf_counter() - mark
                 write(f"{scenario}/events", start, events)
+        del simulate  # Release packed weather before decoding the next cycle.
 
 
 def _disk_plan(
