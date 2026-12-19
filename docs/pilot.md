@@ -95,3 +95,19 @@ The [paired Mac trial](evidence/road-products.json) used the 10,175-sample terra
 | Full standard | 1.715 | 1.020 | 122 |
 
 All selected road arrays were identical before storage rounding. Separate compute-only runs with the earlier and current implementation produced identical field hashes in storage precision. These measurements apply to the road product stage in this single case. They do not measure end-to-end speedup.
+
+## Masking native road samples
+
+The native solver checks that every emitted value is finite. On the forecast path, the executor can use that guarantee and mask unsupported rows directly in each new scenario buffer. Releasing the scenario’s output views before starting the next scenario also reduces peak memory. Direct callers of `classify` and custom models keep the full missing-value checks and control of their input buffers. The restart is separate from the masked fields.
+
+The [paired Mac runs](evidence/road-masking.json) used the same 10,175-sample regional CH1 case with 44 masked samples. Each run covered ten hourly endpoints, 11 members and four scenarios from 18 December 2026 at 06 UTC. We used six threads, 2,048-sample batches, six-hour time chunks, Zstandard and a checkpoint. Each profile ran in four fresh processes, first the [previous implementation](https://github.com/ofuhrer/stradacast/tree/ce0bbd8ff8b21ac10f82ed623e8ef6f1c075737d) then the revised one, then the same pair in reverse order. Peak memory is the process high-water mark through publication in decimal MB.
+
+| Export | Road products before, s | Road products after, s | Mean time saved in this stage | Peak MB before | Peak MB after |
+|---|---:|---:|---:|---:|---:|
+| Full | 0.487, 0.489 | 0.284, 0.286 | 41.6% | 564, 620 | 505, 503 |
+| Seven road fields | 0.238, 0.241 | 0.142, 0.141 | 41.0% | 500, 502 | 439, 439 |
+| State and conditions | 0.159, 0.159 | 0.104, 0.113 | 31.5% | 493, 494 | 435, 435 |
+
+Readback verified every entry in each checksum list. The lists, all stored data and coordinate arrays (139, 54 and 34 respectively), and restart digests matched within each profile. All 12 runs shared one restart digest.
+
+The complete forecast timings were mixed. The full runs took 8.46 and 8.42 s before the change and 8.18 and 13.18 s after it. Decoding in the slowest run took 5.25 s compared with 0.22 to 0.25 s in the other three. The [national timings](national.md#revised-national-runs) predate this change. The regional measurements establish a reduction in the road product stage only.

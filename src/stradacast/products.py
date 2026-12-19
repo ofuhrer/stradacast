@@ -151,20 +151,29 @@ def classify(
     road: xr.Dataset,
     supported: np.ndarray,
     fields: frozenset[str] = ROAD_FIELDS,
+    *,
+    _owned_native: bool = False,
 ) -> xr.Dataset:
-    """Apply display precedence and mask selected fields before reduction."""
+    """Apply display precedence and mask selected fields before reduction.
+
+    Only the executor can surrender a fresh ColumnModel result. The native
+    integrator checks every emitted value before writing its private buffer.
+    Public callers and plugins retain ownership and may have missing data.
+    """
     # Keep the coordinates even when only weather variables were requested.
     x = road.drop_vars([k for k in road.data_vars if k not in fields])
     if not fields:
         return x
     film = road.water.values
-    valid = supported[:, None, None] & np.isfinite(
-        film
-        + road.surface_temperature.values
-        + road.ice.values
-        + road.snow.values
-        + road.frost.values
-    )
+    valid = supported[:, None, None]
+    if not _owned_native:
+        valid = valid & np.isfinite(
+            film
+            + road.surface_temperature.values
+            + road.ice.values
+            + road.snow.values
+            + road.frost.values
+        )
     if fields.intersection(("state", "conditions")):
         frost = road.frost.values >= 0.01
         ice = road.ice.values >= 0.01
@@ -181,7 +190,7 @@ def classify(
             )
             x["state"] = (DIMS, state)
         if "conditions" in fields:
-            bits = np.zeros_like(valid, dtype="u1")
+            bits = np.zeros(film.shape, dtype="u1")
             for j, flag in enumerate((damp, wet, standing, frost, ice, snow, slush)):
                 bits |= flag.astype("u1") << j
             x["conditions"] = (DIMS, np.where(valid, bits, 0))
@@ -205,9 +214,11 @@ def classify(
     if not valid.all():
         for name, field in x.data_vars.items():
             if name not in ("state", "conditions"):
-                field.data = np.where(
-                    valid, field.values, 0 if name in CODES else np.nan
-                )
+                fill = 0 if name in CODES else np.nan
+                if _owned_native:
+                    field.values[~supported] = fill
+                else:
+                    field.data = np.where(valid, field.values, fill)
     return x
 
 

@@ -273,3 +273,45 @@ def test_road_cell_cache_is_scoped(request_ch1, tmp_path):
         Forecast(Config(weather=weather), loader=Directory())
     with pytest.raises(ValueError, match="prepared network"), inputs(req, weather):
         pytest.fail("unprojected low-level download")
+
+
+def test_executor_respects_read_only_model_with_missing_output(
+    tmp_path, gribs, request_ch1
+):
+    from stradacast.config import Config
+
+    class ExternalModel(ColumnModel):
+        version = "read-only-test"
+
+        def simulate(self, *args):
+            road, state = super().simulate(*args)
+            road.water.values[0, 0, 0] = np.nan
+            for field in road.data_vars.values():
+                field.values.flags.writeable = False
+            self.original = road
+            return road, state
+
+    config = Config.model_validate(
+        dict(
+            cache=tmp_path / "cache",
+            geography=dict(
+                network=tmp_path / "network",
+                exposure="open",
+                points=[dict(id="road", lon=9.45, lat=47.1, elevation=480)],
+            ),
+            weather=dict(loader="directory", path=gribs.parent, pattern=gribs.name),
+            execution=dict(hours=2, control=True, scenarios=["natural"]),
+            output=dict(
+                path=tmp_path / "output", interval_minutes=60, products="members"
+            ),
+        )
+    )
+    model = ExternalModel(config.physics)
+    api = Forecast(config, model=model)
+    api.prepare()
+    result = api.run("ch1", request_ch1.cycle)
+    with result.open("natural/members") as out:
+        assert out.state.values[0, 0, 0] == 0
+        assert out.state.values[0, 0, 1] > 0
+        assert np.isnan(out.surface_temperature.values[0, 0, 0])
+    assert np.isfinite(model.original.surface_temperature.values).all()

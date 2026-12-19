@@ -275,3 +275,24 @@ def test_equal_field_and_time_dimensions_match_hourly_restarts():
         )
         xr.testing.assert_identical(ds.isel(time=slice(4 * hour, 4 * hour + 4)), one)
     np.testing.assert_array_equal(final, state)
+
+
+@pytest.mark.parametrize("minutes", [10, 15, 30, 60])
+def test_owned_products_match_public_classification_without_masking_restart(minutes):
+    from stradacast.products import ROAD_FIELDS, classify
+
+    forcing, points = setup(t=-1.5, hours=2, solid=0.6)
+    for mask in ([False, True], [False, False], [True, True]):
+        supported = np.array(mask)
+        for fields in (ROAD_FIELDS, frozenset({"state", "conditions"})):
+            road, state = solve(forcing, points, cadence=minutes)
+            original = state.copy()
+            expected = classify(road.copy(deep=True), supported, fields)
+            actual = classify(road, supported, fields, _owned_native=True)
+            xr.testing.assert_identical(actual, expected)
+            for name in fields:
+                assert actual[name].dtype == expected[name].dtype
+            np.testing.assert_array_equal(state, original)
+            if "water" in fields:
+                assert np.shares_memory(actual.water.values, road.water.values)
+                assert np.isfinite(state).all()

@@ -2,6 +2,7 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Mask unsupported samples in the native model’s own output buffer. [Regional checks](docs/pilot.md#masking-native-road-samples) found lower memory use with identical stored arrays and restart files. Public classification calls and custom model outputs keep their original inputs.
 - Compress and hash independent Zarr chunks in parallel within a spatial batch. Keep the existing byte order, data types and codec options. Sensor installation changes are now tracked in the separate verification workflow.
 - Reuse packed weather across scenarios and store each variable’s time series contiguously in the native batch. Rebuild the extension with the Python code. The private native function changed to `advance_fields`. The Python model interface, checkpoint format and exported array dimensions are unchanged. See the [full-horizon block trials](docs/national.md#full-horizon-block-trials).
 - Added lossless Zstandard compression for forecast arrays with `output.compression = "zstd"`. Gzip remains the default. The [writer and browser comparisons](docs/national.md#compression-comparison) include read-back checks.
