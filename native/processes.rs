@@ -3,7 +3,23 @@
 pub(crate) const FREEZE: f64 = 334000.;
 const CP: f64 = 1005.;
 const SIGMA: f64 = 5.670374419e-8;
+const DEPRESSION: f64 = 63.65;
+const EUTECTIC_LIMIT: f64 = 21.1;
+const MIN_LIQUID: f64 = 1e-12;
 pub(crate) const LV: f64 = 2.50e6;
+
+/// Keep the rounding sequence of the original mass-transfer midpoints.
+fn bisect((mut lo, mut hi): (f64, f64), steps: usize, below: impl Fn(f64) -> bool) -> (f64, f64) {
+    for _ in 0..steps {
+        let mid = (lo + hi) * 0.5;
+        if below(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    (lo, hi)
+}
 
 pub(crate) struct SnowProperties {
     pub alb: f64,
@@ -18,6 +34,13 @@ pub(crate) trait Processes {
 
     /// Snow water equivalent and age (s) to albedo, kg/m³ and m² K/W.
     fn snow_properties(snow: f64, age: f64, albedo: f64) -> SnowProperties {
+        if snow == 0. && age == 0. {
+            return SnowProperties {
+                alb: albedo,
+                density: 100.,
+                resistance: 0.,
+            };
+        }
         let coverage = (snow / 2.).min(1.);
         let alb = albedo + coverage * (0.55 + 0.25 * (-age / 172800.).exp() - albedo);
         let density = 100. + 250. * (1. - (-age / 172800.).exp());
@@ -88,10 +111,20 @@ pub(crate) trait Processes {
         if s <= 0. {
             0.
         } else {
-            -(63.65 * s / w.max(1e-12)).min(21.1)
+            -(DEPRESSION * s / w.max(MIN_LIQUID)).min(EUTECTIC_LIMIT)
         }
     }
+    /// Optional estimate for a monotone brine residual. Custom laws default
+    /// to evaluating every bisection step directly.
+    fn phase_hint(_t: f64, _c: f64, _water: f64, _salt: f64) -> Option<f64> {
+        None
+    }
     fn adjust(t: f64, c: f64, water: f64, solid: f64, salt: f64) -> (f64, f64) {
+        // With no transferable mass the temperature is unchanged. Keep the
+        // original arithmetic at zero to preserve the sign of zero.
+        if water == 0. && solid == 0. && t != 0. {
+            return (0., t);
+        }
         // Positive transfer melts solid. A brine becomes less concentrated as it melts.
         if salt == 0. {
             let required = t * c / FREEZE;
@@ -110,15 +143,20 @@ pub(crate) trait Processes {
         if residual(solid) >= 0. {
             return (solid, t - solid * FREEZE / c);
         }
-        let (mut lo, mut hi) = (-water, solid);
-        for _ in 0..48 {
-            let mid = (lo + hi) * 0.5;
-            if residual(mid) > 0. {
-                lo = mid;
-            } else {
-                hi = mid;
+        let mut interval = (-water, solid);
+        // Propose the very same dyadic subinterval that bisection would reach.
+        // The residual is nonincreasing. Checking both endpoints certifies every
+        // proposed branch, including the strict comparison at a zero residual.
+        const PROPOSE: usize = 42;
+        let mut remaining = 48;
+        if let Some(hint) = Self::phase_hint(t, c, water, salt) {
+            let (left, right) = bisect(interval, PROPOSE, |mid| mid < hint);
+            if residual(left) > 0. && residual(right) <= 0. {
+                interval = (left, right);
+                remaining -= PROPOSE;
             }
         }
+        let (lo, hi) = bisect(interval, remaining, |mid| residual(mid) > 0.);
         let change = 0.5 * (lo + hi);
         (change, t - change * FREEZE / c)
     }
@@ -127,6 +165,22 @@ pub(crate) trait Processes {
 pub(crate) struct Reference;
 impl Processes for Reference {
     const VERSION: &'static str = "column-2";
+
+    fn phase_hint(t: f64, c: f64, water: f64, salt: f64) -> Option<f64> {
+        // For final liquid y = water + change solve a*y² - b*y - d = 0.
+        // Use the positive root, avoiding cancellation when b is negative.
+        let a = FREEZE / c;
+        let b = t + a * water;
+        let d = DEPRESSION * salt;
+        let root = (b * b + 4. * a * d).sqrt();
+        let liquid = if b >= 0. {
+            (b + root) / (2. * a)
+        } else {
+            2. * d / (root - b)
+        };
+        let capped = (t + (d / MIN_LIQUID).min(EUTECTIC_LIMIT)) / a;
+        Some((liquid - water).min(capped))
+    }
 }
 
 pub(crate) type Active = Reference;
@@ -190,6 +244,49 @@ mod tests {
         const VERSION: &'static str = "test-no-traffic-heat";
         fn traffic_heat(_: f64) -> f64 {
             0.
+        }
+    }
+
+    #[test]
+    fn brine_proposal_and_fallback_match_all_48_decisions() {
+        struct Direct;
+        impl Processes for Direct {
+            const VERSION: &'static str = "direct";
+        }
+        struct BadHint;
+        impl Processes for BadHint {
+            const VERSION: &'static str = "wrong-endpoint";
+            fn phase_hint(t: f64, _: f64, _: f64, _: f64) -> Option<f64> {
+                Some(if t < -1. { -1e6 } else { 1e6 })
+            }
+        }
+        // Include exact midpoint roots, adjacent temperatures, sub-film
+        // amounts, both concentration limits and depleted stores.
+        for water in [0., 1e-14, 1e-12, 1e-6, 0.1, 1., 3.] {
+            for solid in [0., 1e-14, 0.01, 1., 100.] {
+                for salt in [1e-17, 1e-12, 1e-4, 0.01, 0.5] {
+                    let tf = Reference::freezing(water, salt);
+                    for c in [16000., 50000., 123456.] {
+                        for t in [
+                            -30.,
+                            -21.1,
+                            -7.,
+                            -0.1,
+                            -0.,
+                            0.,
+                            3.,
+                            tf.next_down(),
+                            tf,
+                            tf.next_up(),
+                        ] {
+                            let args = |(x, temp): (f64, f64)| (x.to_bits(), temp.to_bits());
+                            let expected = args(Direct::adjust(t, c, water, solid, salt));
+                            assert_eq!(args(Reference::adjust(t, c, water, solid, salt)), expected);
+                            assert_eq!(args(BadHint::adjust(t, c, water, solid, salt)), expected);
+                        }
+                    }
+                }
+            }
         }
     }
 

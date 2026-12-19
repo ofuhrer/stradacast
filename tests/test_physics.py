@@ -84,6 +84,24 @@ def test_dew_frost():
         assert ds[kind].max() > 0
 
 
+def test_evaporation_on_dry_salted_road_and_first_wetting():
+    f, p = setup(15.0, hours=2, specific_humidity=0.001)
+    initial = cold_start(f)
+    initial[..., 8] = 0.01
+    f.rain.values[..., 2] = 0.8
+    ds, _ = solve(f, p, state=initial, cadence=10)
+    dry = ds.isel(time=slice(6))
+    for name in ("latent_heat", "vapour_transfer", "water", "ice", "snow", "frost"):
+        assert (dry[name] == 0).all()
+    assert (dry.snow_density == 100).all()
+    assert (dry.salt == 0.01).all()
+    assert (ds.vapour_transfer.isel(time=6) < 0).all()
+    # Even a trace left by an earlier cycle must participate in evaporation.
+    initial[..., 4] = 1e-14
+    trace, _ = solve(f, p, state=initial, cadence=10)
+    assert (trace.vapour_transfer.isel(time=0) == -1e-14).all()
+
+
 def test_snow_and_maintenance_restart():
     action = Action(
         time=datetime(2026, 1, 1, 1, tzinfo=UTC), salt_g_m2=15, plough_fraction=0.7

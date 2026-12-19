@@ -402,3 +402,42 @@ Serialization accounted for the largest measured decrease, from 1,267 to 171 s f
 Use the terrain-aware network and the preceding restart for 18 December 2026 at 06 UTC. Keep the original full profile with hourly member output, all four scenarios, a one-minute physics step and a checkpoint. Under `[output]` select a fresh directory and `compression = "zstd"`. Keep the sample and time blocks at 16,384 and 6 for CH1, 8,192 and 24 for CH2. Run the [benchmark commands](#reproduction) with the corresponding model. Use `tools/storage_breakdown.py` on the committed directory to obtain the field subtotals. Those subtotals measure parts of a full run. They exclude the extra provenance a stand-alone export would need.
 
 The input inventory, network, member identifiers, forecast groups, restart contract and final checkpoint digest matched the earlier repeat. Each run published 122 fields over all 1,877,618 road samples. Readback checked the checksum-list digest and the complete restart file. It also compared natural-scenario surface temperature and state for all members over 10,143 road samples in the first two hourly frames, repeated the first frame and read one complete trajectory. Both frame digests matched their earlier counterparts. The comparison did not inspect every output value. Each temporary forecast directory was released after readback. The measurement records and digests remain available.
+
+## Column solver trials
+
+The two [national measurements](#revised-national-runs) above predate this change. These trials compare release-mode Rust builds on an Apple M1 against [70f86e9](https://github.com/ofuhrer/stradacast/tree/70f86e997225dba977151a5834a69d22cab61408). They measure computational cost only.
+
+### Single-column cost
+
+The solver skips empty-store operations and [checks a proposed brine interval](guide/materials.md) against the original freezing equation. The [synthetic runs](evidence/column-trial.json) used a single worker, 256 road points, 11 members and eight hours of one-minute steps. The table reports median nanoseconds per member, road point and step over four native calls per build. We alternated the order of the two builds. The timer includes launching the worker pool and filling the output arrays. It excludes input preparation and result verification.
+
+| Synthetic case | Earlier | Revised | Reduction |
+|---|---:|---:|---:|
+| Dry | 95.8 | 56.1 | 41.5% |
+| Rain | 96.5 | 88.3 | 8.5% |
+| Snow | 94.3 | 88.7 | 6.0% |
+| Salt, water and ice | 545.4 | 312.3 | 42.7% |
+| Mixed stores, precipitation and treatment | 387.2 | 232.7 | 39.9% |
+
+Each comparison hashed all 32 output fields and the final 11 state values as float64 bytes. All digests matched between builds. A separate mixed case paired all 14 supported time steps with all four output frequencies. These 56 smaller checks used two hours, eight points and three members. They also matched. The [Rust tests](../native/processes.rs) exercise direct bisection and deliberately inaccurate hints on the same inputs.
+
+To reproduce from a trusted local clone, build both releases with the same toolchain. The [comparison script](../tools/column_trial.py) loads a native library into the Python process. Supply only a binary you trust. The example uses an unused worktree directory and the same Python version in both checkouts.
+
+```sh
+git worktree add --detach .work/column-reference 70f86e997225dba977151a5834a69d22cab61408
+(cd .work/column-reference && uv sync --locked && uv run --locked maturin develop --release --locked)
+uv sync --locked
+uv run --locked maturin develop --release --locked
+uv run --locked python -m tools.column_trial .work/column-reference/src/stradacast/_core*.so
+```
+
+### Regional forecast cost
+
+The [regional comparison](evidence/column-regional.json) used the 18 December 2026 06 UTC CH1 cycle, 10,175 road samples (44 masked), all 11 members, four scenarios and a ten-hour cold start forecast. It used six threads, hourly output, Zstandard compression, blocks of 2,048 samples and six times, and a restart file. The full profile included a salt application of 10 g/m² at 09 UTC and 80% ploughing at 14 UTC. The seven-field road profile had no actions, allowing scenarios with identical inputs to share trajectories in both builds. Compare versions within each row.
+
+| Profile | Earlier simulation | Revised simulation | Earlier API | Revised API |
+|---|---:|---:|---:|---:|
+| Full with two actions | 7.19 s | 4.94 s | 9.96 s | 7.67 s |
+| Seven road fields without actions | 3.60 s | 2.43 s | 5.08 s | 3.89 s |
+
+Each figure is the arithmetic mean of four fresh processes. The paired runs alternated order. The API timer covers local loading of previously extracted weather, downscaling, simulation, products and publication. Readback followed timing. Within each profile the file checksum list, decoded arrays including coordinates (139 or 54), group attributes and restart digest matched in every run. The mean end-to-end reductions were 23.0% and 23.3%. This regional cycle was predominantly dry. National results depend on surface conditions, processor, parallelism, storage and profile.

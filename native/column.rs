@@ -112,7 +112,11 @@ impl Run<'_> {
             let mut vapour = raw;
             let mut frost = 0.;
             let mut sub = 0.;
-            if raw < 0. {
+            // Evaporation demand cannot draw from an empty column. Still
+            // resolve deposition, including on a dry salted surface.
+            if raw < 0. && initial_water == 0. && rain == 0. && solid == 0. && raw.is_finite() {
+                vapour = -0.;
+            } else if raw < 0. {
                 let mut demand = -raw;
                 demand -= remove(&mut snow, demand);
                 sub = -raw - demand;
@@ -152,7 +156,7 @@ impl Run<'_> {
             if phase < 0. {
                 w += phase;
                 i -= phase;
-            } else {
+            } else if phase != 0. {
                 let ice = remove(&mut i, phase);
                 let deposition = remove(&mut f, phase - ice);
                 remove(&mut snow, phase - ice - deposition);

@@ -2,6 +2,8 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Skip empty-store calculations and check a proposed brine equilibrium interval before completing the original bisection. The physical model, time step and restart format are unchanged.
+
 - Add forecast and observation coverage by site and season to offline verification. Distinguish missing observations from rejected matches. Group paired losses by lineage and week before resampling.
 - Clear timestamps in plain gzip headers so repeated writes of the same coordinates and partial chunks can reproduce their checksums. Existing archives remain readable.
 - Reuse identical built-in scenario calculations within a spatial block and cycle. Preserve all scenario outputs, joint events and restart positions. [Regional comparisons](docs/pilot.md#sharing-identical-scenarios) cover runs with and without maintenance.
