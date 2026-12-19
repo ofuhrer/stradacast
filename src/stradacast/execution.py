@@ -26,7 +26,14 @@ from .geography import grid_map
 from .grib import Request
 from .metadata import quality
 from .ogd import checksum
-from .physics import STATE, ColumnModel, Model, bind_scenarios, parameters
+from .physics import (
+    STATE,
+    ColumnModel,
+    Model,
+    bind_scenarios,
+    parameters,
+    scenario_groups,
+)
 from .products import (
     FLAGS,
     PROCESSES,
@@ -246,7 +253,9 @@ def _write_batch(
         times["selection_and_statistics"] += perf_counter() - mark
         return result
 
-    def write_road(road, scenario):
+    scenarios = config.execution.scenarios
+
+    def write_road(road, group):
         # Keep views of this trajectory local so no product retains the
         # native output buffer when the next scenario starts.
         mark = perf_counter()
@@ -254,8 +263,7 @@ def _write_batch(
             road, supported, needed, _owned_native=type(model) is ColumnModel
         )
         times["road_products"] += perf_counter() - mark
-        for name, ds in reduce_fields(diagnosis).items():
-            write(f"{scenario}/{name}", start, ds)
+        products = reduce_fields(diagnosis)
         if output.reductions:
             mark = perf_counter()
             fields = (
@@ -265,13 +273,19 @@ def _write_batch(
             )
             events = event_products(fields, output)
             times["selection_and_statistics"] += perf_counter() - mark
-            write(f"{scenario}/events", start, events)
+            products["events"] = events
+        for index in group:
+            scenario = scenarios[index]
+            for name, ds in products.items():
+                output_ds = ds
+                if index != group[0] and "scenario" in ds.attrs:
+                    output_ds = ds.assign_attrs(scenario=scenario)
+                write(f"{scenario}/{name}", start, output_ds)
 
     region = slice(start, start + len(points))
     supported = points.supported.to_numpy()
     states = [
-        None if restart is None else restart[region, j]
-        for j in range(len(config.execution.scenarios))
+        None if restart is None else restart[region, j] for j in range(len(scenarios))
     ]
     for c in cycles:
         mark = perf_counter()
@@ -283,10 +297,16 @@ def _write_batch(
         simulate = bind_scenarios(
             model, forcing, points, output.interval_minutes, workers
         )
+        groups = scenario_groups(
+            model, scenarios, states, c.request.cycle, c.request.hours
+        )
         times["simulation"] += perf_counter() - mark
-        for j, scenario in enumerate(config.execution.scenarios):
+        for group in groups:
             mark = perf_counter()
-            road, states[j] = simulate(scenario, states[j])
+            j = group[0]
+            road, end_state = simulate(scenarios[j], states[j])
+            for index in group:
+                states[index] = end_state
             if not np.array_equal(
                 road.member.values, c.request.members
             ) or not np.array_equal(road["sample"].values, points.sample_id):
@@ -296,7 +316,8 @@ def _write_batch(
                 continue
             if final is not None:
                 mark = perf_counter()
-                final[: len(points), j] = states[j]
+                for index in group:
+                    final[: len(points), index] = end_state
                 times["serialization"] += perf_counter() - mark
             if j == 0:
                 mark = perf_counter()
@@ -311,7 +332,7 @@ def _write_batch(
                     times["weather_products"] += perf_counter() - mark
                     for name, ds in reduce_fields(met).items():
                         write(f"weather/{name}", start, ds)
-            write_road(road, scenario)
+            write_road(road, group)
             del road
         del simulate  # Release packed weather before decoding the next cycle.
 

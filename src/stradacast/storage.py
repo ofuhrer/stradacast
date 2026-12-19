@@ -96,8 +96,17 @@ class _ChunkStore(LocalStore):
         self.pending: dict[str, str] = {}
 
     async def set(self, key: str, value: Buffer) -> None:
+        chunk = key.partition("/")[2].startswith("c/")
+        if chunk:
+            # Zarr's gzip encoder may timestamp coordinates and partial chunks.
+            # Only change MTIME in the plain header (FLG=0, no header CRC).
+            encoded = value.as_numpy_array()
+            if encoded[:4].tobytes() == b"\x1f\x8b\x08\x00" and encoded[4:8].any():
+                value = type(value).from_bytes(
+                    b"".join((encoded[:4], bytes(4), encoded[8:]))
+                )
         await super().set(key, value)
-        if key.partition("/")[2].startswith("c/"):
+        if chunk:
             self.pending[key] = hashlib.sha256(value.as_numpy_array()).hexdigest()
 
     async def delete(self, key: str) -> None:

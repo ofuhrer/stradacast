@@ -142,6 +142,44 @@ class ColumnModel:
         return batch.run(scenario, initial)
 
 
+def _traffic(scenario: Scenario) -> bool:
+    return scenario != "natural"
+
+
+def _same_state(a: np.ndarray | None, b: np.ndarray | None) -> bool:
+    if a is b:
+        return True
+    if a is None or b is None or a.dtype != np.float64 or b.dtype != np.float64:
+        return False
+    # A tiny difference, even the sign of a zero, must survive a restart.
+    return np.array_equal(a.view(np.uint64), b.view(np.uint64))
+
+
+def scenario_groups(
+    model: Model,
+    scenarios: tuple[Scenario, ...],
+    states: list[np.ndarray | None],
+    start: datetime,
+    hours: int,
+) -> list[list[int]]:
+    """Share adjacent native runs only for identical inputs in this block and cycle."""
+    if type(model) is not ColumnModel or len(scenarios) == 1:
+        return [[j] for j in range(len(scenarios))]
+    groups: list[list[int]] = []
+    previous = None
+    for j, scenario in enumerate(scenarios):
+        key = (
+            _traffic(scenario),
+            schedule(model.cfg, scenario, start, hours).tobytes(),
+        )
+        if key == previous and _same_state(states[j - 1], states[j]):
+            groups[-1].append(j)
+        else:
+            groups.append([j])
+        previous = key
+    return groups
+
+
 def bind_scenarios(
     model: Model,
     forcing: xr.Dataset,
@@ -222,7 +260,7 @@ class _ColumnBatch:
             raise ValueError("Invalid initial road state")
         actions = schedule(cfg, scenario, self.start, h - 1)
         materials = self.materials.copy()
-        if scenario != "natural":
+        if _traffic(scenario):
             materials[:, -1] = np.where(
                 self.points.category.isin(
                     ["Autobahn", "Autostrasse", "10m Strasse", "8m Strasse"]

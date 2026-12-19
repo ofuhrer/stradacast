@@ -296,3 +296,34 @@ def test_owned_products_match_public_classification_without_masking_restart(minu
             if "water" in fields:
                 assert np.shares_memory(actual.water.values, road.water.values)
                 assert np.isfinite(state).all()
+
+
+def test_scenario_groups_require_matching_traffic_schedule_and_exact_state():
+    from datetime import timedelta
+
+    from stradacast.config import SCENARIOS, Action
+    from stradacast.physics import scenario_groups
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    cfg = Physics(
+        actions=(
+            Action(time=start + timedelta(hours=1), salt_g_m2=10),
+            Action(time=start + timedelta(hours=2), plough_fraction=0.8),
+        )
+    )
+    model = ColumnModel(cfg)
+    cold = [None] * 4
+    assert scenario_groups(model, SCENARIOS, cold, start, 1) == [[0], [1, 2, 3]]
+    assert scenario_groups(model, SCENARIOS, cold, start, 2) == [[0], [1], [2, 3]]
+    assert scenario_groups(model, SCENARIOS, cold, start, 3) == [[0], [1], [2], [3]]
+    state = [np.zeros((3, 2, 11)) for _ in SCENARIOS]
+    state[1][-1, -1, 0] = -0.0
+    assert scenario_groups(model, SCENARIOS, state, start, 1) == [[0], [1], [2, 3]]
+    state[2][-1, -1, 4] = np.nextafter(0.0, 1.0)
+    assert scenario_groups(model, SCENARIOS, state, start, 1) == [[0], [1], [2], [3]]
+    assert scenario_groups(model, SCENARIOS, [None, None, *state[2:]], start, 1) == [
+        [0],
+        [1],
+        [2],
+        [3],
+    ]

@@ -1,0 +1,372 @@
+{
+  "reference": "da0fe9fe4ab202075da8e7121664220b6466acc2",
+  "system": "Darwin",
+  "cpu": "arm64",
+  "threads": 6,
+  "model": "ch1",
+  "cycle": "2026-12-18T06:00:00Z",
+  "members": 11,
+  "scenarios": 4,
+  "hours": 10,
+  "interval_minutes": 60,
+  "block_points": 2048,
+  "block_times": 6,
+  "compression": "zstd",
+  "checkpoint": true,
+  "trials": [
+    {
+      "profile": "full",
+      "actions": [],
+      "arrays_count": 139,
+      "arrays_sha256": "0c96d5bbdb4b863df017a9dd73ba0a5914d1d2518998050ffea5c92245d47008",
+      "group_attributes_sha256": "639c157fb555fb27aa38d46e689b020160c1260326142d997047929bbbccf283",
+      "checkpoint": "2d3f2c584477ce7f925edfd2af95a97b0b4b56fb495fedfae9ba3cd62e801e87",
+      "files": "5014368a61a0f4e4cac5d455b6dbabdfecc8e2387219da4f19945f2a178a659f",
+      "samples": 10175,
+      "masked": 44,
+      "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+      "runs": [
+        {
+          "version": "before",
+          "iteration": 0,
+          "elapsed_s": 8.641930124984356,
+          "peak_bytes": 459587584,
+          "stages": {
+            "downscaling": 0.2051752090046648,
+            "simulation": 6.115649291023146,
+            "quality": 0.012131626019254327,
+            "road_products": 0.29290837596636266,
+            "weather_products": 0.11172404099488631,
+            "serialization": 0.6186128700210247,
+            "selection_and_statistics": 0.007011081092059612,
+            "decode": 0.23476308301906101,
+            "integrity": 0.039444750000257045
+          }
+        },
+        {
+          "version": "after",
+          "iteration": 0,
+          "elapsed_s": 5.08482562500285,
+          "peak_bytes": 500039680,
+          "stages": {
+            "downscaling": 0.19636529200943187,
+            "simulation": 3.0856440020143054,
+            "quality": 0.012064833950717002,
+            "road_products": 0.14698162401327863,
+            "weather_products": 0.11057953897397965,
+            "serialization": 0.595357915997738,
+            "selection_and_statistics": 0.0044659150298684835,
+            "decode": 0.2509036669798661,
+            "integrity": 0.038691084017045796
+          }
+        },
+        {
+          "version": "after",
+          "iteration": 1,
+          "elapsed_s": 5.262169374997029,
+          "peak_bytes": 494944256,
+          "stages": {
+            "downscaling": 0.1982515430136118,
+            "simulation": 3.1642909990332555,
+            "quality": 0.012178833014331758,
+            "road_products": 0.14688654299243353,
+            "weather_products": 0.11184858402702957,
+            "serialization": 0.6031128708564211,
+            "selection_and_statistics": 0.004483544995309785,
+            "decode": 0.33556800000951625,
+            "integrity": 0.039855790993897244
+          }
+        },
+        {
+          "version": "before",
+          "iteration": 1,
+          "elapsed_s": 10.490909040992847,
+          "peak_bytes": 503382016,
+          "stages": {
+            "downscaling": 0.19568737500230782,
+            "simulation": 5.90187416493427,
+            "quality": 0.011861917009809986,
+            "road_products": 0.28982754598837346,
+            "weather_products": 0.10694895801134408,
+            "serialization": 0.5822204230935313,
+            "selection_and_statistics": 0.006788459955714643,
+            "decode": 2.7329698330140673,
+            "integrity": 0.040968500019516796
+          }
+        }
+      ],
+      "simulation_time_reduction": 0.4799315329857503,
+      "road_products_time_reduction": 0.49570953851625044
+    },
+    {
+      "profile": "full",
+      "actions": [
+        {
+          "time": "2026-12-18T09:00:00Z",
+          "salt_g_m2": 10
+        }
+      ],
+      "arrays_count": 139,
+      "arrays_sha256": "2a5c5c5d72855ef990e9acf9de3e12c9aa56e8bba2f385b7b1c77a4bf92c7f24",
+      "group_attributes_sha256": "639c157fb555fb27aa38d46e689b020160c1260326142d997047929bbbccf283",
+      "checkpoint": "efda9649c3a40c1f1dc66ef6bcc58b1f1ab9212514daec5cd59f2c37d495bc04",
+      "files": "67fe8e6cce36c18241d4da60cf77641309de65e75dfa25838d7aee6e14489a08",
+      "samples": 10175,
+      "masked": 44,
+      "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+      "runs": [
+        {
+          "version": "before",
+          "iteration": 0,
+          "elapsed_s": 8.084196915995562,
+          "peak_bytes": 489537536,
+          "stages": {
+            "downscaling": 0.1998861659958493,
+            "simulation": 5.577326501021162,
+            "quality": 0.012074541009496897,
+            "road_products": 0.288749001105316,
+            "weather_products": 0.11429333302658051,
+            "serialization": 0.5974658360064495,
+            "selection_and_statistics": 0.006883585010655224,
+            "decode": 0.36898474997724406,
+            "integrity": 0.04022554197581485
+          }
+        },
+        {
+          "version": "after",
+          "iteration": 0,
+          "elapsed_s": 6.32059770799242,
+          "peak_bytes": 497418240,
+          "stages": {
+            "downscaling": 0.19430050099617802,
+            "simulation": 4.281113791075768,
+            "quality": 0.011788708012318239,
+            "road_products": 0.21618475104332902,
+            "weather_products": 0.11045333396759816,
+            "serialization": 0.5970629579096567,
+            "selection_and_statistics": 0.005653918982716277,
+            "decode": 0.21861658300622366,
+            "integrity": 0.04046629197546281
+          }
+        },
+        {
+          "version": "after",
+          "iteration": 1,
+          "elapsed_s": 6.5300439579878,
+          "peak_bytes": 498122752,
+          "stages": {
+            "downscaling": 0.19766891698236577,
+            "simulation": 4.414518417004729,
+            "quality": 0.011653458001092076,
+            "road_products": 0.21414454403566197,
+            "weather_products": 0.11131745702004991,
+            "serialization": 0.578087452944601,
+            "selection_and_statistics": 0.005867333005880937,
+            "decode": 0.264967416995205,
+            "integrity": 0.03872899999259971
+          }
+        },
+        {
+          "version": "before",
+          "iteration": 1,
+          "elapsed_s": 8.362561209010892,
+          "peak_bytes": 503136256,
+          "stages": {
+            "downscaling": 0.2231252510100603,
+            "simulation": 5.774641290947329,
+            "quality": 0.011980708019109443,
+            "road_products": 0.2893018750764895,
+            "weather_products": 0.10953312498168088,
+            "serialization": 0.5839954198163468,
+            "selection_and_statistics": 0.00685353999142535,
+            "decode": 0.7000051670183893,
+            "integrity": 0.03984641600982286
+          }
+        }
+      ],
+      "simulation_time_reduction": 0.2339978083594767,
+      "road_products_time_reduction": 0.2555511758386366
+    },
+    {
+      "profile": "full",
+      "actions": [
+        {
+          "time": "2026-12-18T09:00:00Z",
+          "salt_g_m2": 10
+        },
+        {
+          "time": "2026-12-18T14:00:00Z",
+          "plough_fraction": 0.8
+        }
+      ],
+      "arrays_count": 139,
+      "arrays_sha256": "2a5c5c5d72855ef990e9acf9de3e12c9aa56e8bba2f385b7b1c77a4bf92c7f24",
+      "group_attributes_sha256": "639c157fb555fb27aa38d46e689b020160c1260326142d997047929bbbccf283",
+      "checkpoint": "efda9649c3a40c1f1dc66ef6bcc58b1f1ab9212514daec5cd59f2c37d495bc04",
+      "files": "67fe8e6cce36c18241d4da60cf77641309de65e75dfa25838d7aee6e14489a08",
+      "samples": 10175,
+      "masked": 44,
+      "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+      "runs": [
+        {
+          "version": "before",
+          "iteration": 0,
+          "elapsed_s": 11.732797875010874,
+          "peak_bytes": 499417088,
+          "stages": {
+            "downscaling": 0.2058282079815399,
+            "simulation": 6.002052001975244,
+            "quality": 0.011945957987336442,
+            "road_products": 0.30288004397880286,
+            "weather_products": 0.11113183503039181,
+            "serialization": 0.640159082977334,
+            "selection_and_statistics": 0.006967330991756171,
+            "decode": 3.762016124994261,
+            "integrity": 0.04201562498928979
+          }
+        },
+        {
+          "version": "after",
+          "iteration": 0,
+          "elapsed_s": 8.532264458015561,
+          "peak_bytes": 498286592,
+          "stages": {
+            "downscaling": 0.21019033403717913,
+            "simulation": 6.218477041024016,
+            "quality": 0.012921541027026251,
+            "road_products": 0.31122650002362207,
+            "weather_products": 0.12134475097991526,
+            "serialization": 0.6212254539714195,
+            "selection_and_statistics": 0.007227836031233892,
+            "decode": 0.264485583989881,
+            "integrity": 0.04054354198160581
+          }
+        },
+        {
+          "version": "after",
+          "iteration": 1,
+          "elapsed_s": 8.715974166989326,
+          "peak_bytes": 499630080,
+          "stages": {
+            "downscaling": 0.21358533299644478,
+            "simulation": 6.140969623957062,
+            "quality": 0.012792083958629519,
+            "road_products": 0.313007204036694,
+            "weather_products": 0.1194832079927437,
+            "serialization": 0.6662111249752343,
+            "selection_and_statistics": 0.007314289046917111,
+            "decode": 0.532401958014816,
+            "integrity": 0.041151000012177974
+          }
+        },
+        {
+          "version": "before",
+          "iteration": 1,
+          "elapsed_s": 10.02143841702491,
+          "peak_bytes": 503054336,
+          "stages": {
+            "downscaling": 0.2153733339800965,
+            "simulation": 6.132067001104588,
+            "quality": 0.013091791013721377,
+            "road_products": 0.30446604202734306,
+            "weather_products": 0.12127599999075755,
+            "serialization": 0.6425566241669003,
+            "selection_and_statistics": 0.007396337896352634,
+            "decode": 1.8863087499921676,
+            "integrity": 0.03986849999637343
+          }
+        }
+      ],
+      "simulation_time_reduction": -0.018569758698101957,
+      "road_products_time_reduction": -0.027805592961373415
+    },
+    {
+      "profile": "road",
+      "actions": [],
+      "arrays_count": 54,
+      "arrays_sha256": "58bbf31b283fcfc8f1fcf17a2e07917495e8042ee18169b8e77e7706f58dad9a",
+      "group_attributes_sha256": "e3359d89088bac9de9e75e48d1d460ca743a4cae6cdba14086edf262407d193b",
+      "checkpoint": "2d3f2c584477ce7f925edfd2af95a97b0b4b56fb495fedfae9ba3cd62e801e87",
+      "files": "82538817f34484362620682ffff529c50b37ba51d8714ccc0d31e568129ee798",
+      "samples": 10175,
+      "masked": 44,
+      "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+      "runs": [
+        {
+          "version": "before",
+          "iteration": 0,
+          "elapsed_s": 8.229827499977546,
+          "peak_bytes": 439418880,
+          "stages": {
+            "downscaling": 0.21496262602158822,
+            "simulation": 6.6731513339909725,
+            "quality": 0.013187292031943798,
+            "road_products": 0.1490890460263472,
+            "weather_products": 0.0,
+            "serialization": 0.21867508091963828,
+            "selection_and_statistics": 0.0022192490578163415,
+            "decode": 0.3108372089918703,
+            "integrity": 0.02802512497873977
+          }
+        },
+        {
+          "version": "after",
+          "iteration": 0,
+          "elapsed_s": 4.704768583003897,
+          "peak_bytes": 438632448,
+          "stages": {
+            "downscaling": 0.21675479199620895,
+            "simulation": 3.2628054180531763,
+            "quality": 0.013516540988348424,
+            "road_products": 0.07639495999319479,
+            "weather_products": 0.0,
+            "serialization": 0.21453386897337623,
+            "selection_and_statistics": 0.0011516691010911018,
+            "decode": 0.24692466700798832,
+            "integrity": 0.02812099998118356
+          }
+        },
+        {
+          "version": "after",
+          "iteration": 1,
+          "elapsed_s": 5.12773916698643,
+          "peak_bytes": 438026240,
+          "stages": {
+            "downscaling": 0.2082172500086017,
+            "simulation": 3.6100757899694145,
+            "quality": 0.012235333997523412,
+            "road_products": 0.07243683401611634,
+            "weather_products": 0.0,
+            "serialization": 0.22939470698474906,
+            "selection_and_statistics": 0.0010947489936370403,
+            "decode": 0.32255154199083336,
+            "integrity": 0.029001624992815778
+          }
+        },
+        {
+          "version": "before",
+          "iteration": 1,
+          "elapsed_s": 8.252445207996061,
+          "peak_bytes": 437911552,
+          "stages": {
+            "downscaling": 0.21917545699398033,
+            "simulation": 6.741733665985521,
+            "quality": 0.013291209994349629,
+            "road_products": 0.15484366702730767,
+            "weather_products": 0.0,
+            "serialization": 0.2307447069324553,
+            "selection_and_statistics": 0.0023569990298710763,
+            "decode": 0.24692229100037366,
+            "integrity": 0.027749041008064523
+          }
+        }
+      ],
+      "simulation_time_reduction": 0.4876675269273919,
+      "road_products_time_reduction": 0.5103133436543337
+    }
+  ],
+  "implementation": {
+    "execution.py": "c4ac13b650c905dbf38833c0ef5c1936a9717e3c461e7ec3f9754c11d4a5d7cb",
+    "physics.py": "3cfba5290410885fdce4b79efc4be3af68bb25fdb79f3f12ad4854c5742d8b6d"
+  }
+}

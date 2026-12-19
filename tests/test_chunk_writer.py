@@ -95,3 +95,28 @@ def test_parallel_write_failure_aborts_publication(tmp_path, monkeypatch):
         )
     assert current(tmp_path) == tmp_path / old
     assert list(tmp_path.iterdir()) == [tmp_path / "CURRENT"]
+
+
+def test_timestamped_coordinate_writes_are_reproducible(tmp_path):
+    import asyncio
+    import gzip
+
+    from zarr.core.buffer import default_buffer_prototype
+
+    from stradacast.storage import _ChunkStore
+
+    store = _ChunkStore(tmp_path)
+    key = "sample/c/0"
+    raw = np.arange(13, dtype="<i8").tobytes()
+    written = []
+    for timestamp in (123, 981234567):
+        original = gzip.compress(raw, compresslevel=1, mtime=timestamp)
+        payload = default_buffer_prototype().buffer.from_bytes(original)
+        asyncio.run(store.set(key, payload))
+        data = (tmp_path / key).read_bytes()
+        assert payload.to_bytes() == original
+        assert store.pending[key] == checksum(tmp_path / key)
+        assert data[:4] == original[:4] and data[8:] == original[8:]
+        assert data[4:8] == bytes(4) and gzip.decompress(data) == raw
+        written.append(data)
+    assert written[0] == written[1]

@@ -2,6 +2,8 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Clear timestamps in plain gzip headers so repeated writes of the same coordinates and partial chunks can reproduce their checksums. Existing archives remain readable.
+- Reuse identical built-in scenario calculations within a spatial block and cycle. Preserve all scenario outputs, joint events and restart positions. [Regional comparisons](docs/pilot.md#sharing-identical-scenarios) cover runs with and without maintenance.
 - Mask unsupported samples in the native model’s own output buffer. [Regional checks](docs/pilot.md#masking-native-road-samples) found lower memory use with identical stored arrays and restart files. Public classification calls and custom model outputs keep their original inputs.
 - Compress and hash independent Zarr chunks in parallel within a spatial batch. Keep the existing byte order, data types and codec options. Sensor installation changes are now tracked in the separate verification workflow.
 - Reuse packed weather across scenarios and store each variable’s time series contiguously in the native batch. Rebuild the extension with the Python code. The private native function changed to `advance_fields`. The Python model interface, checkpoint format and exported array dimensions are unchanged. See the [full-horizon block trials](docs/national.md#full-horizon-block-trials).

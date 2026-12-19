@@ -111,3 +111,22 @@ The [paired Mac runs](evidence/road-masking.json) used the same 10,175-sample re
 Readback verified every entry in each checksum list. The lists, all stored data and coordinate arrays (139, 54 and 34 respectively), and restart digests matched within each profile. All 12 runs shared one restart digest.
 
 The complete forecast timings were mixed. The full runs took 8.46 and 8.42 s before the change and 8.18 and 13.18 s after it. Decoding in the slowest run took 5.25 s compared with 0.22 to 0.25 s in the other three. The [national timings](national.md#revised-national-runs) predate this change. The regional measurements establish a reduction in the road product stage only.
+
+## Sharing identical scenarios
+
+With no treatment and a cold start, the three scenarios with traffic have the same native inputs. Salt alone usually leaves two matching scenarios. A prior treatment can make the incoming states different even when the new schedule is empty. The executor checks every spatial batch and cycle, including spin-up. It shares a native calculation only across consecutive scenarios with the same traffic setting, identical step-by-step actions and identical incoming states. The scenario names, member arrays, summaries, joint events and checkpoint positions remain separate. Custom models always receive one call per scenario.
+
+The [16 Mac runs](evidence/scenario-sharing.json) use the same regional setup and reversed order as the preceding test. We compared [da0fe9f](https://github.com/ofuhrer/stradacast/tree/da0fe9fe4ab202075da8e7121664220b6466acc2) with scenario sharing. The salt action adds 10 g/m² at 09 UTC on 18 December 2026. The plough action removes 80% of snow at 14 UTC. The time columns below show the simulation stage in seconds for both repetitions.
+
+| Export | Actions | Integrations per batch after sharing | Before, s | After, s | Change in mean time |
+|---|---|---:|---:|---:|---:|
+| Full | None | 2 | 6.116, 5.902 | 3.086, 3.164 | −48.0% |
+| Full | Salt | 3 | 5.577, 5.775 | 4.281, 4.415 | −23.4% |
+| Full | Salt and plough | 4 | 6.002, 6.132 | 6.218, 6.141 | +1.9% |
+| Seven road fields | None | 2 | 6.673, 6.742 | 3.263, 3.610 | −48.8% |
+
+All cases began with four separate integrations in the reference build. The joint salt and plough case had no sharing opportunity. Both revised simulation times in that case exceeded both baseline times. Two repetitions are insufficient to distinguish overhead from run-to-run variation. The national benchmark also includes both actions, so the no-action savings cannot be applied to it.
+
+Within each case, the complete checksum listings, restart digests, group attributes and decoded arrays matched. The full runs included 139 arrays counting coordinates and the seven-field runs included 54. The latter took 8.23 and 8.25 s through the forecast API before sharing, 4.70 and 5.13 s after. Input decoding varied substantially in the full runs. The recorded stage times include that variation.
+
+The trials used Zstandard. In a separate gzip test, two runs with identical decoded values had different timestamp bytes in coordinate headers. The writer now clears those timestamps for plain gzip headers before storing and hashing each chunk. [Regression tests](../tests/test_chunk_writer.py) cover timestamp normalization. [End-to-end checks](../tests/test_workflow.py) compare shared and independent calculations, including member selection, summaries, events, spin-up and treated restarts.

@@ -500,3 +500,102 @@ def test_block_trial_reproduces_compute_only_and_restart(tmp_path, request_ch1):
         result["digest"]
         == hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
     )
+
+
+def test_shared_scenarios_match_separate_ensemble_runs(
+    tmp_path, request_ch1, monkeypatch
+):
+    from stradacast import _core
+    from stradacast.config import SCENARIOS
+    from stradacast.physics import ColumnModel
+
+    req = replace(request_ch1, control=False, hours=1)
+    file, _ = case(tmp_path, req)
+    api = Forecast.from_config(
+        file,
+        execution={"scenarios": SCENARIOS},
+        output={
+            "products": "both",
+            "members": [0, 4],
+            "block_points": 2,
+            "reductions": [
+                dict(
+                    name="cold",
+                    all_of=[
+                        dict(
+                            variable="surface_temperature", operator="lt", threshold=0.0
+                        )
+                    ],
+                )
+            ],
+        },
+    )
+    api.prepare()
+    calls = []
+    advance = _core.advance_fields
+
+    def counted(*args):
+        calls.append(args[3][0, -1])
+        return advance(*args)
+
+    class Separate(ColumnModel):
+        pass
+
+    monkeypatch.setattr(_core, "advance_fields", counted)
+    shared = api.run(req.model, req.cycle)
+    assert len(calls) == 2 and calls[0] == 0 and calls[1] > 0
+    calls.clear()
+    independent = Forecast(api.config, model=Separate(api.config.physics))
+    expected = independent.run(req.model, req.cycle)
+    assert len(calls) == 4
+    for key in ("groups", "state_digest", "checksums_digest"):
+        assert shared.metadata[key] == expected.metadata[key]
+    for scenario in SCENARIOS:
+        for group in ("members", "summaries", "events"):
+            name = f"{scenario}/{group}"
+            with shared.open(name) as actual, expected.open(name) as baseline:
+                assert actual.identical(baseline)
+                if group == "members":
+                    assert actual.attrs["scenario"] == scenario
+
+
+def test_treated_histories_stay_distinct_without_a_new_action(tmp_path, request_ch1):
+    from stradacast.config import SCENARIOS
+    from stradacast.grib import GRID
+    from stradacast.physics import ColumnModel
+
+    first = replace(request_ch1, hours=1)
+    later = replace(first, cycle=first.cycle.replace(hour=1))
+    file, raw = case(tmp_path, first)
+    with raw.open("ab") as stream:
+        for (field, _, _), message in fixture_messages(later):
+            if field not in GRID:
+                stream.write(message)
+
+    def forecast(**execution):
+        return Forecast.from_config(
+            file,
+            physics={"actions": [dict(time=first.cycle, salt_g_m2=10)]},
+            execution={"scenarios": SCENARIOS, **execution},
+            output={"block_points": 2, "variables": ["salt", "surface_temperature"]},
+        )
+
+    seed = forecast()
+    seed.prepare()
+    initial = seed.run(first.model, first.cycle)
+    resume = forecast(initialization="restart", restart=initial.path)
+    spin = forecast(initialization="spinup", history=[first.cycle])
+    results = [api.run(later.model, later.cycle) for api in (resume, spin)]
+
+    class Separate(ColumnModel):
+        pass
+
+    expected = Forecast(resume.config, model=Separate(resume.config.physics)).run(
+        later.model, later.cycle
+    )
+    states = np.load(expected.path / "state.npy")
+    assert not np.array_equal(states[0, 1], states[0, 2])
+    np.testing.assert_array_equal(states[0, 2], states[0, 3])
+    for result in results:
+        for key in ("groups", "state_digest", "checksums_digest"):
+            assert result.metadata[key] == expected.metadata[key]
