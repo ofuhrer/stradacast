@@ -4,7 +4,9 @@ import hashlib
 import logging
 import shutil
 import subprocess
+from collections import defaultdict
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -216,6 +218,17 @@ class _Checksums:
             self.logical_bytes += values.nbytes
 
 
+def _section_count(config: Config, model: Model, samples: int, workers: int) -> int:
+    # The native model is stateless across spatial sections. Plugins need
+    # not be thread-safe, and may depend on receiving a whole batch.
+    if type(model) is not ColumnModel:
+        return 1
+    requested = config.execution.spatial_workers
+    if requested is None:
+        return 4 if workers >= 32 and samples >= 4096 else 1
+    return min(workers, samples, requested)
+
+
 def _write_batch(
     writer: Writer | _Checksums,
     config: Config,
@@ -228,6 +241,93 @@ def _write_batch(
     workers: int,
     times: dict[str, float],
 ) -> None:
+    count = _section_count(config, model, len(points), workers)
+    if count == 1:
+        for name, ds in _groups(
+            config, model, cycles, points, start, restart, final, workers, times
+        ):
+            mark = perf_counter()
+            writer.write(name, start, ds)
+            times["serialization"] += perf_counter() - mark
+            del ds
+        return
+
+    # A worker yields one group and then releases its thread. Only the
+    # caller writes, with the full compression budget while solvers idle.
+    # No worker waits for a peer that might have raised an exception.
+    began = perf_counter()
+    clocks: list[dict[str, float]] = [defaultdict(float) for _ in range(count)]
+    sections = []
+    per_section, extra = divmod(workers, count)
+    bounds = [i * len(points) // count for i in range(count + 1)]
+    for i in range(count):
+        left, right = bounds[i : i + 2]
+        sections.append(
+            _groups(
+                config,
+                model,
+                cycles,
+                points.iloc[left:right],
+                start + left,
+                restart,
+                None if final is None else final[left:right],
+                per_section + int(i < extra),
+                clocks[i],
+            )
+        )
+    writing = 0.0
+    with ThreadPoolExecutor(max_workers=count) as pool:
+        while True:
+            group = list(pool.map(_next_group, sections))
+            if all(item is None for item in group):
+                break
+            if any(item is None for item in group):
+                raise StorageError("Inconsistent number of groups across road sections")
+            values = [item for item in group if item is not None]
+            name = values[0][0]
+            if any(
+                k != name or ds.sizes["sample"] != bounds[i + 1] - bounds[i]
+                for i, (k, ds) in enumerate(values)
+            ):
+                raise StorageError("Inconsistent output across road sections")
+            mark = perf_counter()
+            if isinstance(writer, Writer):
+                writer.write_sections(name, start, tuple(ds for _, ds in values))
+            else:
+                for i, (_, ds) in enumerate(values):
+                    writer.write(name, start + bounds[i], ds)
+                del ds
+            writing += perf_counter() - mark
+            del group, values
+    elapsed = perf_counter() - began
+    mean_work = 0.0
+    for clock in clocks:
+        for stage, seconds in clock.items():
+            times[stage] += seconds / count
+            mean_work += seconds / count
+    times["serialization"] += writing
+    times["section_wait"] = times.get("section_wait", 0.0) + max(
+        0.0, elapsed - mean_work - writing
+    )
+
+
+def _next_group(
+    groups: Generator[tuple[str, xr.Dataset]],
+) -> tuple[str, xr.Dataset] | None:
+    return next(groups, None)
+
+
+def _groups(
+    config: Config,
+    model: Model,
+    cycles: list[Cycle],
+    points: gp.GeoDataFrame,
+    start: int,
+    restart: np.ndarray | None,
+    final: np.ndarray | None,
+    workers: int,
+    times: dict[str, float],
+) -> Generator[tuple[str, xr.Dataset]]:
     output = config.output
     needed = road_fields(output)
     names = output.export_variables
@@ -241,11 +341,6 @@ def _write_batch(
         )
     )
     met = None
-
-    def write(name, offset, dataset):
-        mark = perf_counter()
-        writer.write(name, offset, dataset)
-        times["serialization"] += perf_counter() - mark
 
     def reduce_fields(data):
         mark = perf_counter()
@@ -280,7 +375,7 @@ def _write_batch(
                 output_ds = ds
                 if index != group[0] and "scenario" in ds.attrs:
                     output_ds = ds.assign_attrs(scenario=scenario)
-                write(f"{scenario}/{name}", start, output_ds)
+                yield f"{scenario}/{name}", output_ds
 
     region = slice(start, start + len(points))
     supported = points.supported.to_numpy()
@@ -323,7 +418,7 @@ def _write_batch(
                 mark = perf_counter()
                 flags = quality(points, config.physics, forcing, cells)
                 times["quality"] += perf_counter() - mark
-                write("quality", start, flags)
+                yield "quality", flags
                 if need_weather:
                     mark = perf_counter()
                     met = weather_products(
@@ -331,8 +426,8 @@ def _write_batch(
                     )
                     times["weather_products"] += perf_counter() - mark
                     for name, ds in reduce_fields(met).items():
-                        write(f"weather/{name}", start, ds)
-            write_road(road, group)
+                        yield f"weather/{name}", ds
+            yield from write_road(road, group)
             del road
         del simulate  # Release packed weather before decoding the next cycle.
 
@@ -475,6 +570,14 @@ class Forecast:
             prior = _restart(cfg, key, request.cycle)
             yield points, cycles, key, prior
 
+    def _resource_report(self, resources: Resources) -> dict:
+        return dict(
+            **asdict(resources),
+            spatial_workers=_section_count(
+                self.config, self.model, resources.block_points, resources.threads
+            ),
+        )
+
     def validate(self, model: str, init_time: datetime) -> dict:
         with self._validated(self.config.plan(model, init_time)) as (
             points,
@@ -489,7 +592,7 @@ class Forecast:
                 int(points.memory_usage(deep=True).sum()),
             )
             return dict(
-                resources=asdict(resources),
+                resources=self._resource_report(resources),
                 disk=_disk_plan(self.config, cycles, resources, len(points)),
                 samples=len(points),
                 messages=[len(c.inventory) for c in cycles],
@@ -634,7 +737,7 @@ class Forecast:
                         native_selection=[c.selection() for c in cycles],
                         settings=cfg.model_dump(mode="json"),
                         inputs=hashes,
-                        resources=asdict(resources),
+                        resources=self._resource_report(resources),
                         disk=disk,
                         validation_seconds=checked - tic,
                         stage_seconds=times,
@@ -725,7 +828,7 @@ class Forecast:
                         derived_subhourly=cfg.output.interval_minutes < 60,
                         source="MeteoSwiss ICON-CH and swisstopo",
                         validation_seconds=checked - tic,
-                        resources=asdict(resources),
+                        resources=self._resource_report(resources),
                         stage_seconds=times,
                         processing_seconds=perf_counter() - checked,
                         warnings=["initial stores and temperatures uncertain"]

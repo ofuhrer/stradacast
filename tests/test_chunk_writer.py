@@ -120,3 +120,35 @@ def test_timestamped_coordinate_writes_are_reproducible(tmp_path):
         assert data[4:8] == bytes(4) and gzip.decompress(data) == raw
         written.append(data)
     assert written[0] == written[1]
+
+
+@pytest.mark.parametrize("mode", ["gzip", "zstd"])
+@pytest.mark.parametrize("workers", [None, 3])
+def test_join_sections_at_chunk_boundaries(tmp_path, mode, workers):
+    # Sample and time padding, non-contiguous fields and all-fill chunks.
+    source = fields()
+    opts = Output(block_points=4, block_times=2, compression=mode, checkpoint=False)
+    results = []
+    for split in (False, True):
+        path = tmp_path / str(split)
+        path.mkdir()
+        writer = Writer(path, 7, opts, workers=workers)
+        for start, end in [(0, 4), (4, 7)]:
+            block = source.isel(sample=slice(start, end))
+            if split:
+                writer.write_sections(
+                    "road",
+                    start,
+                    (block.isel(sample=slice(0, 1)), block.isel(sample=slice(1, None))),
+                )
+            else:
+                writer.write("road", start, block)
+        writer.finish(dict(processing_seconds=0, stage_seconds={}))
+        results.append(
+            {
+                p.relative_to(path): checksum(p)
+                for p in path.rglob("*")
+                if p.is_file() and p.name != "manifest.json"
+            }
+        )
+    assert results[0] == results[1]

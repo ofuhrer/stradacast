@@ -1,9 +1,9 @@
 {
   "groups": {
     "python": {
-      "covered": 2040,
-      "total": 2296,
-      "percent": 88.85
+      "covered": 2105,
+      "total": 2363,
+      "percent": 89.08
     },
     "native": {
       "covered": 417,
@@ -11,14 +11,14 @@
       "percent": 97.89
     },
     "science": {
-      "covered": 1189,
-      "total": 1247,
+      "covered": 1190,
+      "total": 1248,
       "percent": 95.35
     },
     "total": {
-      "covered": 2457,
-      "total": 2722,
-      "percent": 90.26
+      "covered": 2522,
+      "total": 2789,
+      "percent": 90.43
     }
   },
   "files": {
@@ -31,16 +31,16 @@
       113
     ],
     "config.py": [
-      204,
-      221
+      205,
+      222
     ],
     "downscaling.py": [
       85,
       87
     ],
     "execution.py": [
-      299,
-      311
+      351,
+      365
     ],
     "exposure.py": [
       103,
@@ -71,8 +71,8 @@
       128
     ],
     "products.py": [
-      258,
-      261
+      259,
+      262
     ],
     "resources.py": [
       41,
@@ -83,8 +83,8 @@
       20
     ],
     "storage.py": [
-      199,
-      209
+      210,
+      220
     ],
     "subset.py": [
       117,

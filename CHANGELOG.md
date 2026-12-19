@@ -2,6 +2,8 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Compute large road batches in parallel sections on multicore servers. Set `execution.spatial_workers = 1` for a single section. The ordered writer preserves the output chunk layout and restart order. Empty ensemble reductions now leave Python warning filters unchanged.
+
 - Skip empty-store calculations and check a proposed brine equilibrium interval before completing the original bisection. The physical model, time step and restart format are unchanged.
 
 - Add forecast and observation coverage by site and season to offline verification. Distinguish missing observations from rejected matches. Group paired losses by lineage and week before resampling.

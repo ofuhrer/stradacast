@@ -175,3 +175,28 @@ def test_product_masks_do_not_change_input_data_or_storage_types():
         xr.testing.assert_identical(masked[field][1], unmasked[field][1])
     assert masked.process[0].max() == 0
     assert np.isnan(masked.water[0]).all()
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_empty_reductions_do_not_touch_warning_filters(monkeypatch):
+    import warnings
+
+    from stradacast.products import RAW_MEMBERS
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("A section must not change process-wide warning filters")
+
+    monkeypatch.setattr(warnings, "simplefilter", forbidden)
+    x = np.array([[[4.0, np.nan], [np.nan, np.nan], [2.0, np.nan]]])
+    valid = np.isfinite(x)
+    spec = Output(
+        products="both",
+        statistics=("mean", "min", "max", "std", "median"),
+        quantiles=(0.25,),
+    )
+    result = RAW_MEMBERS.statistics(x, valid, spec)
+    for name, expected in dict(
+        mean=3.0, min=2.0, max=4.0, std=1.0, median=3.0, q0_25=2.5
+    ).items():
+        np.testing.assert_array_equal(result[name], [[expected, np.nan]])
+    assert np.isnan(x[0, 0, 1])

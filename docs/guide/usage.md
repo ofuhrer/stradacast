@@ -53,6 +53,22 @@ variables = ["surface_temperature", "state"]
 - Output intervals of 10, 15, 30 or 60 minutes do not change native information content. Default products are all members. Choose summaries or both to add statistics. Export subsets do not reduce the simulation population. Per-variable overrides replace the default statistic and quantile lists. Named event reductions combine continuous predicates on the same member and instant. See the Rhine example.
 - Execution uses available CPUs up to the configured thread limit. Set threads to 1 for serial work. The default 4096 MiB memory budget estimates resident data and reduces the configured spatial block size when necessary. The 512 MiB forcing budget is shared between cycles and capped at a third of the remaining budget. Larger selections spill to temporary arrays on the output volume. The budget is a planning estimate. Library allocations, temporary buffers and filesystem pages may increase process memory. Inspect resources in the manifest for effective settings. Tune spatial and temporal blocks to balance peak memory, file counts and viewport reads.
 
+## Spatial concurrency
+
+A spatial batch is the set of road samples computed and published together. StradaCast can divide that batch into sections and compute the same output group concurrently across sections. Each section retains all its ensemble members and times. An ordered writer assembles each chunk directly from those sections. This keeps the batch and chunk sizes fixed when the number of workers changes.
+
+With the native model and no explicit setting, batches of at least 4,096 samples use four sections when at least 32 workers are available within the thread budget. Smaller batches use one section, including a short last batch. For an explicit choice set `execution.spatial_workers` to an integer from 1 through 16. The count is capped by the batch size and the effective thread limit. Custom models receive a whole batch.
+
+```toml
+[execution]
+threads = 32
+spatial_workers = 4
+```
+
+This example gives each section eight solver workers. If the budget does not divide evenly, the first sections receive one additional worker each. Compression starts after all sections deliver the current group. Idle coordination threads can remain present during native computation or compression. The thread budget limits concurrent work. The operating system can show additional waiting threads and library threads.
+
+Use `spatial_workers = 1` to measure the same job with a single section and retain multithreaded integration. Both validation and the forecast manifest report the planned section count for a full batch in `resources.spatial_workers`. For parallel batches the individual computation stage times are averages over the sections. The `section_wait` entry accounts for coordination and unequal work across sections. Ordered writing is timed once. Compare complete runs using elapsed time.
+
 ## Choosing what to keep
 
 The default `output.profile = "road"` writes `surface_temperature`, `state`, `conditions`, `water`, `snow`, `ice` and `freezing_temperature` plus spatial quality fields. Snow is water equivalent. This profile preserves all selected members and scenarios and the original numeric precision. The weather group is absent unless selected. Use the versioned network to join samples back to road features.

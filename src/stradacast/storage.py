@@ -118,7 +118,7 @@ class _ChunkStore(LocalStore):
 class _Chunk:
     root: Path
     key: str
-    values: np.ndarray
+    values: tuple[np.ndarray, ...]
     dtype: np.dtype
     shape: tuple[int, ...]
     zstd: bool
@@ -127,14 +127,19 @@ class _Chunk:
         # The writer owns a new v3 group with C-order, little-endian numeric
         # arrays. Empty chunks read back from the declared fill value.
         floating = self.dtype.kind == "f"
-        empty = np.isnan(self.values).all() if floating else not self.values.any()
-        if empty:
+        if all(np.isnan(v).all() if floating else not v.any() for v in self.values):
             return None
-        if self.values.shape == self.shape:
-            block = np.ascontiguousarray(self.values, dtype=self.dtype)
+        if len(self.values) == 1 and self.values[0].shape == self.shape:
+            block = np.ascontiguousarray(self.values[0], dtype=self.dtype)
         else:
+            # Gather only this time chunk in sample order. The fields may
+            # be strided views and the last chunk may need fill padding.
             block = np.full(self.shape, np.nan if floating else 0, dtype=self.dtype)
-            block[tuple(slice(n) for n in self.values.shape)] = self.values
+            first = 0
+            for part in self.values:
+                stop = first + len(part)
+                block[(slice(first, stop), *(slice(n) for n in part.shape[1:]))] = part
+                first = stop
         if self.zstd:
             encoded = Zstd(level=1, checksum=False).encode(block)
         else:
@@ -160,34 +165,46 @@ class Writer:
         self.aligned = True
         self.schema = {}
 
-    def _chunks(self, name: str, start: int, ds: xr.Dataset) -> Generator[_Chunk]:
+    def _chunks(
+        self, name: str, start: int, sections: tuple[xr.Dataset, ...]
+    ) -> Generator[_Chunk]:
         # A full spatial batch, or the short final batch, owns its chunks
         # exclusively. Time is the only other axis we split.
-        for key, field in ds.data_vars.items():
+        for key in sections[0].data_vars:
             array = self.arrays[name][key]
-            values = field.values
+            values = tuple(ds[key].values for ds in sections)
             shape = array.chunks
             grid = tuple(
                 (size + width - 1) // width
-                for size, width in zip(values.shape, shape, strict=True)
+                for size, width in zip(values[0].shape[1:], shape[1:], strict=True)
             )
             for index in np.ndindex(grid):
-                slices = tuple(
-                    slice(i * width, (i + 1) * width)
-                    for i, width in zip(index, shape, strict=True)
+                slices = (
+                    slice(None),
+                    *(
+                        slice(i * width, (i + 1) * width)
+                        for i, width in zip(index, shape[1:], strict=True)
+                    ),
                 )
-                coords = (start // shape[0], *index[1:])
+                coords = (start // shape[0], *index)
                 yield _Chunk(
                     self.path / name,
                     f"{key}/{array.metadata.encode_chunk_key(coords)}",
-                    values[slices],
+                    tuple(v[slices] for v in values),
                     array.dtype.newbyteorder("<"),
                     shape,
                     self.options.compression == "zstd",
                 )
 
     def write(self, name: str, start: int, ds: xr.Dataset) -> None:
-        stop = start + ds.sizes["sample"]
+        self.write_sections(name, start, (ds,))
+
+    def write_sections(
+        self, name: str, start: int, sections: tuple[xr.Dataset, ...]
+    ) -> None:
+        """Seal one spatial batch after all sections reach the same group."""
+        ds = sections[0]
+        stop = start + sum(section.sizes["sample"] for section in sections)
         if start != self.position.get(name, 0) or stop > self.n:
             raise StorageError("Noncontiguous spatial partition")
         if name not in self.arrays:
@@ -255,16 +272,17 @@ class Writer:
                     dtype=str(dtype),
                     **arr.attrs,
                 )
-        if set(ds.data_vars) != set(self.arrays[name]):
-            raise StorageError("Variables changed between partitions")
-        for key, variable in ds.data_vars.items():
-            target = self.arrays[name][key]
-            if (
-                variable.dims != self.schema[name][key]["dims"]
-                or variable.shape[1:] != target.shape[1:]
-                or variable.dtype.kind != target.dtype.kind
-            ):
-                raise StorageError("Inconsistent field layout between partitions")
+        for section in sections:
+            if set(section.data_vars) != set(self.arrays[name]):
+                raise StorageError("Variables changed between partitions")
+            for key, variable in section.data_vars.items():
+                target = self.arrays[name][key]
+                if (
+                    variable.dims != self.schema[name][key]["dims"]
+                    or variable.shape[1:] != target.shape[1:]
+                    or variable.dtype.kind != target.dtype.kind
+                ):
+                    raise StorageError("Inconsistent field layout between partitions")
         pending = self.stores[name].pending
         size = self.options.block_points
         if (
@@ -277,13 +295,17 @@ class Writer:
             # Keep only views in the queue and allocate buffers in workers.
             limit = min(self.workers, 32)
             with ThreadPoolExecutor(max_workers=limit) as pool:
-                for batch in batched(self._chunks(name, start, ds), 4 * limit):
+                for batch in batched(self._chunks(name, start, sections), 4 * limit):
                     for result in pool.map(_Chunk.write, batch):
                         if result is not None:
                             pending[result[0]] = result[1]
         else:
-            for key, arr in ds.data_vars.items():
-                self.arrays[name][key][start:stop] = arr.values
+            offset = start
+            for section in sections:
+                end = offset + section.sizes["sample"]
+                for key, arr in section.data_vars.items():
+                    self.arrays[name][key][offset:end] = arr.values
+                offset = end
         # Aligned writes seal entire chunks. If a caller splits one across
         # batches, recompute the listing from final files in finish instead.
         if stop != self.n and stop % self.options.block_points:

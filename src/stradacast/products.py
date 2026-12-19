@@ -1,7 +1,6 @@
 """Member diagnostics and raw, equal-weight marginal and joint distributions."""
 
 import operator
-import warnings
 from typing import Protocol
 
 import numpy as np
@@ -349,19 +348,23 @@ class EqualMembers:
         self, values: np.ndarray, valid: np.ndarray, spec: Output | Statistics
     ) -> dict[str, np.ndarray]:
         x = np.where(valid, values, np.nan)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            result: dict[str, np.ndarray] = {
-                stat: getattr(np, "nan" + stat)(x, axis=1) for stat in spec.statistics
-            }
-            if spec.quantiles:
-                q = np.nanquantile(x, spec.quantiles, axis=1, method="linear")
-                result.update(
-                    {
-                        f"q{str(level).replace('.', '_')}": v
-                        for level, v in zip(spec.quantiles, q, strict=True)
-                    }
-                )
+        # A reduction over an all-missing row would emit a warning. Do
+        # not change process-wide warning filters from a section worker.
+        empty = ~valid.any(axis=1)
+        np.copyto(x[:, 0], 0.0, where=empty)
+        result: dict[str, np.ndarray] = {
+            stat: getattr(np, "nan" + stat)(x, axis=1) for stat in spec.statistics
+        }
+        if spec.quantiles:
+            q = np.nanquantile(x, spec.quantiles, axis=1, method="linear")
+            result.update(
+                {
+                    f"q{str(level).replace('.', '_')}": v
+                    for level, v in zip(spec.quantiles, q, strict=True)
+                }
+            )
+        for reduced in result.values():
+            reduced[empty] = np.nan
         return result
 
 

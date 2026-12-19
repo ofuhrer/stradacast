@@ -454,3 +454,33 @@ The [Linux comparison](evidence/column-linux.json) used 32 physical AMD EPYC 771
 Both builds used the same Python code, predecoded inputs and hardware allocation. Each model ran in the order earlier, revised, revised, earlier. The table shows means of two measurements per build. The combined time includes downscaling, simulation, derived products, in-memory field hashing and assembling the final state. It excludes validation, decoding, forecast file writes and publication. Peak resident memory for the Python process across both models was 12.87 GiB.
 
 Every field digest and restart digest matched across builds. The combined field digests and restart digests also matched the [earlier block records](evidence/block-trial.json). The observed combined reductions were 11.6% for CH1 and 8.5% for CH2. Some variation occurred outside the solver. For example, the first CH1 downscaling pass took 1.105 s and the other three took 0.871–0.874 s. These small trials cannot establish nationwide throughput. The last measured national times remain 27 min 31 s and 2 h 10 min 58 s.
+
+## Parallel sections with ordered publication
+
+On 32 physical AMD EPYC 7713 cores we compared one and four sections within the same road batch. Each section kept all native members, times and scenarios. Four sections used eight solver workers each. The writer assembled each chunk in road order and used the same compression worker limit in both cases. See the [worker settings](guide/usage.md#spatial-concurrency) and [individual measurements](evidence/ordered-writer.json).
+
+| Model | Road samples | Members × hours | One section | Four sections | Mean time saved |
+|---|---:|---:|---:|---:|---:|
+| CH1 | 8,192 | 11 × 33 | 7.156 s | 5.641 s | 21.2% |
+| CH2 | 4,096 | 21 × 120 | 18.776 s | 15.061 s | 19.8% |
+
+These are means of two runs per setting on the same [16 strips](#full-horizon-block-trials). Each model ran with one, four, four and one section in that order. Input validation and decoding preceded the timer. Timing began with the decoded batch and ended after publishing the local version pointer. It included downscaling, integration, products, Zstandard writes, the checkpoint and checksums. The first CH1 pass spent 1.30 s in downscaling and the last spent 0.92 s. With only two runs per setting, treat the reductions as indicative. Neither model ran over the entire network in this trial.
+
+After publication we verified each listed file and decoded all 122 fields. All field and final-state digests matched the earlier [compute and hash trial](evidence/column-linux.json). The complete file listing digest also matched between section counts for each model. Listed files, including restart data, occupied 466 MB for CH1 and 1.57 GB for CH2. The temporary publications were discarded after verification. Peak resident memory across both models was 17.75 GiB. Individual RSS entries are cumulative process peaks.
+
+The Apple M1 used six solver workers over 10,175 samples in the same [regional case](#regional-forecast-cost). The earlier single-section code and the revised three-section code took 6.15 and 5.91 s on average for the full profile with actions, and 3.35 and 3.30 s for the road profile without actions. The timer included local loading. All eight runs matched their profile's arrays, attributes, checkpoint and file listing. The smaller differences on the Mac do not justify automatically splitting small workloads.
+
+The timed builds preceded three changes outside the measured computation. The final implementation also reports the planned section count, assigns leftover solver workers when the division is uneven and handles empty ensemble summaries without changing warning filters. Both trials used evenly divisible budgets and member output. The Linux build used the source digests listed in the record over the parent revision. Output metadata and file listings exclude the run-specific manifest from their own checksums.
+
+### Reproduce the publication check
+
+Use the same surface plans and cycle as the full-horizon block trial, with hourly members, checkpointing, Zstandard compression and a 60-second step. Use spatial and temporal chunk sizes of 8,192 and 6 for CH1, 4,096 and 24 for CH2. Retain the two actions, four scenarios and compatible restart. The following commands use a temporary directory inside the configured output directory. The production pointer stays untouched.
+
+```sh
+for sections in 1 4 4 1; do
+  python -m tools.block_trial --config trial/surface-ch1-run.toml --model ch1 \
+    --init-time 2026-12-18T06:00Z --width 512 --threads 32 --spatial-workers "$sections" --publish
+done
+```
+
+For CH2 substitute the CH2 plan, `--model ch2` and `--width 256`. The helper validates and decodes inputs on each invocation. The recorded trial reused decoded inputs within each model. Compare `digest`, `state` and `files_sha256` before interpreting elapsed times.

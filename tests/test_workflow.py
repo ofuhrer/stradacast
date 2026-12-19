@@ -490,8 +490,12 @@ def test_block_trial_reproduces_compute_only_and_restart(tmp_path, request_ch1):
     with pytest.raises(ValueError, match="block size"):
         trial(api, req.model, req.cycle, strips=3, width=1)
     result = trial(api, req.model, req.cycle, strips=2, width=1)
+    published = trial(api, req.model, req.cycle, strips=2, width=1, publish=True)
+    for key in ("fields", "bytes", "digest", "state"):
+        assert published[key] == result[key]
     assert not list(api.config.output.path.iterdir())
     saved = api.run(req.model, req.cycle)
+    assert saved.metadata["checksums_digest"] == published["files_sha256"]
     state = np.load(saved.path / "state.npy", allow_pickle=False)
     assert result["state"] == hashlib.sha256(state.tobytes()).hexdigest()
     hashes = api.benchmark_compute(req.model, req.cycle)["field_sha256"]
@@ -583,8 +587,8 @@ def test_treated_histories_stay_distinct_without_a_new_action(tmp_path, request_
     seed = forecast()
     seed.prepare()
     initial = seed.run(first.model, first.cycle)
-    resume = forecast(initialization="restart", restart=initial.path)
-    spin = forecast(initialization="spinup", history=[first.cycle])
+    resume = forecast(initialization="restart", restart=initial.path, spatial_workers=2)
+    spin = forecast(initialization="spinup", history=[first.cycle], spatial_workers=2)
     results = [api.run(later.model, later.cycle) for api in (resume, spin)]
 
     class Separate(ColumnModel):
@@ -599,3 +603,102 @@ def test_treated_histories_stay_distinct_without_a_new_action(tmp_path, request_
     for result in results:
         for key in ("groups", "state_digest", "checksums_digest"):
             assert result.metadata[key] == expected.metadata[key]
+
+
+def test_spatial_workers_preserve_order_and_abort(tmp_path, request_ch1, monkeypatch):
+    from stradacast import _core, execution
+    from stradacast.config import SCENARIOS
+    from stradacast.physics import ColumnModel
+
+    req = replace(request_ch1, control=False, hours=1)
+    path, _ = case(tmp_path, req)
+    extra = ",".join(
+        f'{{id="s{i}",lon=9.45,lat=47.10,elevation={i * 100 + 380}}}' for i in range(6)
+    )
+    path.write_text(
+        path.read_text().replace(
+            'structure="tunnel"}]', 'structure="tunnel"},' + extra + "]"
+        )
+    )
+    monkeypatch.setattr("stradacast.resources.available_workers", lambda: 6)
+
+    def make(sections):
+        return Forecast.from_config(
+            path,
+            execution=dict(threads=6, spatial_workers=sections, scenarios=SCENARIOS),
+            output=dict(
+                block_points=5,
+                block_times=4,
+                products="both",
+                members=[0, 4],
+                reductions=[
+                    dict(
+                        name="cold",
+                        all_of=[
+                            dict(
+                                variable="surface_temperature",
+                                operator="lt",
+                                threshold=0.0,
+                            )
+                        ],
+                    )
+                ],
+            ),
+        )
+
+    serial = make(1)
+    api = make(3)
+    api.prepare()
+    first = serial.run(req.model, req.cycle)
+    hashes = serial.benchmark_compute(req.model, req.cycle)["field_sha256"]
+    calls = []
+    advance = _core.advance_fields
+
+    def counted(*args):
+        calls.append(args[-1])
+        return advance(*args)
+
+    monkeypatch.setattr(_core, "advance_fields", counted)
+    test = api.run(req.model, req.cycle)
+    assert calls and set(calls) == {2}
+    plan = api.validate(req.model, req.cycle)
+    assert plan["resources"]["spatial_workers"] == 3
+    assert test.metadata["resources"] == plan["resources"]
+    assert test.metadata["stage_seconds"]["section_wait"] >= 0
+    for key in ("groups", "state_digest", "checksums_digest"):
+        assert test.metadata[key] == first.metadata[key]
+    assert api.benchmark_compute(req.model, req.cycle)["field_sha256"] == hashes
+    calls.clear()
+    monkeypatch.setattr("stradacast.resources.available_workers", lambda: 5)
+    assert api.benchmark_compute(req.model, req.cycle)["field_sha256"] == hashes
+    assert sorted(calls) == [1] * 4 + [2] * 8
+
+    class Custom(ColumnModel):
+        pass
+
+    assert execution._section_count(api.config, Custom(api.config.physics), 20, 6) == 1
+    assert execution._section_count(api.config, api.model, 5, 2) == 2
+    assert execution._section_count(api.config, api.model, 1, 6) == 1
+    assert execution._section_count(make(None).config, api.model, 4096, 32) == 4
+    assert execution._section_count(make(None).config, api.model, 4096, 6) == 1
+
+    original = execution.downscale
+    failed = []
+
+    def fail(native, points, cells):
+        if points.index[0] >= 5:
+            failed.append(True)
+            raise RuntimeError("section failure")
+        return original(native, points, cells)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(execution, "downscale", fail)
+        with pytest.raises(RuntimeError, match="section failure"):
+            api.run(req.model, req.cycle)
+    root = test.path.parent
+    assert failed and current(root) == test.path
+    assert not list(root.glob(".staging-*"))
+    assert (
+        api.run(req.model, req.cycle).metadata["checksums_digest"]
+        == test.metadata["checksums_digest"]
+    )
