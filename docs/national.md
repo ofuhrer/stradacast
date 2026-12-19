@@ -329,3 +329,41 @@ On the Apple M1 the same cycle drove 10 hours on the 10,175-sample regional netw
 The first four Mac runs mapped previously extracted weather cells separately for each message. The revised runs were slower overall. Most of the difference came from the unchanged decoding stage. The test cannot establish why that stage varied or predict a speedup on another Mac.
 
 To isolate input handling, four more runs reversed the order and loaded the same extracted weather into read-only memory buffers during validation. The resulting API times were 10.99 and 10.11 seconds for the revised code and 10.82 and 10.80 seconds for the original. All field, coordinate and restart hashes matched the earlier runs. With this input path the speed difference was small. The packaged persistent cell cache already shares one read-only file mapping across leads and members.
+
+## Parallel chunk writes
+
+The writer now compresses and hashes independent data chunks concurrently. Zarr still creates groups, coordinates and metadata. Each task owns one complete chunk, including fill padding at the end of a dimension. The writer omits all-fill chunks and falls back to Zarr assignment for partitions that share a chunk. The worker count is bounded by the execution thread limit and 32. A task failure aborts publication before the current pointer changes.
+
+### Full-horizon Linux comparison
+
+The [paired measurements](evidence/parallel-writer.json) used the same national sources as the earlier codec comparison. Each model ran on one Linux node with 32 physical cores allocated and shared storage. Both methods and both codecs received the same loaded batch, reversing the order on the second block. Each copy included all 122 fields, every member, all four scenarios and the full horizon.
+
+| Two spatial blocks | Codec | Zarr assignment | Parallel writes | Time saved |
+|---|---|---:|---:|---:|
+| CH1, 32,768 samples | gzip | 21.63 s | 5.30 s | 75.5% |
+| CH1, 32,768 samples | Zstandard | 10.97 s | 2.57 s | 76.6% |
+| CH2, 16,384 samples | gzip | 60.45 s | 12.90 s | 78.7% |
+| CH2, 16,384 samples | Zstandard | 17.08 s | 4.52 s | 73.5% |
+
+The timer includes array creation, writing compressed chunks and inline hashing. It excludes source reads, simulation, restart, finalization, readback and cleanup. The trial checks the checksum listing, counts files, verifies each digest and compares every decoded field with the source. These are geographically limited write measurements. The national publication times and missed targets above still stand.
+
+Use a fresh temporary directory with room for four simultaneous copies of the selected blocks. The trial removes them on exit.
+
+```sh
+mkdir -p trial/scratch
+python tools/writer_trial.py trial/data/surface-ch1-run trial/scratch --blocks 2 --workers 32
+python tools/writer_trial.py trial/data/surface-ch2-run trial/scratch --blocks 2 --workers 32
+```
+
+### Regional forecast and browser readback
+
+Eight Apple Silicon runs used the same CH1 inputs from 18 December 2026 at 06 UTC, 10,175 road samples, ten hourly leads, 11 members, four scenarios and six execution threads. The reference used the same build with chunk workers disabled. Each combination ran twice in reverse order on the second pass. All 139 decoded arrays including coordinates and the final restart matched the previous regional check byte for byte.
+
+| Codec | Mean reference serialization | Mean parallel serialization | Mean reference API call | Mean parallel API call |
+|---|---:|---:|---:|---:|
+| gzip | 4.11 s | 1.67 s | 14.86 s | 10.34 s |
+| Zstandard | 2.11 s | 0.85 s | 11.66 s | 10.10 s |
+
+Serialization includes restart writes in the regional trials. Other stages varied between calls. With two repetitions per combination, the API times give a local example and cannot establish a national speedup.
+
+The [viewport test](../benchmarks/prototype/viewport.py) staged original parallel chunks for 10,172 samples in the regional bounding box, including 10,128 supported samples. Chrome read state and condition codes from the natural scenario for all members. The first hour, next hour and repeated first hour matched the Python frame digests with both codecs. No recompression was involved.

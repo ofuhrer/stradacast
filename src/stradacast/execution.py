@@ -558,6 +558,7 @@ class Forecast:
                         stage,
                         len(points),
                         cfg.output.model_copy(update={"block_points": size}),
+                        workers=resources.threads,
                     )
                 with (
                     checkpoint(stage / "state.npy", shape)

@@ -8,6 +8,8 @@ Use the zero-based sample coordinate to address the corresponding row of samples
 
 Each group is a standalone Zarr v3 array group. Read the codec from each array’s metadata. Forecasts use gzip level 1 by default and support Zstandard level 1. Weather is shared. Road groups are named for the scenario. Member arrays use sample, member, time. Summaries use sample and time with a class axis for state probabilities. Time is UTC seconds since the Unix epoch. Output covers the preceding interval or its end instant as indicated by the variable. Group quality contains support and mapping uncertainty flags and road elevation minus model elevation in metres. Unsupported tunnels and covered roads retain sample rows. Mask them before interpreting zeros or bit fields.
 
+The writer compresses complete spatial blocks in parallel, with at most 32 workers and no more than the configured execution thread budget. It pads the final partial block to the declared chunk shape. A missing chunk represents the array fill value, which is NaN for floating point fields and zero for integer fields. Always use the quality flags when interpreting codes. A failed write leaves the previous publication available.
+
 ## Member fields
 
 | Names | Meaning and units |

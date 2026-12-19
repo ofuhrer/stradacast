@@ -1,5 +1,6 @@
 """Local versioned arrays and an atomic publication pointer."""
 
+import gzip
 import hashlib
 import json
 import math
@@ -8,8 +9,10 @@ import re
 import shutil
 import tempfile
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import batched
 from pathlib import Path
 from time import perf_counter
 from typing import BinaryIO
@@ -19,6 +22,7 @@ import numpy as np
 import xarray as xr
 import zarr
 import zarr.codecs
+from numcodecs import Zstd
 from zarr.core.buffer import Buffer
 from zarr.storage import LocalStore
 
@@ -101,16 +105,77 @@ class _ChunkStore(LocalStore):
         self.pending.pop(key, None)
 
 
+@dataclass(frozen=True)
+class _Chunk:
+    root: Path
+    key: str
+    values: np.ndarray
+    dtype: np.dtype
+    shape: tuple[int, ...]
+    zstd: bool
+
+    def write(self) -> tuple[str, str] | None:
+        # The writer owns a new v3 group with C-order, little-endian numeric
+        # arrays. Empty chunks read back from the declared fill value.
+        floating = self.dtype.kind == "f"
+        empty = np.isnan(self.values).all() if floating else not self.values.any()
+        if empty:
+            return None
+        if self.values.shape == self.shape:
+            block = np.ascontiguousarray(self.values, dtype=self.dtype)
+        else:
+            block = np.full(self.shape, np.nan if floating else 0, dtype=self.dtype)
+            block[tuple(slice(n) for n in self.values.shape)] = self.values
+        if self.zstd:
+            encoded = Zstd(level=1, checksum=False).encode(block)
+        else:
+            encoded = gzip.compress(block, compresslevel=1, mtime=0)
+        path = self.root / self.key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as stream:
+            stream.write(encoded)
+        return self.key, hashlib.sha256(encoded).hexdigest()
+
+
 class Writer:
     """One writer per immutable run. Each group receives contiguous spatial batches."""
 
-    def __init__(self, path: Path, n: int, options: Output):
+    def __init__(
+        self, path: Path, n: int, options: Output, *, workers: int | None = None
+    ):
+        self.workers = workers
         self.path, self.n, self.options = path, n, options
         self.arrays = {}
         self.position = {}
         self.stores: dict[str, _ChunkStore] = {}
         self.aligned = True
         self.schema = {}
+
+    def _chunks(self, name: str, start: int, ds: xr.Dataset) -> Generator[_Chunk]:
+        # A full spatial batch, or the short final batch, owns its chunks
+        # exclusively. Time is the only other axis we split.
+        for key, field in ds.data_vars.items():
+            array = self.arrays[name][key]
+            values = field.values
+            shape = array.chunks
+            grid = tuple(
+                (size + width - 1) // width
+                for size, width in zip(values.shape, shape, strict=True)
+            )
+            for index in np.ndindex(grid):
+                slices = tuple(
+                    slice(i * width, (i + 1) * width)
+                    for i, width in zip(index, shape, strict=True)
+                )
+                coords = (start // shape[0], *index[1:])
+                yield _Chunk(
+                    self.path / name,
+                    f"{key}/{array.metadata.encode_chunk_key(coords)}",
+                    values[slices],
+                    array.dtype.newbyteorder("<"),
+                    shape,
+                    self.options.compression == "zstd",
+                )
 
     def write(self, name: str, start: int, ds: xr.Dataset) -> None:
         stop = start + ds.sizes["sample"]
@@ -169,6 +234,8 @@ class Writer:
                     dtype=dtype,
                     dimension_names=tuple(map(str, arr.dims)),
                     attributes=arr.attrs,
+                    filters=[],
+                    serializer=zarr.codecs.BytesCodec(endian="little"),
                     compressors=[compressor],
                     fill_value=np.nan if dtype.kind == "f" else 0,
                 )
@@ -181,13 +248,37 @@ class Writer:
                 )
         if set(ds.data_vars) != set(self.arrays[name]):
             raise StorageError("Variables changed between partitions")
-        for key, arr in ds.data_vars.items():
-            self.arrays[name][key][start:stop] = arr.values
+        for key, variable in ds.data_vars.items():
+            target = self.arrays[name][key]
+            if (
+                variable.dims != self.schema[name][key]["dims"]
+                or variable.shape[1:] != target.shape[1:]
+                or variable.dtype.kind != target.dtype.kind
+            ):
+                raise StorageError("Inconsistent field layout between partitions")
+        pending = self.stores[name].pending
+        size = self.options.block_points
+        if (
+            self.workers
+            and self.aligned
+            and start % size == 0
+            and stop == min(self.n, start + size)
+            and all(a.dtype.kind in "fiub" for a in ds.data_vars.values())
+        ):
+            # Keep only views in the queue and allocate buffers in workers.
+            limit = min(self.workers, 32)
+            with ThreadPoolExecutor(max_workers=limit) as pool:
+                for batch in batched(self._chunks(name, start, ds), 4 * limit):
+                    for result in pool.map(_Chunk.write, batch):
+                        if result is not None:
+                            pending[result[0]] = result[1]
+        else:
+            for key, arr in ds.data_vars.items():
+                self.arrays[name][key][start:stop] = arr.values
         # Aligned writes seal entire chunks. If a caller splits one across
         # batches, recompute the listing from final files in finish instead.
         if stop != self.n and stop % self.options.block_points:
             self.aligned = False
-        pending = self.stores[name].pending
         if self.aligned and pending:
             with (self.path / "SHA256SUMS").open("a") as f:
                 for key, digest in sorted(pending.items()):

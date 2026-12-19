@@ -1,0 +1,391 @@
+{
+  "linux": {
+    "environment": "Linux x86-64, 32 physical cores allocated, shared storage, Zarr 3.4.2, numcodecs 0.17.1",
+    "source": "First two spatial blocks of each terrain-aware national repeat, all scenarios and members",
+    "ch1": {
+      "source_digest": "0c1cb334389850553a12402e5d6d9824d7ba254ee49f547f36e6914ce90062aa",
+      "model": "ch1",
+      "network": "e9d99838040dd5f81e3ce23c15e10377e068afa35e2c9a5f57ec21a395cf50e0",
+      "samples": 32768,
+      "workers": 32,
+      "block_points": 16384,
+      "block_times": 6,
+      "fields": 122,
+      "decoded_fields_sha256": "a4ea300b162376aaef83921160c0ecf3c5023049ce629ba59ec3c2fce751d850",
+      "results": {
+        "gzip": {
+          "write_s": [
+            11.4297485230054,
+            10.204569846988306
+          ],
+          "finish_s": 0.5215198350051651,
+          "listed_bytes": 1797329222,
+          "listed_files": 1510
+        },
+        "gzip-parallel": {
+          "write_s": [
+            3.481916287986678,
+            1.821966464005527
+          ],
+          "finish_s": 0.24974869801371824,
+          "listed_bytes": 1797329222,
+          "listed_files": 1510
+        },
+        "zstd": {
+          "write_s": [
+            6.258130162008456,
+            4.710449305028305
+          ],
+          "finish_s": 0.3914720920001855,
+          "listed_bytes": 1724317101,
+          "listed_files": 1510
+        },
+        "zstd-parallel": {
+          "write_s": [
+            1.8369313580042217,
+            0.7348538050136995
+          ],
+          "finish_s": 0.3842970849946141,
+          "listed_bytes": 1724317101,
+          "listed_files": 1510
+        }
+      }
+    },
+    "ch2": {
+      "source_digest": "d7b4a6adfb5f262ca3e462f1d4ac65652e8bf535aa1c13af2cb8a144522f3db4",
+      "model": "ch2",
+      "network": "e9d99838040dd5f81e3ce23c15e10377e068afa35e2c9a5f57ec21a395cf50e0",
+      "samples": 16384,
+      "workers": 32,
+      "block_points": 8192,
+      "block_times": 24,
+      "fields": 122,
+      "decoded_fields_sha256": "5567b557659b62fdd66e1c98bf5c672557184b474d55c7f43f29d503d3cea07a",
+      "results": {
+        "gzip": {
+          "write_s": [
+            30.893353047023993,
+            29.561334393991274
+          ],
+          "finish_s": 0.2532574249926256,
+          "listed_bytes": 5543524676,
+          "listed_files": 1290
+        },
+        "gzip-parallel": {
+          "write_s": [
+            7.346666894009104,
+            5.5581840720115
+          ],
+          "finish_s": 0.34702502501022536,
+          "listed_bytes": 5543524676,
+          "listed_files": 1290
+        },
+        "zstd": {
+          "write_s": [
+            9.183357630012324,
+            7.891870452003786
+          ],
+          "finish_s": 0.2838310299994191,
+          "listed_bytes": 5201569573,
+          "listed_files": 1290
+        },
+        "zstd-parallel": {
+          "write_s": [
+            2.784408182982588,
+            1.739857896027388
+          ],
+          "finish_s": 0.5130581920093391,
+          "listed_bytes": 5201569573,
+          "listed_files": 1290
+        }
+      }
+    }
+  },
+  "regional": {
+    "environment": "Apple Silicon, 6 threads, 10 hourly leads, 4 scenarios, 1024 samples and up to 6 hours per chunk",
+    "timings": [
+      {
+        "parallel": false,
+        "stages": {
+          "downscaling": 0.2403999170201132,
+          "simulation": 6.219968044038978,
+          "quality": 0.0229347079875879,
+          "road_products": 0.5595974170428235,
+          "weather_products": 0.1525954180106055,
+          "serialization": 3.9821998300321866,
+          "selection_and_statistics": 0.013963042016257532,
+          "decode": 0.4658795419964008,
+          "integrity": 0.04104579200793523
+        },
+        "compression": "gzip",
+        "api_seconds": 12.34288291700068,
+        "serialization_seconds": 3.9821998300321866,
+        "file_bytes": 165129094,
+        "checkpoint_bytes": 39397728,
+        "files": 2406,
+        "checksums_digest": "55ca34c35179e11a17700d1c400b73f8a493eb25049cf4351f848aa45c312936"
+      },
+      {
+        "parallel": true,
+        "stages": {
+          "downscaling": 0.2366425019718008,
+          "simulation": 6.164573417947395,
+          "quality": 0.022662665985990316,
+          "road_products": 0.5683510430244496,
+          "weather_products": 0.15554141797474585,
+          "serialization": 1.5880607930303086,
+          "selection_and_statistics": 0.014544288977049291,
+          "decode": 0.2184067500056699,
+          "integrity": 0.039827542001148686
+        },
+        "compression": "gzip",
+        "api_seconds": 9.88480124999478,
+        "serialization_seconds": 1.5880607930303086,
+        "file_bytes": 165129097,
+        "checkpoint_bytes": 39397728,
+        "files": 2406,
+        "checksums_digest": "af96250a23287218454274f05435e585c506a8785cf0026e892c2703f7ecaff5"
+      },
+      {
+        "parallel": true,
+        "stages": {
+          "downscaling": 0.24407137397793122,
+          "simulation": 6.469854752984247,
+          "quality": 0.023886832015705295,
+          "road_products": 0.5650009580713231,
+          "weather_products": 0.15519787296943832,
+          "serialization": 0.7214457150257658,
+          "selection_and_statistics": 0.014311334045487456,
+          "decode": 0.2612395420001121,
+          "integrity": 0.040395417003310286
+        },
+        "compression": "zstd",
+        "api_seconds": 9.06265879199782,
+        "serialization_seconds": 0.7214457150257658,
+        "file_bytes": 158050402,
+        "checkpoint_bytes": 39397728,
+        "files": 2406,
+        "checksums_digest": "9ce22ec133964fa631013d3f85937a65ec113e14242fb4af4b28dbcf6151c7f5"
+      },
+      {
+        "parallel": false,
+        "stages": {
+          "downscaling": 0.24926383298588917,
+          "simulation": 6.56497429391311,
+          "quality": 0.02470220900431741,
+          "road_products": 0.5862606239388697,
+          "weather_products": 0.163136792005389,
+          "serialization": 2.0545790421019774,
+          "selection_and_statistics": 0.01484378804161679,
+          "decode": 0.2660031659906963,
+          "integrity": 0.04034449999744538
+        },
+        "compression": "zstd",
+        "api_seconds": 10.527817915994092,
+        "serialization_seconds": 2.0545790421019774,
+        "file_bytes": 158050396,
+        "checkpoint_bytes": 39397728,
+        "files": 2406,
+        "checksums_digest": "9ce22ec133964fa631013d3f85937a65ec113e14242fb4af4b28dbcf6151c7f5"
+      },
+      {
+        "parallel": false,
+        "stages": {
+          "downscaling": 0.2700107500277227,
+          "simulation": 6.7797263740503695,
+          "quality": 0.028013125032885,
+          "road_products": 0.5857324940734543,
+          "weather_products": 0.16389016699395142,
+          "serialization": 2.162501042941585,
+          "selection_and_statistics": 0.01499962600064464,
+          "decode": 2.1667706669977633,
+          "integrity": 0.04257820801285561
+        },
+        "compression": "zstd",
+        "api_seconds": 12.794067833994632,
+        "serialization_seconds": 2.162501042941585,
+        "file_bytes": 158050397,
+        "checkpoint_bytes": 39397728,
+        "files": 2406,
+        "checksums_digest": "9ce22ec133964fa631013d3f85937a65ec113e14242fb4af4b28dbcf6151c7f5"
+      },
+      {
+        "parallel": true,
+        "stages": {
+          "downscaling": 0.28432400002202485,
+          "simulation": 7.728501334000612,
+          "quality": 0.027561293012695387,
+          "road_products": 0.7016165020031622,
+          "weather_products": 0.2307285840070108,
+          "serialization": 0.9685709140030667,
+          "selection_and_statistics": 0.017420540971215814,
+          "decode": 0.24327866599196568,
+          "integrity": 0.045209333999082446
+        },
+        "compression": "zstd",
+        "api_seconds": 11.135553250001976,
+        "serialization_seconds": 0.9685709140030667,
+        "file_bytes": 158050403,
+        "checkpoint_bytes": 39397728,
+        "files": 2406,
+        "checksums_digest": "9ce22ec133964fa631013d3f85937a65ec113e14242fb4af4b28dbcf6151c7f5"
+      },
+      {
+        "parallel": true,
+        "stages": {
+          "downscaling": 0.2677626259974204,
+          "simulation": 7.146840002897079,
+          "quality": 0.02645616899826564,
+          "road_products": 0.5986530809605028,
+          "weather_products": 0.17105045699281618,
+          "serialization": 1.7494240030791843,
+          "selection_and_statistics": 0.01578795799287036,
+          "decode": 0.21390795799379703,
+          "integrity": 0.04467812500661239
+        },
+        "compression": "gzip",
+        "api_seconds": 10.795571124996059,
+        "serialization_seconds": 1.7494240030791843,
+        "file_bytes": 165129096,
+        "checkpoint_bytes": 39397728,
+        "files": 2406,
+        "checksums_digest": "6b27bbfa74f5c3510615bd8ee0e6076e9638d8d857940342c31d6a79faf1a5a2"
+      },
+      {
+        "parallel": false,
+        "stages": {
+          "downscaling": 0.25606795799103566,
+          "simulation": 6.855256710987305,
+          "quality": 0.024889792010071687,
+          "road_products": 0.5835492499900283,
+          "weather_products": 0.1618672089971369,
+          "serialization": 4.233077878074255,
+          "selection_and_statistics": 0.01498941499448847,
+          "decode": 4.626709916992695,
+          "integrity": 0.043235624994849786
+        },
+        "compression": "gzip",
+        "api_seconds": 17.368964332999894,
+        "serialization_seconds": 4.233077878074255,
+        "file_bytes": 165129095,
+        "checkpoint_bytes": 39397728,
+        "files": 2406,
+        "checksums_digest": "dbfc73b55318e798fb1f5148d0cd3d9ede496746cce23bfa7fa0988d7ffc1bfa"
+      }
+    ],
+    "model": "ch1",
+    "samples": 10175,
+    "cycle": "2026-12-18T06:00:00+00:00",
+    "members": 11,
+    "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+    "matched_arrays": 139,
+    "restart_sha256": "2d3f2c584477ce7f925edfd2af95a97b0b4b56fb495fedfae9ba3cd62e801e87",
+    "data_sha256": "d864ad8fca3dbde6211822494d66fb53f0fa1145209d26808d0be013f0b04638"
+  },
+  "viewport": {
+    "gzip": {
+      "model": "ch1",
+      "cycle": "2026-12-18T06:00:00+00:00",
+      "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+      "samples": 10172,
+      "supported": 10128,
+      "members": 11,
+      "index_s": 0.27374745800625533,
+      "bytes_staged": 858979,
+      "hashes": [
+        "3d5ca062e1cc9ac76a3ab50355843506e6626c381b149fa007849eb9a29c7fbc",
+        "4af9ffd8517a92b59e1d321cfe2c61fa2aced94af5156245aaa7e32b301a227f"
+      ],
+      "chrome": "159.0.8154.110",
+      "browser": {
+        "samples": 10172,
+        "supported": 10128,
+        "members": 11,
+        "setup": {
+          "ms": 32.29999999701977,
+          "requests": 5,
+          "transfers": 5,
+          "wire_bytes": 831161
+        },
+        "frames": [
+          {
+            "slot": 0,
+            "ms": 40.80000001192093,
+            "requests": 20,
+            "transfers": 20,
+            "wire_bytes": 35318,
+            "digest": "3d5ca062e1cc9ac76a3ab50355843506e6626c381b149fa007849eb9a29c7fbc"
+          },
+          {
+            "slot": 1,
+            "ms": 11.099999994039536,
+            "requests": 20,
+            "transfers": 0,
+            "wire_bytes": 0,
+            "digest": "4af9ffd8517a92b59e1d321cfe2c61fa2aced94af5156245aaa7e32b301a227f"
+          },
+          {
+            "slot": 0,
+            "ms": 9.299999997019768,
+            "requests": 20,
+            "transfers": 0,
+            "wire_bytes": 0,
+            "digest": "3d5ca062e1cc9ac76a3ab50355843506e6626c381b149fa007849eb9a29c7fbc"
+          }
+        ]
+      }
+    },
+    "zstd": {
+      "model": "ch1",
+      "cycle": "2026-12-18T06:00:00+00:00",
+      "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+      "samples": 10172,
+      "supported": 10128,
+      "members": 11,
+      "index_s": 0.2562026249943301,
+      "bytes_staged": 847869,
+      "hashes": [
+        "3d5ca062e1cc9ac76a3ab50355843506e6626c381b149fa007849eb9a29c7fbc",
+        "4af9ffd8517a92b59e1d321cfe2c61fa2aced94af5156245aaa7e32b301a227f"
+      ],
+      "chrome": "159.0.8154.110",
+      "browser": {
+        "samples": 10172,
+        "supported": 10128,
+        "members": 11,
+        "setup": {
+          "ms": 39.70000000298023,
+          "requests": 5,
+          "transfers": 5,
+          "wire_bytes": 831239
+        },
+        "frames": [
+          {
+            "slot": 0,
+            "ms": 44.29999999701977,
+            "requests": 20,
+            "transfers": 20,
+            "wire_bytes": 24130,
+            "digest": "3d5ca062e1cc9ac76a3ab50355843506e6626c381b149fa007849eb9a29c7fbc"
+          },
+          {
+            "slot": 1,
+            "ms": 22.700000002980232,
+            "requests": 20,
+            "transfers": 0,
+            "wire_bytes": 0,
+            "digest": "4af9ffd8517a92b59e1d321cfe2c61fa2aced94af5156245aaa7e32b301a227f"
+          },
+          {
+            "slot": 0,
+            "ms": 16.80000001192093,
+            "requests": 20,
+            "transfers": 0,
+            "wire_bytes": 0,
+            "digest": "3d5ca062e1cc9ac76a3ab50355843506e6626c381b149fa007849eb9a29c7fbc"
+          }
+        ]
+      }
+    }
+  }
+}

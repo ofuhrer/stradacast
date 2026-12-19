@@ -466,9 +466,9 @@ def test_compression_preserves_products_and_restart(tmp_path, request_ch1):
 
     scratch = tmp_path / "test-writers"
     scratch.mkdir()
-    summary = trial(second.path, scratch)
+    summary = trial(second.path, scratch, workers=2)
     assert summary["fields"] == sum(map(len, first.metadata["groups"].values()))
-    assert set(summary["results"]) == {"gzip", "zstd"}
+    assert set(summary["results"]) == {"gzip", "zstd", "gzip-parallel", "zstd-parallel"}
     assert not list(scratch.iterdir())
     with pytest.raises(ValueError, match="block"):
         trial(first.path, scratch, 3)
