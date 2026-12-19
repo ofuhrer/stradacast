@@ -11,6 +11,7 @@ from stradacast.exposure import network_manifest
 from stradacast.ogd import checksum
 from stradacast.storage import Result
 
+from .installations import PERIOD, in_service, reviewed_register
 from .scores import holdout
 
 BASELINES = {
@@ -42,18 +43,10 @@ def extract(
         raise ValueError("Require all native ensemble members in canonical order")
     if network_manifest(network)["version"] != meta["network_version"]:
         raise ValueError("Incompatible geographic version")
-    cols = ["site", "lineage", "sample_id", "network_version", "reviewed"]
-    mapping = register[cols].copy()
-    if (
-        mapping.empty
-        or mapping.isna().any().any()
-        or any(mapping[k].duplicated().any() for k in ("site", "lineage", "sample_id"))
-        or not mapping.reviewed.eq(True).all()
-        or not mapping.network_version.eq(network.name).all()
-    ):
-        raise ValueError(
-            "Require unique reviewed site, lineage and sample on this network"
-        )
+    mapping = reviewed_register(register, network.name)
+    export = ["site", "lineage", "sample_id"]
+    if "installation_id" in mapping:
+        export.extend(PERIOD)
     points = pd.read_parquet(
         network / "samples.parquet",
         columns=[
@@ -132,7 +125,7 @@ def extract(
     if baseline not in BASELINES:
         raise ValueError("Unknown temperature baseline")
     reference = values("weather", baseline)
-    out = pd.concat([mapping[["site", "lineage"]]] * len(when), ignore_index=True)
+    out = pd.concat([mapping[export]] * len(when), ignore_index=True)
     out["time"] = when.repeat(len(mapping))
     out["forecast_minutes"] = 0
     out["complete"] = np.isfinite(road).all(axis=1) & np.isfinite(reference).all(axis=1)
@@ -172,6 +165,8 @@ def extract(
         out.loc[~np.isfinite(ground + rain).all(1), "p_wet_subzero"] = np.nan
     for member, column in enumerate(road.T):
         out[f"m{member}"] = column
+    if "installation_id" in out:
+        out = out.loc[in_service(out, out.time)].reset_index(drop=True)
     return out
 
 
@@ -229,9 +224,14 @@ def replay(
                 run=meta["id"],
                 initialization=meta["init_time"],
                 manifest=checksum(path / "manifest.json"),
+                exported_site_hours=len(frames[-1]),
+                outside_installation_hours=sites.site.nunique() * (end - lead + 1)
+                - len(frames[-1]),
             )
         )
     forecasts = pd.concat(frames, ignore_index=True)
+    if forecasts.empty:
+        raise ValueError("No forecast hours within reviewed installation periods")
     if forecasts.duplicated(["site", "time"]).any():
         raise ValueError("Repeated run or ambiguous site-hour")
     destination.mkdir(parents=True, exist_ok=False)
@@ -251,6 +251,7 @@ def replay(
         network=network.name,
         runs=records,
         register_sha256=checksum(register),
+        dated_installations="installation_id" in sites,
         forecast_sha256=checksum(table),
         rows=len(forecasts),
     )

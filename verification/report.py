@@ -135,10 +135,16 @@ def report(
                 if name == "near_freezing":
                     del row["subzero_timing"]
                 groups[f"{treatment} / {name}"] = row
-        for site, sub in group.groupby("site"):
+        split_by = ["site"] + (
+            ["installation_id"] if "installation_id" in group else []
+        )
+        for _, sub in group.groupby(split_by):
             sites.append(
                 dict(
-                    site=str(site),
+                    site=str(sub.site.iloc[0]),
+                    installation_id=str(sub.installation_id.iloc[0])
+                    if "installation_id" in sub
+                    else None,
                     treatment=str(treatment),
                     n=len(sub),
                     lat=float(sub.lat.mean()),

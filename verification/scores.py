@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import rankdata
 
+from .installations import deployment_keys
+
 
 def holdout(lineage: str) -> bool:
     return (
@@ -31,13 +33,15 @@ def match(
     if f.duplicated(keys).any():
         raise ValueError("Ambiguous forecast mapping")
     o["duplicate"] = o.duplicated(keys, keep=False)
+    identities = deployment_keys(f, o)
     if "lineage" in o and "lineage" in f:
-        o = o.rename(columns={"lineage": "observed_lineage"})
+        identities.append("lineage")
+    o = o.rename(columns={k: "observed_" + k for k in identities})
     data = o.merge(f, on=keys, how="left", validate="many_to_one", indicator=True)
-    if "observed_lineage" in data:
-        data["mapping_ok"] = data.mapping_ok.eq(True) & data.observed_lineage.eq(
-            data.lineage
-        )
+    for name in identities:
+        data["mapping_ok"] = data.mapping_ok.eq(True) & data["observed_" + name].eq(
+            data[name]
+        ).fillna(False)
     reasons = {
         "duplicate": data.duplicate,
         "unmapped": data["_merge"] != "both",

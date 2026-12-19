@@ -74,12 +74,15 @@ function showEvents(){
 }
 treatment.onchange=showEvents;
 showEvents();
+function locationLabel(row){
+ return row.installation_id ? row.site+' · '+row.installation_id : row.site;
+}
 function show(){
  const g=data.scores[group.value];if(!g){get('events').textContent='No eligible pairs';return}
  const e=g.subzero,u=g.paired_mae_delta;
  treatment.value=group.value.split(' / ')[0];showEvents();
  get('cases').replaceChildren();
- for(const c of g.cases)tableRow('cases',[c.site,c.time.slice(0,16).replace('T',' '),c.observed.toFixed(2),c.estimate.toFixed(2),c.baseline.toFixed(2)]);
+ for(const c of g.cases)tableRow('cases',[locationLabel(c),c.time.slice(0,16).replace('T',' '),c.observed.toFixed(2),c.estimate.toFixed(2),c.baseline.toFixed(2)]);
  get('events').textContent=e.n+' pairs · '+e.positive+' subzero hours · Brier score '+e.brier.toFixed(3);
  const body=document.querySelector('tbody');body.replaceChildren();
  for(const [name,s] of [['Ensemble',g.temperature],['Baseline',g.baseline]]){
@@ -92,7 +95,7 @@ function show(){
  for(const [x,y,text] of [[6,20,'48.0° N'],[6,235,'45.6° N'],[30,254,'5.7° E'],[290,254,'10.9° E']]){
   const t=document.createElementNS(svg.namespaceURI,'text');t.setAttribute('x',x);t.setAttribute('y',y);t.setAttribute('font-size','12');t.textContent=text;svg.appendChild(t);
  }
- for(const s of data.sites)if(s.treatment===group.value.split(' / ')[0])circle(svg,32+308*(s.lon-5.7)/5.2,230-218*(s.lat-45.6)/2.4,5+Math.min(12,Math.abs(s.bias)*10),s.bias>0?'#bb4e13':'#1675a5',s.site+' · '+s.bias.toFixed(2)+' °C · '+s.n+' cases');
+ for(const s of data.sites)if(s.treatment===group.value.split(' / ')[0])circle(svg,32+308*(s.lon-5.7)/5.2,230-218*(s.lat-45.6)/2.4,5+Math.min(12,Math.abs(s.bias)*10),s.bias>0?'#bb4e13':'#1675a5',locationLabel(s)+' · '+s.bias.toFixed(2)+' °C · '+s.n+' cases');
  get('uncertainty').textContent=u?'Paired MAE difference '+u.mean.toFixed(3)+' K · 95% block interval '+u.interval.map(v=>v.toFixed(3)).join(' to ')+' K':'Insufficient independent blocks';
 }
 group.onchange=show;show();

@@ -13,6 +13,8 @@ def episodes(group: pd.DataFrame, probability: str, target: str) -> dict:
     rows = []
     missed = false_events = segments = 0
     by = ["site"]
+    if "installation_id" in group:
+        by.append("installation_id")
     if "run_id" in group:
         by.append("run_id")
     for _, trajectory in group.groupby(by, dropna=False):

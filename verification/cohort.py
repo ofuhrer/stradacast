@@ -9,6 +9,7 @@ import pandas as pd
 
 from stradacast.ogd import checksum
 
+from .installations import PERIOD, deployment_keys, in_service
 from .scores import holdout
 
 FOLDS = ("development", "site", "period", "intersection")
@@ -32,6 +33,13 @@ def split(data: pd.DataFrame, winter: int, summer: int) -> pd.DataFrame:
     if d.groupby("site").lineage.nunique().max() > 1:
         raise ValueError("Ambiguous site lineage")
     d["time"] = utc(d.time)
+    if not set(PERIOD).isdisjoint(d.columns):
+        if not set(PERIOD).issubset(d) or d.installation_id.isna().any():
+            raise ValueError("Missing installation identity or validity")
+        for key in ("valid_from", "valid_until"):
+            d[key] = utc(d[key])
+        if not in_service(d, d.time).all():
+            raise ValueError("Forecast outside installation period")
     site = d.lineage.map(holdout)
     if "reserved_site" in d and not d.reserved_site.eq(site).fillna(False).all():
         raise ValueError("Incorrect reserved site marker")
@@ -96,7 +104,7 @@ def persistence(forecasts: pd.DataFrame, history: pd.DataFrame) -> pd.DataFrame:
         raise ValueError("Issue must be between initialization and the valid instant")
     for k in ("time", "available_time"):
         h[k] = utc(h[k])
-    keys = ["site", "lineage"]
+    keys = ["site", "lineage", *deployment_keys(f, h)]
     if any(x[keys].isna().any().any() for x in (f, h)):
         raise ValueError("Missing physical identity")
     if (h.available_time < h.time).any():
@@ -126,6 +134,10 @@ def persistence(forecasts: pd.DataFrame, history: pd.DataFrame) -> pd.DataFrame:
         right_on="available_time",
         direction="backward",
     ).sort_values("_pos")
+    if "installation_id" in matched:
+        permitted = in_service(matched, matched.measurement_time)
+        for column in ("persisted", "measurement_time", "available_time"):
+            matched[column] = matched[column].where(permitted)
     matched["baseline"] = matched.pop("persisted")
     matched["baseline_name"] = "issue-time observation persistence"
     matched["complete"] = matched.complete & matched.baseline.notna()
@@ -172,9 +184,10 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=False)
     export = args.output / "forecast.parquet"
     selected.to_parquet(export, index=False)
-    selected[["site", "lineage", "time"]].to_parquet(
-        args.output / "keys.parquet", index=False
-    )
+    keys = ["site", "lineage", "time"]
+    if "installation_id" in selected:
+        keys.append("installation_id")
+    selected[keys].to_parquet(args.output / "keys.parquet", index=False)
     (args.output / "cohort.json").write_text(
         json.dumps(
             dict(

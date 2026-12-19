@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from .cohort import validate_fold
+from .installations import deployment_keys
 from .scores import crps_losses
 
 
@@ -26,6 +27,7 @@ def compare(
         "model",
         "forecast_minutes",
         "lead_hours",
+        *deployment_keys(candidate, other),
     ]
     if "fold" in candidate:
         keys += ["reserved_winter", "reserved_summer"]
@@ -125,6 +127,9 @@ def cases(frame: pd.DataFrame, columns: list[str]) -> list[dict]:
     return [
         dict(
             site=str(r.site),
+            installation_id=str(r.installation_id)
+            if "installation_id" in frame
+            else None,
             time=r.time.isoformat(),
             estimate=float(r.estimate),
             observed=float(r.observed),

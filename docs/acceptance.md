@@ -44,7 +44,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 5 | TIME-03 | Checked | [Mass and flux checks](../tests/test_metadata.py) for 10, 15, 30 and 60 minutes. |
 | 5 | OUT-04, PROV-01 | Checked | [Run metadata](../src/stradacast/execution.py) and [consumer checks](../tests/test_metadata.py) include explicit unknown issue time. |
 | 5 | RUN-04 | Checked | [Failure and retry tests](../tests/test_workflow.py). |
-| 6 | FUNC-03, VER-02, VER-03 | Partial | [Reviewed-register replay](../verification/replay.py) and [protocol](../verification/PROTOCOL.md). No admissible independent matches. |
+| 6 | FUNC-03, VER-02, VER-03 | Partial | [Reviewed-register replay](../verification/replay.py), [installation changes and holdout tests](../tests/test_installations.py) and [protocol](../verification/PROTOCOL.md). No admissible independent matches. |
 | 6 | VER-04 | Partial | [Native and adjusted comparators](../tests/test_examples.py), [slab and RoadSurf](comparison.md). [Persistence](../verification/cohort.py) handles late reports. No independent comparator results. |
 | 6 | VER-05 | Pending | [Season and holdout plan](../verification/PROTOCOL.md) awaits verified overlap. |
 | 6 | VER-06 | Checked | [Known-answer tests](../tests/test_verification.py) cover continuous, categorical, probabilistic and timing scores, including ties, empty bins and censored edges. [Definitions and support](../verification/README.md) apply before independent testing. |
