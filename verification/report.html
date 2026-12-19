@@ -9,6 +9,27 @@ h1,h2,p{margin:.35rem 0 .6rem}h1{line-height:1.15}
 summary{cursor:pointer;color:#016e60;font-weight:650}
 td{font-variant-numeric:tabular-nums}
 select{max-width:100%}
+.filters{display:flex;flex-wrap:wrap;gap:.65em 1em;align-items:end}
+.filters label{display:grid;font-size:.9em;gap:.25em;min-width:0}
+.filters input{font:inherit;color:inherit;padding:.45em;border:1px solid #a1bbb8;border-radius:.4rem;min-width:0}
+#coverage-summary{margin:.7em 0;font-variant-numeric:tabular-nums;font-weight:600}
+#coverage-table{max-height:26rem}
+#coverage-table thead{position:sticky;top:0;background:white}
+#coverage-table th,#coverage-table td{white-space:nowrap}
+#coverage-table td:last-child{white-space:normal;text-align:left;min-width:8rem}
+#coverage-rows td:first-child{max-width:15rem;min-width:4em;white-space:normal;overflow-wrap:anywhere}
+#coverage-table th:last-child{text-align:left}
+@media(max-width:760px){
+ #coverage-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #coverage-table table,#coverage-table tbody{display:block}
+ #coverage-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem 1rem;padding:.65rem;border-bottom:1px solid #dce6e5}
+ #coverage-table td{display:flex;justify-content:space-between;gap:.3rem;font-size:.88rem;padding:0;border:0;white-space:normal;min-width:0;overflow-wrap:anywhere}
+ #coverage-table td:nth-child(-n+2){font-weight:700;color:#006458;padding-bottom:.2rem}
+ #coverage-table td:nth-child(2){justify-content:end}
+ #coverage-table td:nth-child(n+3):before{content:attr(data-label);color:#48616b}
+ #coverage-table td:nth-child(n+7){grid-column:1/-1}
+}
+
 a{color:#006658}
 #label{overflow-wrap:anywhere}
 th{font-size:.85rem}tbody tr:nth-child(2n+1){background:#f4f8f7}
@@ -36,6 +57,21 @@ small{color:#48616b}table{border-collapse:collapse;background:white;width:100%;t
 <p><small>Up to three cases on each side of 0 °C, ranked by absolute error. Times are UTC.</small></p>
 <div class="wrap"><table><thead><tr><th>Site</th><th>Time</th><th>Observed °C</th><th>Mean °C</th><th>Baseline °C</th></tr></thead><tbody id="cases"></tbody></table></div>
 </details></div>
+<div class="panel">
+<h2>Coverage by site and season</h2>
+<div class="filters">
+<label>Target<select id="coverage-target"><option value="temperature">Pavement temperature</option></select></label>
+<label>Season<select id="coverage-season"><option value="">All seasons</option></select></label>
+<label>Site<input type="search" id="coverage-site" placeholder="Filter by site"></label>
+</div>
+<p role="status" id="coverage-summary"></p>
+<div class="wrap" id="coverage-table"><table aria-label="Coverage by site and season">
+<thead><tr><th>Site</th><th>UTC season</th><th>Forecasts</th><th>No record</th><th>Rejected</th><th>Usable</th><th>Hours in season¹</th><th>Rejection reasons</th></tr></thead>
+<tbody id="coverage-rows"></tbody>
+</table></div>
+<p><small>Each forecast counts once across all treatments. A duplicate observation rejects one forecast. Use the JSON download for treatment counts.</small></p>
+<small>¹ Usable observations on the hour versus all UTC hours in the season. The denominator includes hours outside the selected runs and installation dates. DJF uses the year of January.</small>
+</div>
 <p><a href="scores.json">Download full scores and breakdowns</a></p>
 <script>
 const data=DATA_SLOT;
@@ -51,8 +87,31 @@ function circle(svg,x,y,r,color,title){
 }
 function tableRow(target, cells){
  const row=get(target).insertRow();
- for(const cell of cells)row.insertCell().textContent=cell;
+ for(const [index,cell] of cells.entries()){
+   const td=row.insertCell();td.textContent=cell;
+   if(target==='coverage-rows')td.dataset.label=get('coverage-table').querySelectorAll('th')[index].textContent;
+ }
 }
+const target=get('coverage-target'),season=get('coverage-season'),site=get('coverage-site');
+for(const key of Object.keys(data.conditions))target.add(new Option(key[0].toUpperCase()+key.slice(1),key));
+const seasonName=r=>r.season+' '+r.year;
+for(const label of new Set(data.coverage.site_seasons.map(seasonName)))season.add(new Option(label,label));
+function coverage(){
+ const source=target.value==='temperature'?data.coverage:data.conditions[target.value].coverage;
+ const rows=source.site_seasons.filter(r=>(!season.value||seasonName(r)===season.value)&&r.site.toLowerCase().includes(site.value.trim().toLowerCase()));
+ const total=k=>rows.reduce((sum,r)=>sum+r[k],0);
+ get('coverage-summary').textContent=rows.length ?
+   total('included')+' usable of '+total('forecast_keys')+' · '+total('no_observation')+' missing · '+total('rejected')+' rejected' : 'No matching sites';
+ get('coverage-rows').replaceChildren();
+ for(const r of rows){
+   const why=Object.entries(r.reasons).filter(([k])=>!['included','no_observation'].includes(k))
+       .map(([k,v])=>k.replaceAll('_',' ')+' '+v).join(' · ');
+   tableRow('coverage-rows',[r.site,seasonName(r),r.forecast_keys,r.no_observation,r.rejected,r.included,
+       r.included_hours+' / '+r.calendar_hours,why||'—']);
+ }
+}
+target.onchange=season.onchange=site.oninput=coverage;
+coverage();
 const treatment=get('treatment');
 const keys=new Set([...Object.keys(data.scores).map(k=>k.split(' / ')[0]), ...Object.values(data.conditions).flatMap(x=>Object.keys(x.groups))]);
 for(const key of keys)treatment.add(new Option(key.replace("near_freezing","within ±2 °C"),key));

@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import rankdata
 
+from .coverage import coverage
 from .installations import deployment_keys
 
 
@@ -15,9 +16,7 @@ def holdout(lineage: str) -> bool:
     )
 
 
-def match(
-    forecast: pd.DataFrame, observations: pd.DataFrame
-) -> tuple[pd.DataFrame, dict]:
+def _screen(forecast: pd.DataFrame, observations: pd.DataFrame) -> pd.DataFrame:
     """One run, scenario and target. Inputs use previously reviewed mapping identifiers."""
     keys = ["site", "time"]
     frames = []
@@ -72,9 +71,27 @@ def match(
         list(reasons),
         default="included",
     )
-    return data.loc[
-        data.reason == "included"
-    ].copy(), data.reason.value_counts().to_dict()
+    return data
+
+
+def match(
+    forecast: pd.DataFrame, observations: pd.DataFrame
+) -> tuple[pd.DataFrame, dict]:
+    """Return eligible rows and the screening decision for each observation row."""
+    return _included(_screen(forecast, observations))
+
+
+def _included(data: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    kept = data.loc[data.reason.eq("included")].copy()
+    return kept, data.reason.value_counts().to_dict()
+
+
+def match_with_coverage(
+    forecast: pd.DataFrame, observations: pd.DataFrame
+) -> tuple[pd.DataFrame, dict, dict]:
+    """Also count forecast keys which never received an observation."""
+    data = _screen(forecast, observations)
+    return (*_included(data), coverage(forecast, data))
 
 
 def crps_losses(x: np.ndarray, y: np.ndarray) -> np.ndarray:
@@ -155,7 +172,7 @@ def events(p, truth, reference=None):
         if score > 0:
             bss = 1 - brier / score
     bins = np.minimum((p * 10).astype(int), 9)
-    reliability = []
+    reliability: list[dict] = []
     for i in range(10):
         ix = bins == i
         reliability.append(
@@ -245,19 +262,33 @@ def bootstrap(delta, site, times, repeats=2000):
     rng = np.random.default_rng(20261217)
     values = np.asarray(delta, float)
     weeks = pd.DatetimeIndex(times).tz_convert("UTC").floor("7D")
-    _, a = np.unique(site, return_inverse=True)
-    _, b = np.unique(weeks, return_inverse=True)
-    na, nb = len(set(a)), len(set(b))
+    lineages, a = np.unique(site, return_inverse=True)
+    periods, b = np.unique(weeks.asi8, return_inverse=True)
+    if values.ndim != 1 or values.shape != a.shape or values.shape != b.shape:
+        raise ValueError("Require one site and time per loss")
+    if not np.isfinite(values).all() or weeks.hasnans:
+        raise ValueError("Require finite losses and valid times")
+    na, nb = len(lineages), len(periods)
     if min(na, nb) < 2:
         return None
+    # All pairs in the same lineage and week receive identical weights in
+    # every draw. Store only occupied cells, preserving unequal case counts.
+    cells, inverse, counts = np.unique(
+        a * nb + b, return_inverse=True, return_counts=True
+    )
+    sums = np.bincount(inverse, weights=values)
+    rows, cols = np.divmod(cells, nb)
     estimates = []
     for _ in range(repeats):
         w = (
-            np.bincount(rng.integers(na, size=na), minlength=na)[a]
-            * np.bincount(rng.integers(nb, size=nb), minlength=nb)[b]
+            np.bincount(rng.integers(na, size=na), minlength=na)[rows]
+            * np.bincount(rng.integers(nb, size=nb), minlength=nb)[cols]
         )
-        if w.sum():
-            estimates.append(np.average(values, weights=w))
+        total = (counts * w).sum()
+        if total:
+            estimates.append((sums * w).sum() / total)
+    if not estimates:
+        return None
     return dict(
         mean=values.mean(),
         interval=np.quantile(estimates, [0.025, 0.975]).tolist(),

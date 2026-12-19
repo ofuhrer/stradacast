@@ -11,7 +11,7 @@ import pandas as pd
 from .analysis import breakdown, cases, compare
 from .cohort import FOLDS, validate_fold
 from .hazards import conditions, episodes
-from .scores import bootstrap, continuous, crps_losses, events, match
+from .scores import bootstrap, continuous, crps_losses, events, match_with_coverage
 
 
 def demo() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -119,7 +119,7 @@ def report(
         f = compare(f, reference, columns, fold)
     hazards = conditions(f, o)
     f["complete"] = f.complete & np.isfinite(f[columns + ["baseline"]]).all(axis=1)
-    valid, counts = match(f, o)
+    valid, counts, support = match_with_coverage(f, o)
     groups = {}
     sites = []
     for treatment, group in valid.groupby("treatment"):
@@ -181,6 +181,7 @@ def report(
             Path(__file__).with_name("PROTOCOL.md").read_bytes()
         ).hexdigest(),
         inclusion=counts,
+        coverage=support,
         scores=groups,
         sites=sites,
     )

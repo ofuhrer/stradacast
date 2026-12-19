@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from .scores import events, match, timing
+from .scores import events, match_with_coverage, timing
 
 TARGETS = ("wet", "ice", "snow")
 
@@ -56,7 +56,7 @@ def conditions(forecasts: pd.DataFrame, observations: pd.DataFrame) -> dict:
         o["quality_ok"] = o[truth + "_ok"].eq(True) & o.observed.notna()
         f = forecasts.copy()
         f["complete"] = f.complete & f[probability].between(0, 1)
-        data, counts = match(f, o)
+        data, counts, support = match_with_coverage(f, o)
         strata = {}
         for treatment, group in data.groupby("treatment"):
             event = events(group[probability], group.observed)
@@ -69,5 +69,5 @@ def conditions(forecasts: pd.DataFrame, observations: pd.DataFrame) -> dict:
                     )
                     event["threshold"] = events(paired.p_wet_subzero, paired.observed)
             strata[treatment] = event
-        scores[key] = dict(inclusion=counts, groups=strata)
+        scores[key] = dict(inclusion=counts, coverage=support, groups=strata)
     return scores

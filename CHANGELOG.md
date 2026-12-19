@@ -2,6 +2,7 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Add forecast and observation coverage by site and season to offline verification. Distinguish missing observations from rejected matches. Group paired losses by lineage and week before resampling.
 - Clear timestamps in plain gzip headers so repeated writes of the same coordinates and partial chunks can reproduce their checksums. Existing archives remain readable.
 - Reuse identical built-in scenario calculations within a spatial block and cycle. Preserve all scenario outputs, joint events and restart positions. [Regional comparisons](docs/pilot.md#sharing-identical-scenarios) cover runs with and without maintenance.
 - Mask unsupported samples in the native model’s own output buffer. [Regional checks](docs/pilot.md#masking-native-road-samples) found lower memory use with identical stored arrays and restart files. Public classification calls and custom model outputs keep their original inputs.

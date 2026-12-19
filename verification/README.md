@@ -65,6 +65,23 @@ uv run --locked python -m verification.report .private/development-scores \
 
 For a paired version or configuration comparison pass `--reference` with a second selected forecast Parquet table. Require the same sampling policy, target, model, initialization times, member count and leads. Pair on reviewed physical site, lineage, valid instant, interval and cycle. Missing reference predictions reduce the common population. The reference ensemble contributes its full distribution to CRPS and Brier comparisons. The comparison remains retrospective. Check the issue cut-off and comparability of differing initialization and treatment assumptions separately.
 
+## Check the number of pairs before interpreting the scores
+
+The cohort command writes a forecast-only inventory under `coverage` in `cohort.json`. It uses the selected fold before reading target measurements. In `scores.json`, `coverage` counts temperature forecasts. Each supplied hazard has separate counts under `conditions.<hazard>.coverage`. Use **Coverage by site and season** in the offline report to filter by target, season and site. The table spans all treatments. Its counts can exceed the size of a single treatment group.
+
+- `forecast_keys` counts distinct site and UTC endpoint combinations. Each ends in exactly one of `included`, `rejected` or `no_observation`. The last category means the observation table has no row for that key. An existing row without a valid target fails screening.
+- `inclusion` retains the count of submitted observation rows. Two conflicting rows count as two duplicates there and one rejected forecast in `coverage`. Observation rows without forecasts cannot add to the forecast denominator.
+- `site_seasons` includes each selected site in every season represented in the fold, even when the site has no cases that season. Period and intersection folds also show an entirely absent reserved winter or summer. The table cannot reveal sites absent from the entire selected forecast table. Review registration and replay exclusions separately.
+- `forecast_hours` and `included_hours` count exact on-the-hour UTC endpoints. `calendar_hours` spans the full season including hours outside the requested lead schedule and installation period. This distinguishes a complete set of requested matches from a complete hourly season. December–February uses the January year. The other seasons are March–May, June–August and September–November. The JSON records rejection reasons and counts of accepted cases by treatment for each site and season.
+
+### Reproduce the seasonal software trial
+
+Run `uv run --locked python -m tools.season_trial` at the repository root. The [synthetic trial](../docs/evidence/season-trial.json) used 64 invented sites and all 417,792 hourly forecast keys in two winters and one summer. It deliberately removed one site's entire record, a second site's summer and additional scattered entries. Coverage identified 40,202 missing records and 22,211 rejected forecasts, leaving 355,379 eligible synthetic pairs. This exercise supplies no evidence of actual sensor availability or pavement forecast skill.
+
+For each paired loss, sum losses and case counts within each occupied lineage and UTC week before resampling. Each draw gives that cell the product of the lineage and week multiplicities. Divide weighted total loss by weighted total count. This preserves equal case weight when some weeks have few observations. A draw with no intersecting pairs is omitted. The report gives the number of usable draws and withholds intervals without sufficient support.
+
+The trial compares this calculation with the initial pair-by-pair implementation on the same 2,000 draws, reversing the run order. On Apple Silicon the direct calculation took 3.887 and 3.965 seconds for one loss contrast. The grouped calculation took 0.075 and 0.073 seconds. Both interval endpoints agreed within an absolute tolerance of 10⁻¹². These times exclude coverage tabulation, other scores and rendering.
+
 ## Secondary endpoints and interpretation
 
 - Supply independent binary labels observed_wet, observed_ice or observed_snow only when the definitions are compatible. Each supplied field needs its own boolean quality flag, for example observed_ice_ok. Missing or unknown labels do not establish absence. Include a nullable observed temperature column and its quality flag even when screening only states. Confirm the same geometry and time support for each target or run separate experiments.

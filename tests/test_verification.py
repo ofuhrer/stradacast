@@ -329,6 +329,10 @@ def test_private_workflow_cli(monkeypatch, tmp_path):
     )
     cohort.main()
     assert pd.read_parquet("selected/keys.parquet").site.tolist() == ["a"]
+    blind = json.loads((tmp_path / "selected/cohort.json").read_text())["coverage"]
+    assert blind["forecast_keys"] == 1
+    assert [row["site"] for row in blind["site_seasons"]] == ["a"]
+    assert "included" not in blind["site_seasons"][0]
     monkeypatch.setattr(
         sys,
         "argv",
@@ -421,3 +425,42 @@ def test_event_edges_and_non_hourly_duration():
     assert timing([0, 1, 1], [0, 1, 0])["pairs"] == [
         dict(onset=0, clearance=None, duration=None)
     ]
+
+
+def test_block_bootstrap_preserves_pair_weights_and_empty_draws():
+    # Three occupied diagonal cells, with unequal numbers of pairs. A draw
+    # can have no intersection between sampled sites and sampled weeks.
+    a = np.array([0, 0, 0, 1, 2, 2])
+    site = np.array(["first", "middle", "third"])[a]
+    time = pd.to_datetime(
+        [
+            "2024-12-04 19:00",
+            "2024-12-04 20:00",
+            "2024-12-04 21:00",
+            "2024-12-12 08:00",
+            "2024-12-18 19:00",
+            "2024-12-19 11:00",
+        ]
+    ).tz_localize("America/New_York")
+    losses = np.array([-1.0, 4.0, 5.0, -7.0, 3.0, 6.0])
+    rng = np.random.default_rng(20261217)
+    expected = []
+    for _ in range(2000):
+        sites = rng.integers(3, size=3)
+        weeks = rng.integers(3, size=3)
+        weight = np.array([(sites == i).sum() * (weeks == i).sum() for i in a])
+        if weight.sum():
+            expected.append(np.repeat(losses, weight).mean())
+    result = bootstrap(losses, site, time)
+    assert result["resamples"] == len(expected) < 2000
+    assert result["sites"] == result["weeks"] == 3
+    assert result["mean"] == pytest.approx(losses.mean())
+    np.testing.assert_allclose(
+        result["interval"], np.quantile(expected, [0.025, 0.975]), atol=1e-14, rtol=0
+    )
+    assert bootstrap(losses, site, time, repeats=0) is None
+    assert bootstrap(losses, site, time[:1].repeat(len(time))) is None
+    with pytest.raises(ValueError, match="one site"):
+        bootstrap(losses, site[:-1], time)
+    with pytest.raises(ValueError, match="finite"):
+        bootstrap([np.nan, *losses[1:]], site, time)

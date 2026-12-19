@@ -9,6 +9,7 @@ import pandas as pd
 
 from stradacast.ogd import checksum
 
+from .coverage import coverage
 from .installations import PERIOD, deployment_keys, in_service
 from .scores import holdout
 
@@ -193,6 +194,7 @@ def main() -> None:
             dict(
                 fold=args.fold,
                 counts=d.fold.value_counts().to_dict(),
+                coverage=coverage(selected),
                 winter=args.winter,
                 summer=args.summer,
                 sources=sources,
