@@ -1,0 +1,214 @@
+{
+  "alpine": {
+    "ch1": {
+      "scope": "Model differences only, no observational skill estimates",
+      "cycle": "2026-12-17T12:00:00+00:00",
+      "model": "ch1",
+      "package": "0.1.0rc1",
+      "engine": "column-2",
+      "network": "39e03ba8051c1849cda288791eefcd5951137f86855d2c53fb2bef788b80324a",
+      "exposure": "open",
+      "members": 11,
+      "samples": 2330,
+      "excluded": 257,
+      "positive_precipitation_member_hours": 2767,
+      "positive_up_to_005_mm_member_hours": 2767,
+      "sleet_code_member_hours": 8,
+      "roadsurf_snow_member_hours": 0,
+      "manifest_sha256": "9ca51fa5225289eb7d3da42652575707da9440655a35f473e5e99bc47b852f08",
+      "driver_sha256": "1925388e1e9dd908ddd1c0ff999e0a6a6dc07fef8ca5221a03736fa5ec06cecd",
+      "comparisons": {
+        "slab_minus_reference": {
+          "max_absolute_delta_K": 4.729789414132597,
+          "changed_subzero_probabilities": 207,
+          "sample_times": 4660,
+          "mean_delta_K": 1.1870835110672278,
+          "mean_absolute_delta_K": 1.2433306936735726,
+          "mean_absolute_subzero_probability_delta": 0.01685524775653531
+        },
+        "slab_minus_air_start": {
+          "max_absolute_delta_K": 2.475657642743264,
+          "changed_subzero_probabilities": 168,
+          "sample_times": 4660,
+          "mean_delta_K": 0.8311235064132241,
+          "mean_absolute_delta_K": 0.9174957548559257,
+          "mean_absolute_subzero_probability_delta": 0.01693328131096371
+        },
+        "roadsurf_minus_reference": {
+          "max_absolute_delta_K": 5.7512756694801,
+          "changed_subzero_probabilities": 296,
+          "sample_times": 4660,
+          "mean_delta_K": 0.21569222161126111,
+          "mean_absolute_delta_K": 0.7248506721866437,
+          "mean_absolute_subzero_probability_delta": 0.029399141630901286
+        },
+        "roadsurf_minus_air_start": {
+          "max_absolute_delta_K": 1.2593474540030472,
+          "changed_subzero_probabilities": 180,
+          "sample_times": 4660,
+          "mean_delta_K": -0.1402677830427428,
+          "mean_absolute_delta_K": 0.4139015408044457,
+          "mean_absolute_subzero_probability_delta": 0.00965665236051502
+        }
+      }
+    },
+    "ch2": {
+      "scope": "Model differences only, no observational skill estimates",
+      "cycle": "2026-12-17T12:00:00+00:00",
+      "model": "ch2",
+      "package": "0.1.0rc1",
+      "engine": "column-2",
+      "network": "39e03ba8051c1849cda288791eefcd5951137f86855d2c53fb2bef788b80324a",
+      "exposure": "open",
+      "members": 21,
+      "samples": 2330,
+      "excluded": 257,
+      "positive_precipitation_member_hours": 4222,
+      "positive_up_to_005_mm_member_hours": 4222,
+      "sleet_code_member_hours": 0,
+      "roadsurf_snow_member_hours": 0,
+      "manifest_sha256": "88835df5a9cbf575b7c81420267ba962c9c65af25f3f6033f119b99cbc070f3b",
+      "driver_sha256": "1925388e1e9dd908ddd1c0ff999e0a6a6dc07fef8ca5221a03736fa5ec06cecd",
+      "comparisons": {
+        "slab_minus_reference": {
+          "max_absolute_delta_K": 4.8741066291723545,
+          "changed_subzero_probabilities": 184,
+          "sample_times": 4660,
+          "mean_delta_K": 0.9808006558881807,
+          "mean_absolute_delta_K": 1.0497843668424043,
+          "mean_absolute_subzero_probability_delta": 0.015328019619865114
+        },
+        "slab_minus_air_start": {
+          "max_absolute_delta_K": 2.5802502952686304,
+          "changed_subzero_probabilities": 200,
+          "sample_times": 4660,
+          "mean_delta_K": 0.7787209344049608,
+          "mean_absolute_delta_K": 0.8099040057154093,
+          "mean_absolute_subzero_probability_delta": 0.017320662170447577
+        },
+        "roadsurf_minus_reference": {
+          "max_absolute_delta_K": 5.0224231220842555,
+          "changed_subzero_probabilities": 327,
+          "sample_times": 4660,
+          "mean_delta_K": 0.11301929403724836,
+          "mean_absolute_delta_K": 0.6202415058823452,
+          "mean_absolute_subzero_probability_delta": 0.0417841814837523
+        },
+        "roadsurf_minus_air_start": {
+          "max_absolute_delta_K": 1.3428434858472662,
+          "changed_subzero_probabilities": 225,
+          "sample_times": 4660,
+          "mean_delta_K": -0.08906042744597126,
+          "mean_absolute_delta_K": 0.3548130802063417,
+          "mean_absolute_subzero_probability_delta": 0.01624770079705702
+        }
+      }
+    }
+  },
+  "regional": {
+    "ch1": {
+      "scope": "Model differences only, no observational skill estimates",
+      "cycle": "2026-12-17T12:00:00+00:00",
+      "model": "ch1",
+      "package": "0.1.0rc1",
+      "engine": "column-2",
+      "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+      "exposure": "surface",
+      "members": 11,
+      "samples": 9873,
+      "excluded": 302,
+      "positive_precipitation_member_hours": 0,
+      "positive_up_to_005_mm_member_hours": 0,
+      "sleet_code_member_hours": 0,
+      "roadsurf_snow_member_hours": 0,
+      "manifest_sha256": "dc038da4befb3573e1afde832281bf7e1e0436a1896c2a67f8152e7e83026960",
+      "driver_sha256": "1925388e1e9dd908ddd1c0ff999e0a6a6dc07fef8ca5221a03736fa5ec06cecd",
+      "comparisons": {
+        "slab_minus_reference": {
+          "max_absolute_delta_K": 2.9975266615318414,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 19746,
+          "mean_delta_K": -0.1521329602844226,
+          "mean_absolute_delta_K": 0.4830097765781987,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "slab_minus_air_start": {
+          "max_absolute_delta_K": 1.242376002964619,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 19746,
+          "mean_delta_K": 0.16734765836426774,
+          "mean_absolute_delta_K": 0.32425752058398094,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "roadsurf_minus_reference": {
+          "max_absolute_delta_K": 3.291376547207952,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 19746,
+          "mean_delta_K": 0.019450363153531523,
+          "mean_absolute_delta_K": 0.366776305674797,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "roadsurf_minus_air_start": {
+          "max_absolute_delta_K": 1.170360240742295,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 19746,
+          "mean_delta_K": 0.33893098180222175,
+          "mean_absolute_delta_K": 0.3737675507862104,
+          "mean_absolute_subzero_probability_delta": 0.0
+        }
+      }
+    },
+    "ch2": {
+      "scope": "Model differences only, no observational skill estimates",
+      "cycle": "2026-12-17T12:00:00+00:00",
+      "model": "ch2",
+      "package": "0.1.0rc1",
+      "engine": "column-2",
+      "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+      "exposure": "surface",
+      "members": 21,
+      "samples": 9873,
+      "excluded": 302,
+      "positive_precipitation_member_hours": 0,
+      "positive_up_to_005_mm_member_hours": 0,
+      "sleet_code_member_hours": 0,
+      "roadsurf_snow_member_hours": 0,
+      "manifest_sha256": "13f406113be9cdeaf2d830472c208f6e51a21e06a2f4f64e5fa974ba35258193",
+      "driver_sha256": "1925388e1e9dd908ddd1c0ff999e0a6a6dc07fef8ca5221a03736fa5ec06cecd",
+      "comparisons": {
+        "slab_minus_reference": {
+          "max_absolute_delta_K": 1.9056615191578334,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 19746,
+          "mean_delta_K": 0.009958057419481612,
+          "mean_absolute_delta_K": 0.38898885932095834,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "slab_minus_air_start": {
+          "max_absolute_delta_K": 1.3245096402034342,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 19746,
+          "mean_delta_K": 0.10129547939450768,
+          "mean_absolute_delta_K": 0.2957523583824828,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "roadsurf_minus_reference": {
+          "max_absolute_delta_K": 2.442964120840296,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 19746,
+          "mean_delta_K": 0.26256629868619813,
+          "mean_absolute_delta_K": 0.4196498153161842,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "roadsurf_minus_air_start": {
+          "max_absolute_delta_K": 1.1334322813472069,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 19746,
+          "mean_delta_K": 0.3539037206612242,
+          "mean_absolute_delta_K": 0.38957110648135673,
+          "mean_absolute_subzero_probability_delta": 0.0
+        }
+      }
+    }
+  }
+}

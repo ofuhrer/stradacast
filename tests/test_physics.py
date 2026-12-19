@@ -451,3 +451,60 @@ def test_plough_reuse_does_not_override_distinct_restart_or_unobserved_step(
         xr.testing.assert_identical(road, expected)
         np.testing.assert_array_equal(state.view("u8"), final.view("u8"))
     assert masks == [None] * 6
+
+
+def test_comparator_forcing():
+    from verification.roadsurf.forcing import minute_inputs, slab
+
+    f, p = setup(t=2.0, hours=4)
+    initial = minute_inputs(f, p)
+    np.testing.assert_allclose(slab(initial), 2.0, atol=1e-11)
+    np.testing.assert_allclose(initial["met"][:, :, 1], 2.0, atol=1e-11)
+    np.testing.assert_allclose(initial["met"][:, :, 3], 100.0, atol=1e-10)
+    f.air_temperature.values[:] = np.arange(5)
+    f.rain.values[:] = [0, 0, 1, 0.6, 0]
+    f.solid.values[:] = [0, 0, 0, 0.4, 1]
+    f.direct.values[:] = 100
+    f.diffuse.values[:] = 10
+    f.reflected.values[:] = 3
+    f.beam_factor.values[:, 0] = 0
+    records = minute_inputs(f, p)
+    x = records["met"][0, 0]
+    np.testing.assert_allclose(x[0], (np.arange(240) + 0.5) / 60)
+    np.testing.assert_allclose(x[4].reshape(4, 60).sum(axis=1) / 60, [0, 1, 1, 1])
+    np.testing.assert_array_equal(records["phase"][0, 0], np.repeat([0, 1, 2, 3], 60))
+    np.testing.assert_array_equal(x[5, :6], [13, 13, 13, 13, 13, 113])
+    np.testing.assert_array_equal(x[7, :6], [0, 0, 0, 0, 0, 100])
+    with pytest.raises(ValueError, match="sample order"):
+        minute_inputs(f, p.iloc[::-1])
+    f.rain.values[0, 0, 1] = -1
+    with pytest.raises(ValueError, match="Invalid comparator"):
+        minute_inputs(f, p)
+
+
+def test_comparator_batch_layout(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from verification.roadsurf import forcing
+
+    f, p = setup(t=5.0, hours=2)
+    x = forcing.minute_inputs(f, p)
+    start = datetime(2025, 12, 31, 23, tzinfo=UTC)
+
+    def driver(args, *, cwd, **kwargs):
+        assert args[-1] == "--batch"
+        with (Path(cwd) / "weather.bin").open("rb") as stream:
+            steps, columns = np.fromfile(stream, "=i4", 2)
+            assert (steps, columns) == (120, 4)
+            times = np.fromfile(stream, "=i4", steps * 6).reshape(6, steps).T
+            np.testing.assert_array_equal(
+                times[[0, 60]], [[2025, 12, 31, 23, 0, 30], [2026, 1, 1, 0, 0, 30]]
+            )
+            np.testing.assert_array_equal(np.fromfile(stream, x.dtype), x.flatten())
+        np.arange(48, dtype="=f8").tofile(Path(cwd) / "hourly.bin")
+
+    monkeypatch.setattr(forcing.subprocess, "run", driver)
+    np.testing.assert_array_equal(
+        forcing.roadsurf(tmp_path / "driver", x, start)[:, :, 0, :],
+        [[[0, 1], [12, 13]], [[24, 25], [36, 37]]],
+    )

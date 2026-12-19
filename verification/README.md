@@ -39,7 +39,11 @@ The default mean compares a road ensemble to a single temperature. For a distrib
 | `--baseline native_ground_temperature_ensemble` | All native ground temperature members |
 | `--baseline air_temperature_ensemble` | All local air temperature members |
 | `--baseline ground_temperature_ensemble` | All local ground temperature members |
+| `--baseline slab_ensemble --config plan.toml` | One dry slab per native member |
+| `--baseline roadsurf_ensemble --config plan.toml --roadsurf-binary DRIVER` | One uncoupled RoadSurf column per native member |
 | `--baseline road_control` | Pavement temperature of road member zero on the same trajectory and scenario |
+
+For a physical comparator use the original directory plan, immutable raw files and a natural cold-start ensemble on asphalt with 60 s integration and stored pavement member temperatures. Use a reviewed subset of supported open road sections. Exclude bridges, tunnels and covered sections from both sides and preserve their counts separately. The offline command checks the reference before simulating the comparator. For RoadSurf, supply only a trusted, locally built [batch driver](../docs/comparison.md#repeat-with-local-inputs). The replay manifest records plan and executable checksums. Reconstructed comparator values are retrospective and share the original model inputs. They were not issued operationally. Review layer depths, exposure, snow and phase definitions before interpreting any sensor comparison.
 
 Member baselines retain `baseline_m0` through `baseline_m10` or `baseline_m20`, the member count in `baseline_members` and the mean in `baseline`. For MAE, compare the two ensemble means to observations. For CRPS, compare their full empirical distributions. For subzero Brier scores, use the fraction strictly below 0 °C in each ensemble. For instance, an equal mixture of −2 and +2 °C assigns probability 0.5. Its scalar mean assigns probability zero. A missing member excludes the affected pair. Missing columns or an inconsistent mean invalidate the experiment. The scorecard reports paired differences and resampling intervals for the three primary scores. Use separate exports for observation persistence, an external paired forecast or an ICON member baseline.
 

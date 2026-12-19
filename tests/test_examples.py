@@ -163,6 +163,37 @@ def test_replay(tmp_path):
     )
     assert output["inclusion"] == {"included": 1}
     assert output["scores"]["untreated / all"]["paired_brier_delta"] is None
+    plan = tmp_path / "paired.toml"
+    plan.write_text(
+        f'include=["{EXAMPLES / "offline.toml"}"]\ncache="cache"\n[weather]\npath="raw"\n[geography]\nnetwork="roads"\n'
+    )
+    replay(
+        [run.path],
+        network,
+        register,
+        tmp_path / "slab",
+        "natural",
+        1,
+        "slab_ensemble",
+        through=2,
+        config=plan,
+    )
+    slab = pd.read_parquet(tmp_path / "slab" / "forecast.parquet")
+    assert slab.lead_hours.tolist() == [1, 2]
+    assert slab.baseline_members.tolist() == [11, 11]
+    assert slab.complete.all()
+    assert slab.baseline.iloc[0] != slab.baseline.iloc[1]
+    with pytest.raises(ValueError, match="binary"):
+        replay(
+            [run.path],
+            network,
+            register,
+            tmp_path / "missing",
+            "natural",
+            1,
+            "roadsurf_ensemble",
+            config=plan,
+        )
     for option in ("road_control", "native_air_temperature_ensemble"):
         replay([run.path], network, register, tmp_path / option, "natural", 1, option)
         data = pd.read_parquet(tmp_path / option / "forecast.parquet")

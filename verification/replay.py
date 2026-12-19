@@ -7,11 +7,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from stradacast.config import Config
 from stradacast.exposure import network_manifest
 from stradacast.ogd import checksum
 from stradacast.storage import Result
 
 from .installations import PERIOD, in_service, reviewed_register
+from .roadsurf.paired import reference as paired_reference
 from .scores import holdout
 
 WEATHER = {
@@ -20,7 +22,12 @@ WEATHER = {
     "native_ground_temperature": "native ICON ground",
     "native_air_temperature": "native ICON 2 m air",
 }
+COMPARATORS = {
+    "slab_ensemble": "dry slab ensemble",
+    "roadsurf_ensemble": "uncoupled RoadSurf ensemble",
+}
 BASELINES = {
+    **COMPARATORS,
     **{k: name + " ensemble mean" for k, name in WEATHER.items()},
     **{k + "_ensemble": name + " ensemble" for k, name in WEATHER.items()},
     "road_control": "pavement temperature control member",
@@ -36,6 +43,9 @@ def extract(
     baseline: str = "ground_temperature",
     conditions: bool = False,
     through: int | None = None,
+    *,
+    config: Config | None = None,
+    binary: Path | None = None,
 ):
     """Extract consecutive hourly forecasts in time-major order. Never use observations here."""
     meta = run.metadata
@@ -130,7 +140,21 @@ def extract(
     if baseline not in BASELINES:
         raise ValueError("Unknown temperature baseline")
     ensemble = baseline.endswith("_ensemble")
-    if baseline == "road_control":
+    if (config is not None) != (baseline in COMPARATORS) or (binary is not None) != (
+        baseline == "roadsurf_ensemble"
+    ):
+        raise ValueError(
+            "Supply the original config for slab or RoadSurf and a binary only for RoadSurf"
+        )
+    if config is not None:
+        if scenario != "natural":
+            raise ValueError(
+                "Slab and RoadSurf comparisons require the natural scenario"
+            )
+        reference = paired_reference(
+            config, run, baseline.removesuffix("_ensemble"), binary, indices, lead, end
+        )
+    elif baseline == "road_control":
         if meta["expected_members"][0] != 0:
             raise ValueError("Require member zero as control")
         reference = road[:, :1]
@@ -195,6 +219,9 @@ def replay(
     baseline: str = "ground_temperature",
     conditions: bool = False,
     through: int | None = None,
+    *,
+    config: Path | None = None,
+    binary: Path | None = None,
 ):
     """Pin experiments by run ID. Mixing models or initialization strategies is an error."""
     if not paths:
@@ -203,6 +230,7 @@ def replay(
     if not 1 <= lead <= end <= 120:
         raise ValueError("Expected ordered positive lead bounds")
     sites = pd.read_parquet(register)
+    plan = Config.load(config) if config is not None else None
     records = []
     frames = []
     contract = None
@@ -232,7 +260,18 @@ def replay(
                 ):
                     raise ValueError("Run checksum mismatch")
         frames.append(
-            extract(run, network, sites, scenario, lead, baseline, conditions, end)
+            extract(
+                run,
+                network,
+                sites,
+                scenario,
+                lead,
+                baseline,
+                conditions,
+                end,
+                config=plan,
+                binary=binary,
+            )
         )
         records.append(
             dict(
@@ -258,6 +297,8 @@ def replay(
         units="degC",
         baseline=BASELINES[baseline],
         baseline_members=int(forecasts.baseline_members.iloc[0]),
+        comparator_config_sha256=checksum(config) if config else None,
+        comparator_driver_sha256=checksum(binary) if binary else None,
         model=meta["model"],
         members=len(meta["expected_members"]),
         scenario=scenario,
@@ -285,6 +326,14 @@ def main():
     )
     parser.add_argument("--conditions", action="store_true")
     parser.add_argument("--through", type=int)
+    parser.add_argument(
+        "--config",
+        type=Path,
+        help="Original local cold-start plan for slab or RoadSurf replay",
+    )
+    parser.add_argument(
+        "--roadsurf-binary", type=Path, help="Trusted local uncoupled comparison driver"
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("runs", type=Path, nargs="+")
     args = parser.parse_args()
@@ -298,6 +347,8 @@ def main():
         args.baseline,
         args.conditions,
         args.through,
+        config=args.config,
+        binary=args.roadsurf_binary,
     )
 
 
