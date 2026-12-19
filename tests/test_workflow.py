@@ -655,7 +655,7 @@ def test_spatial_workers_preserve_order_and_abort(tmp_path, request_ch1, monkeyp
     advance = _core.advance_fields
 
     def counted(*args):
-        calls.append(args[-1])
+        calls.append(args[8])  # native thread budget
         return advance(*args)
 
     monkeypatch.setattr(_core, "advance_fields", counted)

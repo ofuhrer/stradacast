@@ -186,15 +186,48 @@ def bind_scenarios(
     points: gp.GeoDataFrame,
     minutes: int,
     threads: int,
+    *,
+    recycle_output: bool = False,
 ) -> Callable[[Scenario, np.ndarray | None], tuple[xr.Dataset, np.ndarray]]:
-    """Prepare one block and cycle. Respect simulate overrides in custom models."""
+    """Prepare one block and cycle. Only recycle after consuming all previous views."""
     if type(model) is ColumnModel:
-        return _ColumnBatch(model, forcing, points, minutes, threads).run
+        return _ColumnBatch(
+            model, forcing, points, minutes, threads, recycle_output
+        ).run
 
     def run(scenario: Scenario, initial: np.ndarray | None):
         return model.simulate(forcing, points, scenario, initial, minutes, threads)
 
     return run
+
+
+def _plough_reuse(
+    previous: np.ndarray,
+    initial: np.ndarray,
+    actions: np.ndarray,
+    other: np.ndarray,
+    stride: int,
+    supported: np.ndarray,
+) -> np.ndarray | None:
+    """Certify no change for each native trajectory at every differing plough pass."""
+    if not np.array_equal(actions[:, 0], other[:, 0]):
+        return None
+    passes = np.flatnonzero(actions[:, 1] != other[:, 1])
+    if np.any(passes % stride):
+        return None  # No exact pre-action state between output endpoints.
+    # Masking may have modified the previous output at unsupported samples.
+    keep = np.repeat(supported, initial.shape[1])
+    snow = STATE.index("snow")
+    for step in passes:
+        # Ploughing precedes precipitation. The previous endpoint is the
+        # unrounded snow store before the action, even if snow falls this step.
+        before = (
+            initial[..., snow].reshape(-1)
+            if step == 0
+            else previous[:, snow, step // stride - 1]
+        )
+        keep &= before == 0.0
+    return keep
 
 
 class _ColumnBatch:
@@ -207,8 +240,11 @@ class _ColumnBatch:
         points: gp.GeoDataFrame,
         minutes: int,
         threads: int,
+        recycle_output: bool = False,
     ):
         self.model = model
+        self.recycle_output = recycle_output
+        self.prior: tuple[np.ndarray | None, np.ndarray, np.ndarray] | None = None
         self.forcing = forcing
         self.minutes = minutes
         self.threads = threads
@@ -269,7 +305,23 @@ class _ColumnBatch:
                 0.6,
             )
         kt = len(self.times)
-        results = np.empty((n * m, len(OUTPUT), kt))
+        stride = self.minutes * 60 // cfg.step_seconds
+        reuse = None
+        maintenance = scenario in ("preventive_salting", "winter_maintenance")
+        if self.prior is not None and maintenance:
+            old_initial, old_actions, results = self.prior
+            if _same_state(old_initial, initial):
+                reuse = _plough_reuse(
+                    results,
+                    state,
+                    actions,
+                    old_actions,
+                    stride,
+                    self.points.supported.to_numpy(),
+                )
+        else:
+            self.prior = None
+            results = np.empty((n * m, len(OUTPUT), kt))
         valid = _core.advance_fields(
             state.reshape(n * m, -1),
             self.met,
@@ -278,13 +330,16 @@ class _ColumnBatch:
             actions,
             results,
             cfg.step_seconds,
-            self.minutes * 60 // cfg.step_seconds,
+            stride,
             self.threads,
+            reuse,
         )
         if not valid:
             raise SimulationError(
                 "Nonphysical store, nonfinite result or excessive balance residual"
             )
+        if self.recycle_output and maintenance:
+            self.prior = initial, actions, results
         raw = results.reshape(n, m, len(OUTPUT), kt)
         ds = xr.Dataset(
             {k: (DIMS, raw[:, :, j, :]) for j, k in enumerate(OUTPUT)},

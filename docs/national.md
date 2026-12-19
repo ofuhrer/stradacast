@@ -552,3 +552,32 @@ done
 ```
 
 To reproduce the CH1 repeat, run the same command with `validate` in place of `benchmark`, then run `benchmark` in a fresh process with the same configuration. Set a fresh output path per trial. Paths are part of the configuration digest.
+
+## When a plough pass encounters no snow
+
+Preventive salting and winter maintenance can differ only in their plough passes when their traffic, salt schedules and incoming states match. The native executor checks each sample and member against the previous full-precision trajectory. If the snow store is exactly zero before every differing pass, multiplying that store by the ploughed fraction removes zero mass. Applying this test in chronological order preserves the same state through each pass. New precipitation enters after ploughing. This allows the next scenario to reuse both the outputs and the final state.
+
+The check runs within one section and cycle, after the writer has consumed the preceding output. Masked samples are recomputed. If a pass falls between saved endpoints, or the incoming states differ, the executor integrates the trajectories separately. Each scenario retains its own name, variables and restart position.
+
+### Full-horizon batch results
+
+In the [paired Linux trials](evidence/maintenance-trial.json), the executor reused 87,717 of 90,112 CH1 trajectories and 83,800 of 86,016 CH2 trajectories for the second treatment scenario. These fractions depend on the snowfall, the treatment time and the restart. They describe one pass on 18 December 2026 at 16 UTC. A pass during widespread snow cover may save very little.
+
+| Model | Workers | Sections | Reuse | Simulation, s | Decoded batch through publication, s |
+|---|---:|---:|---|---:|---:|
+| CH1 | 128 | 4 | Off | 0.930 | 3.566 |
+| CH1 | 128 | 4 | On | 0.711 | 3.322 |
+| CH1 | 256 | 4 | On | 0.559 | 3.254 |
+| CH1 | 256 | 8 | On | 0.534 | 3.146 |
+| CH2 | 128 | 8 | Off | 2.783 | 6.407 |
+| CH2 | 128 | 8 | On | 2.135 | 5.784 |
+| CH2 | 256 | 8 | On | 1.677 | 5.193 |
+| CH2 | 256 | 16 | On | 1.650 | 5.700 |
+
+With identical worker and section counts, reuse reduced mean simulation time by 23.6% for CH1 and 23.3% for CH2. The corresponding reductions through publication were 6.8% and 9.7%. Allowing two hardware threads per core reduced CH2 time through publication to 5.193 seconds with eight sections. Sixteen sections reduced simulation time slightly but increased total time.
+
+These are means from two runs per setting in table order and reverse order for each model. We used the [same decoded strips and temporary publication](#parallel-sections-with-ordered-publication), full native ensembles, four scenarios, 8,192 CH1 samples and 4,096 CH2 samples. All runs used the same 128 physical AMD EPYC 7713 cores. The driver set CPU affinity to one or both hardware threads per core before each trial. For the control it passed `recycle_output=False` to `bind_scenarios` in the same build. All 122 decoded fields, restart values, file checksums and stored byte counts matched the [previous trial](evidence/ordered-writer.json) for each system. These batch timers exclude initial validation and decoding. The [national timings above](#national-runs-on-128-cores) predate this change.
+
+### Regional comparison on Apple Silicon
+
+On the M1, four runs per build used the [ten-hour regional forecast](#regional-forecast-cost), both actions, six workers, three sections and the full output profile. The driver alternated the order of the two builds across pairs. Mean simulation time decreased from 3.835 to 2.922 s. Mean time for the complete Python forecast decreased from 6.072 to 5.198 s. All 139 arrays including coordinates, group attributes, restart values and file checksums matched the [previous implementation](https://github.com/ofuhrer/stradacast/tree/a66b52fac2b1ad074d0ab89b7eec069ea4b65909).

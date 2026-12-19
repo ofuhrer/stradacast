@@ -13,4 +13,5 @@ def advance_fields(
     dt: int,
     stride: int,
     threads: int,
+    reuse: np.ndarray | None = None,
 ) -> bool: ...

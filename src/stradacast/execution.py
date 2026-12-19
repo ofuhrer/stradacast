@@ -390,7 +390,12 @@ def _groups(
         times["downscaling"] += perf_counter() - mark
         mark = perf_counter()
         simulate = bind_scenarios(
-            model, forcing, points, output.interval_minutes, workers
+            model,
+            forcing,
+            points,
+            output.interval_minutes,
+            workers,
+            recycle_output=True,
         )
         groups = scenario_groups(
             model, scenarios, states, c.request.cycle, c.request.hours

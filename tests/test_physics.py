@@ -345,3 +345,109 @@ def test_scenario_groups_require_matching_traffic_schedule_and_exact_state():
         [2],
         [3],
     ]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("minutes", [10, 15, 30, 60])
+def test_plough_reuse_requires_exactly_zero_snow_at_every_pass(
+    monkeypatch, reverse, minutes
+):
+    from stradacast import _core
+    from stradacast.physics import bind_scenarios
+    from stradacast.products import classify
+
+    f, p = setup(-6.0, hours=3)
+    p["supported"] = [True, False]
+    # Member 1 starts dry but accumulates snow before the second pass.
+    f["solid"].values[0, 1, 1] = 1.0
+    cfg = Physics(
+        actions=tuple(
+            Action(time=datetime(2026, 1, 1, h, tzinfo=UTC), plough_fraction=0.8)
+            for h in (0, 1)
+        )
+    )
+    cases = ["preventive_salting", "winter_maintenance"]
+    if reverse:
+        cases.reverse()
+    initial = cold_start(f)
+    run = bind_scenarios(ColumnModel(cfg), f, p, minutes, 2, recycle_output=True)
+    masks = []
+    advance = _core.advance_fields
+
+    def record(*args):
+        masks.append(args[9])
+        return advance(*args)
+
+    monkeypatch.setattr(_core, "advance_fields", record)
+    for case in cases:
+        raw, state = run(case, initial.copy())
+        expected, final = solve(f, p, cfg, initial, case, cadence=minutes)
+        xr.testing.assert_identical(raw, expected)
+        np.testing.assert_array_equal(state.view("u8"), final.view("u8"))
+        # The executor can mask the underlying buffer before the next run.
+        classify(raw, p.supported.to_numpy(), _owned_native=True)
+    assert masks[0] is None
+    np.testing.assert_array_equal(masks[2], [True, False, False, False])
+
+
+def test_plough_reuse_rejects_unknown_or_nonzero_stores():
+    from stradacast.physics import OUTPUT, STATE, _plough_reuse
+
+    raw = np.zeros((2, len(OUTPUT), 2))
+    initial = np.zeros((1, 2, len(STATE)))
+    actions = np.zeros((120, 2))
+    old = actions.copy()
+    supported = np.array([True])
+
+    def check():
+        return _plough_reuse(raw, initial, actions, old, 60, supported)
+
+    actions[0, 1] = 0.5
+    initial[0, 0, STATE.index("snow")] = 1e-100
+    np.testing.assert_array_equal(check(), [False, True])
+    actions[60, 1] = 0.3
+    raw[1, STATE.index("snow"), 0] = 1e-100
+    np.testing.assert_array_equal(check(), [False, False])
+    actions[7, 1] = 0.9
+    assert check() is None
+    actions[7, 1] = 0.0
+    actions[60, 0] = 0.001
+    assert check() is None
+
+
+def test_plough_reuse_does_not_override_distinct_restart_or_unobserved_step(
+    monkeypatch,
+):
+    from stradacast import _core
+    from stradacast.physics import bind_scenarios
+
+    f, p = setup(-4.0)
+    p["supported"] = True
+    first = cold_start(f)
+    advance = _core.advance_fields
+    masks = []
+
+    def record(*args):
+        masks.append(args[9])
+        return advance(*args)
+
+    monkeypatch.setattr(_core, "advance_fields", record)
+    for minute in (0, 15):
+        cfg = Physics(
+            actions=(
+                Action(
+                    time=datetime(2026, 1, 1, 1, minute, tzinfo=UTC),
+                    plough_fraction=0.8,
+                ),
+            )
+        )
+        other = first.copy()
+        if minute == 0:
+            other[1, 1, 8] = 0.02
+        run = bind_scenarios(ColumnModel(cfg), f, p, 60, 2, recycle_output=True)
+        run("preventive_salting", first)
+        road, state = run("winter_maintenance", other)
+        expected, final = solve(f, p, cfg, other, "winter_maintenance")
+        xr.testing.assert_identical(road, expected)
+        np.testing.assert_array_equal(state.view("u8"), final.view("u8"))
+    assert masks == [None] * 6

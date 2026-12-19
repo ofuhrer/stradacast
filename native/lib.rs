@@ -2,13 +2,15 @@ mod column;
 mod processes;
 use column::{MATERIAL, MET, OUTPUT, Run, STATE};
 use numpy::{
-    PyReadonlyArray2, PyReadonlyArray3, PyReadwriteArray2, PyReadwriteArray3, PyUntypedArrayMethods,
+    PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3, PyReadwriteArray2, PyReadwriteArray3,
+    PyUntypedArrayMethods,
 };
 use processes::{Active, Processes};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use rayon::prelude::*;
 
 #[pyfunction]
+#[pyo3(signature = (state, forcing, sun, materials, actions, output, dt, stride, threads, reuse=None))]
 #[allow(clippy::too_many_arguments)]
 fn advance_fields(
     py: Python<'_>,
@@ -21,6 +23,7 @@ fn advance_fields(
     dt: usize,
     stride: usize,
     threads: usize,
+    reuse: Option<PyReadonlyArray1<'_, bool>>,
 ) -> PyResult<bool> {
     let n = state.shape()[0];
     let hours = forcing.shape()[1].saturating_sub(1);
@@ -50,12 +53,16 @@ fn advance_fields(
         || !materials.is_c_contiguous()
         || !actions.is_c_contiguous()
         || !output.is_c_contiguous()
+        || reuse
+            .as_ref()
+            .is_some_and(|mask| mask.shape() != [n] || !mask.is_c_contiguous())
     {
         return Err(PyValueError::new_err(
             "Invalid batch shape, memory order or time resolution",
         ));
     }
     let members = n / samples;
+    let reuse = reuse.as_ref().map(|mask| mask.as_slice()).transpose()?;
     let x = state.as_slice_mut()?;
     let weather = forcing.as_slice()?;
     let beam = sun.as_slice()?;
@@ -77,6 +84,15 @@ fn advance_fields(
                 .zip(result.par_chunks_exact_mut(count / stride * OUTPUT))
                 .enumerate()
                 .all(|(index, ((state, met), out))| {
+                    // The executor has verified the previous trajectory is
+                    // identical and left its checked, field-major output here.
+                    if reuse.is_some_and(|mask| mask[index]) {
+                        let times = count / stride;
+                        for (field, value) in state.iter_mut().enumerate() {
+                            *value = out[(field + 1) * times - 1];
+                        }
+                        return true;
+                    }
                     let sample = index / members;
                     let sun_at = sample * hours * 12;
                     let material_at = sample * MATERIAL;
