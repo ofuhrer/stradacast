@@ -67,6 +67,10 @@ spatial_workers = 4
 
 This example gives each section eight solver workers. If the budget does not divide evenly, the first sections receive one additional worker each. Compression starts after all sections deliver the current group. Idle coordination threads can remain present during native computation or compression. The thread budget limits concurrent work. The operating system can show additional waiting threads and library threads.
 
+Set `execution.overlap_writes = true` to let the native model compute the next group while writing the previous one. This is off by default. With four or more available workers in the configured budget, the planner reserves one writer coordinator and one compression worker per eight budgeted workers, rounded down with a minimum of one and a maximum of 32. For example, a 256-worker budget leaves 223 for computation. The memory estimate includes one extra group and can reduce the spatial batch size. The manifest reports `compute_threads` and `compression_workers`. Custom models, compute-only benchmarks and smaller thread budgets stay synchronous.
+
+The writer completes each group before accepting the next and waits before reusing a maintenance buffer. Publication requires all writes to succeed. With overlap enabled, the serialization timer counts foreground submission, waiting and checkpoint costs. Background work can run during simulation. Use time through publication to compare performance.
+
 Use `spatial_workers = 1` to measure the same job with a single section and retain multithreaded integration. Both validation and the forecast manifest report the planned section count for a full batch in `resources.spatial_workers`. For parallel batches the individual computation stage times are averages over the sections. The `section_wait` entry accounts for coordination and unequal work across sections. Ordered writing is timed once. Compare complete runs using elapsed time.
 
 ## Choosing what to keep

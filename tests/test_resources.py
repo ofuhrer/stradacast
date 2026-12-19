@@ -51,3 +51,32 @@ def test_local_cargo_references(tmp_path):
         assert b"file://" not in data
         assert data.count(b"pkg:cargo/stradacast@0.1.0-dev.0") == 2
         assert metadata.encode() in archive.read("x.dist-info/RECORD")
+
+
+def test_overlap_reserves_worker_and_memory_budgets(monkeypatch):
+    monkeypatch.setattr("stradacast.resources.available_workers", lambda: 256)
+    cfg = Config.model_validate(
+        dict(
+            execution=dict(
+                threads=256,
+                memory_mib=98304,
+                forcing_memory_mib=16384,
+                overlap_writes=True,
+            ),
+            output=dict(profile="full", block_points=8192, block_times=24),
+        )
+    )
+    req = cfg.plan("ch2", datetime(2026, 1, 1, tzinfo=UTC))
+
+    def plan(**options):
+        return Resources.plan(cfg, [req], 1877618, 2 * 1024**3, **options)
+
+    active = plan()
+    assert active.compute_threads == 223 and active.compression_workers == 32
+    assert active.block_points == 8192
+    for direct in (plan(native=False), plan(compute_only=True)):
+        assert direct.compression_workers == 0
+        assert direct.compute_threads == direct.threads == 256
+        assert active.bytes_per_point > direct.bytes_per_point
+    monkeypatch.setattr("stradacast.resources.available_workers", lambda: 3)
+    assert plan().compute_threads == 3 and not plan().compression_workers

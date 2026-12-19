@@ -148,6 +148,7 @@ class Execution(Settings):
     memory_mib: int = Field(4096, ge=1, strict=True)
     threads: int | None = Field(None, ge=1, strict=True)
     spatial_workers: int | None = Field(None, ge=1, le=16, strict=True)
+    overlap_writes: bool = False
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
 

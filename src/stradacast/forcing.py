@@ -87,13 +87,16 @@ def normalized(
             "unresolved",
         )
     }
+    # Keep at most one raw value vector per cumulative field and member.
+    # A new normalization call (including each spill batch) starts empty.
+    previous: dict[Key, np.ndarray] = {}
     for h in range(1, request.hours + 1):
         for m in request.members:
             for f in INSTANT:
                 data[f][:, m, h] = messages[f, h, m].read(indices)
             bounds = {}
             for f in INTERVAL:
-                x, err = interval(messages, f, h, m, indices)
+                x, err = interval(messages, f, h, m, indices, _previous=previous)
                 bounds[f] = err
                 if f != "ASWDIR_S" and np.any(x < -err - 1e-8):
                     raise InputError(
@@ -127,6 +130,7 @@ def normalized(
             data["ASWDIFD_S"][:, m, h] = total - beam
             data["precipitation_residual"][:, m, h] = p
             data["unresolved"][:, m, h] = np.where(p > tol, p, 0)
+    del previous
     # The left boundary is an integration aid, never an ICON analysis.
     # Repeat the first prediction for instantaneous values only. Amounts
     # and fluxes at index 1 already describe the full first hour.

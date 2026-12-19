@@ -125,8 +125,8 @@ def test_negative_direct_preserves_total(gribs, request_ch1, monkeypatch):
     x = index(request_ch1, [gribs])
     changes = {"ASWDIR_S": -18.0, "ASWDIFD_S": 318.0}
 
-    def negative(messages, field, hour, member, indices):
-        v, e = interval(messages, field, hour, member, indices)
+    def negative(messages, field, hour, member, indices, **kwargs):
+        v, e = interval(messages, field, hour, member, indices, **kwargs)
         if hour == 2 and field in changes:
             v[:] = changes[field]
         return v, e
@@ -184,3 +184,61 @@ def test_positive_leads_only(tmp_path, request_ch1, gribs, monkeypatch):
         for model in grib.MODELS:
             request = replace(request_ch1, model=model, advanced=adv, control=False)
             assert all(len(x) == 4 or x[4] > 0 for x in request.download(tmp_path))
+
+
+def test_one_native_read_per_field_member_and_selection(
+    tmp_path, request_ch1, monkeypatch
+):
+    from collections import Counter
+
+    import xarray as xr
+
+    from stradacast import forcing
+    from stradacast.grib import MEANS, SUMS, Message
+
+    request = replace(request_ch1, hours=3, control=False)
+    path = tmp_path / "cycle.grib2"
+    path.write_bytes(b"".join(x for _, x in fixture_messages(request)))
+    inventory = index(request, [path])
+    calls = Counter()
+    read = Message.read
+
+    def counted(self, indices):
+        calls[self.offset] += 1
+        return read(self, indices)
+
+    monkeypatch.setattr(Message, "read", counted)
+    selectors = [np.array([0, 2]), np.array([1, 3])]
+    observed = [forcing.normalized(request, inventory, ix) for ix in selectors]
+    assert calls == Counter({msg.offset: len(selectors) for msg in inventory.values()})
+
+    def separate(messages, field, h, m, indices, *, _previous):
+        assert not _previous
+        return interval(messages, field, h, m, indices)
+
+    monkeypatch.setattr(forcing, "interval", separate)
+    for ix, ds in zip(selectors, observed, strict=True):
+        xr.testing.assert_identical(ds, forcing.normalized(request, inventory, ix))
+    for member in request.members:
+        previous = {}
+        for hour in range(1, request.hours + 1):
+            for name in MEANS + SUMS:
+                args = inventory, name, hour, member, selectors[0]
+                values, err = interval(*args, _previous=previous)
+                expected, bound = interval(*args)
+                np.testing.assert_array_equal(values, expected)
+                assert err == bound
+            assert len(previous) <= len(MEANS + SUMS)
+            assert all(key[1] == hour for key in previous)
+
+
+def test_sequential_intervals_check_aggregation_even_with_previous_values(
+    gribs, request_ch1
+):
+    inventory = index(request_ch1, [gribs])
+    first = ("TOT_PREC", 1, 0)
+    previous = {}
+    interval(inventory, *first, _previous=previous)
+    inventory[first] = replace(inventory[first], start=1)
+    with pytest.raises(InputError, match="Inconsistent aggregation"):
+        interval(inventory, "TOT_PREC", 2, 0, _previous=previous)

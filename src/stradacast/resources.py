@@ -22,6 +22,14 @@ class Resources:
     forcing_bytes_per_cycle: int
     fixed_bytes: int
     bytes_per_point: int
+    compression_workers: int = 0
+
+    @property
+    def compute_threads(self) -> int:
+        # One coordinator owns the writer while the next group is computing.
+        return (
+            self.threads - self.compression_workers - int(self.compression_workers > 0)
+        )
 
     @classmethod
     def plan(
@@ -32,12 +40,16 @@ class Resources:
         network_bytes: int,
         *,
         compute_only: bool = False,
+        native: bool = True,
     ) -> "Resources":
         """Estimate peak in-flight arrays, not a process-wide RSS guarantee."""
         execution = config.execution
         output = config.output
         available = available_workers()
         threads = min(available, execution.threads or available)
+        compression = 0
+        if execution.overlap_writes and not compute_only and native and threads >= 4:
+            compression = min(32, max(1, threads // 8))
         members = len(requests[-1].members)
         hours = max(r.hours for r in requests)
         steps = hours * (60 // output.interval_minutes)
@@ -64,6 +76,10 @@ class Resources:
             members * (hourly * (hours + 1) + trajectory * steps)
             + steps * (summaries + 2 * len(output.reductions))
         )
+        if compression:
+            # One extra group can retain native output, derived arrays and
+            # reductions while the next group is computed.
+            point += 8 * steps * (80 * members + summaries + 2 * len(output.reductions))
         # Per-scenario simulation state and, when requested, a contiguous
         # output block. Only the incoming restart may span the whole network.
         point += state_bytes * (1 if skip_state else 2)
@@ -75,4 +91,4 @@ class Resources:
             raise ValueError(
                 "Infeasible execution.memory_mib or forcing_memory_mib. Increase the budget or reduce the selection."
             )
-        return cls(threads, batch, per_cycle, fixed, point)
+        return cls(threads, batch, per_cycle, fixed, point, compression)

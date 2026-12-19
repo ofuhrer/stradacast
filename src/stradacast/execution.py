@@ -29,6 +29,7 @@ from .grib import Request
 from .metadata import quality
 from .ogd import checksum
 from .physics import (
+    MAINTENANCE,
     STATE,
     ColumnModel,
     Model,
@@ -50,6 +51,7 @@ from .products import (
 )
 from .resources import Resources
 from .storage import (
+    BufferedWriter,
     Result,
     StorageError,
     Writer,
@@ -242,9 +244,19 @@ def _write_batch(
     times: dict[str, float],
 ) -> None:
     count = _section_count(config, model, len(points), workers)
+    buffered = writer if isinstance(writer, BufferedWriter) else None
     if count == 1:
         for name, ds in _groups(
-            config, model, cycles, points, start, restart, final, workers, times
+            config,
+            model,
+            cycles,
+            points,
+            start,
+            restart,
+            final,
+            workers,
+            times,
+            buffered,
         ):
             mark = perf_counter()
             writer.write(name, start, ds)
@@ -252,9 +264,8 @@ def _write_batch(
             del ds
         return
 
-    # A worker yields one group and then releases its thread. Only the
-    # caller writes, with the full compression budget while solvers idle.
-    # No worker waits for a peer that might have raised an exception.
+    # Each section yields one group at a time. Submit complete groups in
+    # order. The optional background writer has a separate worker budget.
     began = perf_counter()
     clocks: list[dict[str, float]] = [defaultdict(float) for _ in range(count)]
     sections = []
@@ -273,6 +284,7 @@ def _write_batch(
                 None if final is None else final[left:right],
                 per_section + int(i < extra),
                 clocks[i],
+                buffered,
             )
         )
     writing = 0.0
@@ -327,6 +339,7 @@ def _groups(
     final: np.ndarray | None,
     workers: int,
     times: dict[str, float],
+    buffered: BufferedWriter | None = None,
 ) -> Generator[tuple[str, xr.Dataset]]:
     output = config.output
     needed = road_fields(output)
@@ -401,9 +414,18 @@ def _groups(
             model, scenarios, states, c.request.cycle, c.request.hours
         )
         times["simulation"] += perf_counter() - mark
+        previous_maintenance = False
         for group in groups:
-            mark = perf_counter()
             j = group[0]
+            maintenance = scenarios[j] in MAINTENANCE
+            if buffered is not None and previous_maintenance and maintenance:
+                # The native model can overwrite its preceding trajectory.
+                # Wait for every output view of that group to be consumed.
+                mark = perf_counter()
+                buffered.wait()
+                times["serialization"] += perf_counter() - mark
+            previous_maintenance = maintenance
+            mark = perf_counter()
             road, end_state = simulate(scenarios[j], states[j])
             for index in group:
                 states[index] = end_state
@@ -578,8 +600,12 @@ class Forecast:
     def _resource_report(self, resources: Resources) -> dict:
         return dict(
             **asdict(resources),
+            compute_threads=resources.compute_threads,
             spatial_workers=_section_count(
-                self.config, self.model, resources.block_points, resources.threads
+                self.config,
+                self.model,
+                resources.block_points,
+                resources.compute_threads,
             ),
         )
 
@@ -595,6 +621,7 @@ class Forecast:
                 [c.request for c in cycles],
                 len(points),
                 int(points.memory_usage(deep=True).sum()),
+                native=type(self.model) is ColumnModel,
             )
             return dict(
                 resources=self._resource_report(resources),
@@ -651,6 +678,7 @@ class Forecast:
                 len(points),
                 int(points.memory_usage(deep=True).sum()),
                 compute_only=compute_only,
+                native=type(self.model) is ColumnModel,
             )
             disk = _disk_plan(
                 cfg, cycles, resources, len(points), compute_only=compute_only
@@ -681,6 +709,7 @@ class Forecast:
                     )
                 ) as stage,
                 TemporaryDirectory(dir=root, prefix=".forcing-") as scratch,
+                ExitStack() as background,
             ):
                 budget = resources.forcing_bytes_per_cycle
                 mark = perf_counter()
@@ -690,6 +719,16 @@ class Forecast:
                 size = resources.block_points
                 if stage is None:
                     writer = _Checksums()
+                elif resources.compression_workers:
+                    writer = BufferedWriter(
+                        stage,
+                        len(points),
+                        cfg.output.model_copy(update={"block_points": size}),
+                        workers=resources.compression_workers,
+                        executor=background.enter_context(
+                            ThreadPoolExecutor(max_workers=1)
+                        ),
+                    )
                 else:
                     writer = Writer(
                         stage,
@@ -722,7 +761,7 @@ class Forecast:
                             i,
                             restart,
                             final,
-                            resources.threads,
+                            resources.compute_threads,
                             times,
                         )
                         if stream is not None and final is not None:
@@ -730,6 +769,10 @@ class Forecast:
                             rows = min(size, len(points) - i)
                             stream.write(memoryview(final[:rows]).cast("B"))
                             times["serialization"] += perf_counter() - mark
+                if isinstance(writer, BufferedWriter):
+                    mark = perf_counter()
+                    writer.wait()
+                    times["serialization"] += perf_counter() - mark
                 if isinstance(writer, _Checksums):
                     times["checksum"] = times.pop("serialization")
                     return dict(

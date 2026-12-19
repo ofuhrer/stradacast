@@ -9,7 +9,7 @@ import re
 import shutil
 import tempfile
 from collections.abc import Generator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import batched
@@ -366,6 +366,41 @@ class Writer:
         (self.path / "manifest.json").write_text(
             json.dumps(doc, allow_nan=False, indent=2)
         )
+
+
+class BufferedWriter(Writer):
+    """Keep at most one group in flight. All mutations of the store are ordered."""
+
+    def __init__(
+        self,
+        path: Path,
+        n: int,
+        options: Output,
+        *,
+        workers: int,
+        executor: ThreadPoolExecutor,
+    ):
+        super().__init__(path, n, options, workers=workers)
+        self.executor = executor
+        self.pending: Future[None] | None = None
+
+    def wait(self) -> None:
+        # Section workers can all wait before recycling their individual
+        # buffers. Only the publishing thread changes the pending reference.
+        if self.pending is not None:
+            self.pending.result()
+
+    def write_sections(
+        self, name: str, start: int, sections: tuple[xr.Dataset, ...]
+    ) -> None:
+        self.wait()
+        self.pending = self.executor.submit(
+            super().write_sections, name, start, sections
+        )
+
+    def finish(self, metadata: dict) -> None:
+        self.wait()
+        super().finish(metadata)
 
 
 @contextmanager

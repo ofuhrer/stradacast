@@ -58,6 +58,7 @@ MET = (
     "wet_bulb",
 )
 DIMS = ("sample", "member", "time")
+MAINTENANCE = frozenset(("preventive_salting", "winter_maintenance"))
 
 
 class SimulationError(RuntimeError):
@@ -107,7 +108,7 @@ def schedule(
     for action in cfg.actions:
         k = int((action.time - start).total_seconds() // dt)
         if 0 <= k < len(actions):
-            if scenario in ("winter_maintenance", "preventive_salting"):
+            if scenario in MAINTENANCE:
                 actions[k, 0] += action.salt_g_m2 / 1000
             if scenario == "winter_maintenance":
                 actions[k, 1] = 1 - (1 - actions[k, 1]) * (1 - action.plough_fraction)
@@ -307,7 +308,7 @@ class _ColumnBatch:
         kt = len(self.times)
         stride = self.minutes * 60 // cfg.step_seconds
         reuse = None
-        maintenance = scenario in ("preventive_salting", "winter_maintenance")
+        maintenance = scenario in MAINTENANCE
         if self.prior is not None and maintenance:
             old_initial, old_actions, results = self.prior
             if _same_state(old_initial, initial):

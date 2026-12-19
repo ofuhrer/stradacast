@@ -2,6 +2,8 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Add optional `execution.overlap_writes` for ordered background writes with separate compute and compression budgets. Retain the preceding cumulative GRIB values within each native cell selection to avoid decoding them twice.
+
 - Reuse maintenance trajectories when the stored snow mass is exactly zero at every additional plough pass and all other inputs match. Rebuild the Rust extension with the Python package. Forecast and restart formats are unchanged.
 
 - Compute large road batches in parallel sections on multicore servers. Set `execution.spatial_workers = 1` for a single section. The ordered writer preserves the output chunk layout and restart order. Empty ensemble reductions now leave Python warning filters unchanged.

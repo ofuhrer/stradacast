@@ -581,3 +581,18 @@ These are means from two runs per setting in table order and reverse order for e
 ### Regional comparison on Apple Silicon
 
 On the M1, four runs per build used the [ten-hour regional forecast](#regional-forecast-cost), both actions, six workers, three sections and the full output profile. The driver alternated the order of the two builds across pairs. Mean simulation time decreased from 3.835 to 2.922 s. Mean time for the complete Python forecast decreased from 6.072 to 5.198 s. All 139 arrays including coordinates, group attributes, restart values and file checksums matched the [previous implementation](https://github.com/ofuhrer/stradacast/tree/a66b52fac2b1ad074d0ab89b7eec069ea4b65909).
+
+## Overlapping computation with output
+
+A [three-batch prototype](evidence/overlap-prototype.json) exercised the full CH2 forecast horizon on 24,576 road samples from 16 evenly spaced strips. The terrain, restart, actions, one-minute step and output fields followed the [128-core experiment](#national-runs-on-128-cores). All trials used both hardware threads per core on one AMD EPYC 7713 server, eight spatial sections, 8,192 samples per batch, 24 hourly endpoints per time chunk and Zstandard level 1.
+
+| Scheduling | Solver worker limit | Compression worker limit | Mean time to publish three batches |
+|---|---:|---:|---:|
+| Sequential | 256 | 32 | 23.052 s |
+| Sequential | 256 | 64 | 21.996 s |
+| Overlap | 223 | 32 | 20.629 s |
+| Overlap | 239 | 16 | 21.188 s |
+
+The timer started with decoded inputs and included output creation, all three batches, the restart and publication. We ran the rows in order and then reversed the order in the same process. Peak resident memory reached 52.48 GiB across the eight trials. Every checksum list and restart digest matched. Independent reads of winter maintenance surface temperature and snow matched for all samples, members and times.
+
+With 32 compression workers the overlapping prototype saved 10.5% on average. It reserved one additional worker to coordinate writes and kept at most one group in flight. The prototype waited for the preventive salting group before reusing its buffer. The packaged implementation checks the actual scenario order and waits at the point of reuse. The [configuration guide](guide/usage.md#spatial-concurrency) explains how to enable it. Overlap is off by default.

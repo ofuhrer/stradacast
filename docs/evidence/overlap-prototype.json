@@ -1,0 +1,61 @@
+{
+  "parent": "bf9703a62916b53a8bd05698573458cbbb0c58f7",
+  "model": "ch2",
+  "cycle": "2026-12-18T06:00:00Z",
+  "hours": 120,
+  "members": 21,
+  "scenarios": 4,
+  "fields": 122,
+  "strips": 16,
+  "samples": 24576,
+  "block_points": 8192,
+  "block_times": 24,
+  "hardware": "AMD EPYC 7713, 128 physical cores and 256 hardware threads",
+  "sections": 8,
+  "files_sha256": "4652b977fc6c2f16b16bee77638e52b2bb142dc84501d7b95c78c0cce1a573b2",
+  "state_sha256": "7dd85c23b50c1449838e8b7c9ac3e2624ef1019683df16cf16dcf9eab57a64c2",
+  "two_fields_sha256": "28dab4b5ec156da2b8e5543977c8deb0f7450dd9e1515d05ef087b38afa13446",
+  "peak_rss_kib": 55032028,
+  "trials": [
+    {
+      "mode": "serial",
+      "compressors": 32,
+      "compute": 256,
+      "elapsed_s": [
+        23.734577980998438,
+        22.36926640100137
+      ],
+      "mean_s": 23.051922190999903
+    },
+    {
+      "mode": "serial",
+      "compressors": 64,
+      "compute": 256,
+      "elapsed_s": [
+        22.238331026994274,
+        21.754181395997875
+      ],
+      "mean_s": 21.996256211496075
+    },
+    {
+      "mode": "ahead",
+      "compressors": 32,
+      "compute": 223,
+      "elapsed_s": [
+        20.497421934996964,
+        20.761485007999
+      ],
+      "mean_s": 20.629453471497982
+    },
+    {
+      "mode": "ahead",
+      "compressors": 16,
+      "compute": 239,
+      "elapsed_s": [
+        20.911249410011806,
+        21.46454124999582
+      ],
+      "mean_s": 21.187895330003812
+    }
+  ]
+}

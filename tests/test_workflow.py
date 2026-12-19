@@ -702,3 +702,88 @@ def test_spatial_workers_preserve_order_and_abort(tmp_path, request_ch1, monkeyp
         api.run(req.model, req.cycle).metadata["checksums_digest"]
         == test.metadata["checksums_digest"]
     )
+
+
+@pytest.mark.parametrize("reverse,sections", [(False, 2), (True, 1)])
+def test_overlapping_writes_publish_identical_maintenance_groups(
+    tmp_path, request_ch1, monkeypatch, reverse, sections
+):
+    from datetime import timedelta
+    from threading import get_ident
+
+    from stradacast.config import SCENARIOS
+
+    monkeypatch.setattr("stradacast.resources.available_workers", lambda: 6)
+    req = request_ch1
+    file, _ = case(tmp_path, req)
+    scenarios = SCENARIOS[::-1] if reverse else SCENARIOS
+
+    def api(overlap):
+        return Forecast.from_config(
+            file,
+            execution=dict(
+                threads=6,
+                scenarios=scenarios,
+                spatial_workers=sections,
+                overlap_writes=overlap,
+            ),
+            physics=dict(
+                actions=[
+                    dict(time=req.cycle, salt_g_m2=10),
+                    dict(time=req.cycle + timedelta(hours=1), plough_fraction=0.8),
+                ]
+            ),
+            output=dict(
+                profile="full",
+                variables=None,
+                block_points=sections,
+                compression="zstd",
+            ),
+        )
+
+    sync = api(False)
+    sync.prepare()
+    expected = sync.run(req.model, req.cycle)
+    owner = get_ident()
+    calls = []
+    write = Writer.write_sections
+
+    def record(self, name, start, parts):
+        calls.append((get_ident(), name, start))
+        return write(self, name, start, parts)
+
+    monkeypatch.setattr(Writer, "write_sections", record)
+    other = api(True)
+    saved = other.run(req.model, req.cycle)
+    assert calls and all(thread != owner for thread, _, _ in calls)
+    for key in ("groups", "state_digest", "checksums_digest"):
+        assert saved.metadata[key] == expected.metadata[key]
+    plan = other.validate(req.model, req.cycle)["resources"]
+    assert plan == saved.metadata["resources"]
+    assert plan["compute_threads"] == 4 and plan["compression_workers"] == 1
+    assert (
+        other.benchmark_compute(req.model, req.cycle)["resources"][
+            "compression_workers"
+        ]
+        == 0
+    )
+
+
+def test_last_background_failure_aborts_publication(tmp_path, request_ch1, monkeypatch):
+    file, _ = case(tmp_path, request_ch1)
+    monkeypatch.setattr("stradacast.resources.available_workers", lambda: 4)
+    api = Forecast.from_config(file, execution=dict(threads=4, overlap_writes=True))
+    api.prepare()
+    first = api.run(request_ch1.model, request_ch1.cycle)
+    write = Writer.write_sections
+
+    def fail(self, name, start, parts):
+        write(self, name, start, parts)
+        if start == 1 and name == "natural/members":
+            raise StorageError("background write failed")
+
+    monkeypatch.setattr(Writer, "write_sections", fail)
+    with pytest.raises(StorageError, match="background write failed"):
+        api.run(request_ch1.model, request_ch1.cycle)
+    assert current(first.path.parent) == first.path
+    assert {p.name for p in first.path.parent.iterdir()} == {"CURRENT", first.path.name}

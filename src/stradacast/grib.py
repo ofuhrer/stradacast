@@ -329,14 +329,28 @@ def interval(
     h: int,
     m: int,
     indices: np.ndarray | None = None,
+    *,
+    _previous: dict[Key, np.ndarray] | None = None,
 ) -> tuple[np.ndarray, float]:
-    """Return the previous hour and its worst-case propagated packing error."""
+    """Return the interval and its worst-case propagated packing error.
+
+    The sequential decoder owns a rolling buffer for one inventory and cell
+    selection. Retain raw cumulative values, never corrected interval amounts.
+    """
     now = messages[field, h, m]
     x, err = now.read(indices), now.error
-    if h > 1 and now.start == 0 and field in MEANS + SUMS:
+    cumulative = now.start == 0 and field in MEANS + SUMS
+    last = None
+    if _previous is not None:
+        last = _previous.pop((field, h - 1, m), None)
+        if cumulative:
+            _previous[field, h, m] = x
+    if h > 1 and cumulative:
         prior = messages[field, h - 1, m]
         if prior.start != 0:
             raise InputError(f"Inconsistent aggregation for {field} at +{h}")
         a, b = (h, h - 1) if field in MEANS else (1, 1)
-        x, err = a * x - b * prior.read(indices), a * err + b * prior.error
+        if last is None:
+            last = prior.read(indices)
+        x, err = a * x - b * last, a * err + b * prior.error
     return x, err
