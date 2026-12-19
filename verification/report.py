@@ -48,19 +48,39 @@ def demo() -> tuple[pd.DataFrame, pd.DataFrame]:
     return f, obs
 
 
-def summarize(data: pd.DataFrame, columns: list[str]) -> dict:
-    x = data[columns].values
+def _reference_columns(f: pd.DataFrame, columns: list[str]) -> list[str]:
+    """An old replay supplies a scalar. A member replay must retain its full axis."""
+    members = ["baseline_" + name for name in columns]
+    present = {
+        name
+        for name in f
+        if name.startswith("baseline_m") and name.removeprefix("baseline_m").isdigit()
+    }
+    width = len(columns) if present else 1
+    if (present and (present != set(members) or "baseline_members" not in f)) or (
+        "baseline_members" in f and not f.baseline_members.eq(width).fillna(False).all()
+    ):
+        raise ValueError("Require the complete declared baseline ensemble")
+    if not present:
+        return ["baseline"]
+    x = f[members].to_numpy(dtype=float)
+    valid = np.isfinite(x).all(axis=1)
+    means = x[valid].mean(axis=1)
+    if not np.allclose(
+        f.baseline.to_numpy(dtype=float)[valid], means, rtol=0, atol=1e-6
+    ):
+        raise ValueError("Baseline mean differs from the supplied ensemble")
+    return members
+
+
+def summarize(data: pd.DataFrame, columns: list[str], reference: list[str]) -> dict:
+    x = data[columns].to_numpy(dtype=float)
     y = data.observed.values
     p = (x < 0).mean(axis=1)
-    baseline = data.baseline.values
-    err = abs(x.mean(1) - y) - abs(baseline - y)
+    ref = data[reference].to_numpy(dtype=float)
+    err = abs(x.mean(1) - y) - abs(ref.mean(1) - y)
     lineages = data["lineage"] if "lineage" in data else data.site
     target = y < 0
-    ref = (
-        data[["ref_" + c for c in columns]].values
-        if "ref_run_id" in data
-        else baseline[:, None]
-    )
     baseline_event = (ref < 0).mean(1)
     brier_diff = (p - target) ** 2 - (baseline_event - target) ** 2
     trajectories = data.assign(p_subzero=p, observed_subzero=target)
@@ -68,6 +88,7 @@ def summarize(data: pd.DataFrame, columns: list[str]) -> dict:
         subzero_timing=episodes(trajectories, "p_subzero", "observed_subzero"),
         temperature=continuous(x, y),
         baseline=continuous(ref, y),
+        baseline_subzero=events(baseline_event, target),
         subzero=events(p, y < 0, baseline_event),
         paired_mae_delta=bootstrap(err, lineages, data.time),
         paired_crps_delta=bootstrap(
@@ -115,10 +136,16 @@ def report(
             .all()
         ):
             raise ValueError("Observation outside selected cohort")
+    ref_columns = _reference_columns(f, columns)
     if reference is not None:
+        if ref_columns != ["baseline"]:
+            raise ValueError("Select a paired run separately from an ensemble baseline")
         f = compare(f, reference, columns, fold)
+        ref_columns = ["ref_" + c for c in columns]
     hazards = conditions(f, o)
-    f["complete"] = f.complete & np.isfinite(f[columns + ["baseline"]]).all(axis=1)
+    f["complete"] = f.complete & np.isfinite(
+        f[columns + ref_columns].to_numpy(dtype=float)
+    ).all(axis=1)
     valid, counts, support = match_with_coverage(f, o)
     groups = {}
     sites = []
@@ -128,7 +155,7 @@ def report(
             ("near_freezing", group[group.observed.abs() <= 2]),
         ):
             if len(frame):
-                row = summarize(frame, columns)
+                row = summarize(frame, columns, ref_columns)
                 row["cases"] = cases(frame, columns)
                 if name == "all":
                     row["strata"] = breakdown(frame, columns)
@@ -158,6 +185,7 @@ def report(
         conditions=hazards,
         sources=sources or {},
         time_basis="retrospective",
+        comparator_members=len(ref_columns),
         selection={
             k: str(f[k].iloc[0])
             for k in (

@@ -29,6 +29,22 @@ uv run --locked python -m verification.replay \
 
 The export includes the lineage split marker and the member pavement temperatures in °C. The default comparator is the ensemble mean of elevation-adjusted ICON ground temperature. Use --baseline air_temperature, native_air_temperature or native_ground_temperature for separate comparisons on the same runs. Include the chosen member variable in the forecast. Both native choices require diagnostics enabled. Each scorecard records one comparator and the contributing run IDs. Match site-times across comparisons and check issue times separately before making claims about availability. An unknown issue time precludes an issue-time persistence comparison. No measured variable is used to generate the replay.
 
+### Choose a scalar or distributional comparator
+
+The default mean compares a road ensemble to a single temperature. For a distributional comparison, choose one of the following options on the replay command, then select the cohort as usual.
+
+| Replay option | Reference used for the comparison |
+|---|---|
+| `--baseline native_air_temperature_ensemble` | All native 2 m air temperature members |
+| `--baseline native_ground_temperature_ensemble` | All native ground temperature members |
+| `--baseline air_temperature_ensemble` | All local air temperature members |
+| `--baseline ground_temperature_ensemble` | All local ground temperature members |
+| `--baseline road_control` | Pavement temperature of road member zero on the same trajectory and scenario |
+
+Member baselines retain `baseline_m0` through `baseline_m10` or `baseline_m20`, the member count in `baseline_members` and the mean in `baseline`. For MAE, compare the two ensemble means to observations. For CRPS, compare their full empirical distributions. For subzero Brier scores, use the fraction strictly below 0 °C in each ensemble. For instance, an equal mixture of −2 and +2 °C assigns probability 0.5. Its scalar mean assigns probability zero. A missing member excludes the affected pair. Missing columns or an inconsistent mean invalidate the experiment. The scorecard reports paired differences and resampling intervals for the three primary scores. Use separate exports for observation persistence, an external paired forecast or an ICON member baseline.
+
+The [single-factor experiment](../docs/sensitivity.md) compares each alternative directly with the archived natural forecast before any station matching. It measures forecast changes only.
+
 For timing studies add `--conditions --through 12` to the replay command to include every hour from the first lead through +12 h. Supply only runs with disjoint site-hours. For overlapping cycles make separate exports. Include `conditions`, `precipitation` and `ground_temperature` for all members. A single lead from one run cannot establish event duration. The optional register field `region` is copied for breakdowns. To stratify by weather, add a documented `weather_regime` field in the screened observation table.
 
 ## Select one cohort before reading observations

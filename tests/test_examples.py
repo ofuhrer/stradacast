@@ -51,6 +51,7 @@ def test_replay(tmp_path):
     from stradacast.storage import StorageError
     from verification.replay import replay
     from verification.report import report
+    from verification.sensitivity import experiment
 
     fc = Forecast.from_config(
         EXAMPLES / "offline.toml",
@@ -66,6 +67,26 @@ def test_replay(tmp_path):
     )
     network = fc.prepare()
     run = fc.run("ch1", START)
+    contrasts = experiment(fc.config, run)
+    assert contrasts["reference"]["sample_times"] == 8
+    assert (
+        contrasts["comparisons"]["without_direct_shadows"]["max_absolute_delta_K"]
+        == 0.0
+    )
+    assert (
+        contrasts["comparisons"]["air_temperature_start"]["mean_absolute_delta_K"] > 0
+    )
+    with pytest.raises(ValueError, match="physics"):
+        experiment(
+            Config.load(
+                EXAMPLES / "offline.toml",
+                cache=fc.config.cache,
+                geography={"network": fc.config.geography.network},
+                weather={"path": fc.config.weather.path},
+                physics={"step_seconds": 30},
+            ),
+            run,
+        )
     register = tmp_path / "register.parquet"
     site = pd.DataFrame(
         dict(
@@ -142,6 +163,21 @@ def test_replay(tmp_path):
     )
     assert output["inclusion"] == {"included": 1}
     assert output["scores"]["untreated / all"]["paired_brier_delta"] is None
+    for option in ("road_control", "native_air_temperature_ensemble"):
+        replay([run.path], network, register, tmp_path / option, "natural", 1, option)
+        data = pd.read_parquet(tmp_path / option / "forecast.parquet")
+        summary = report(data, obs, tmp_path / option / "result", option, 11)
+        if option == "road_control":
+            assert data.baseline.iloc[0] == data.m0.iloc[0]
+            assert summary["comparator_members"] == 1
+        else:
+            assert summary["comparator_members"] == 11
+            with run.open("weather/members") as met:
+                assert [
+                    data[f"baseline_m{i}"].iloc[0] for i in range(11)
+                ] == pytest.approx(
+                    met.native_air_temperature.isel(sample=0, time=3).values
+                )
     pd.concat([site, site]).to_parquet(register)
     with pytest.raises(ValueError, match="unique reviewed"):
         replay([run.path], network, register, tmp_path / "repeat", "natural", 1)

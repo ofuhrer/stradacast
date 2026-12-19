@@ -14,11 +14,16 @@ from stradacast.storage import Result
 from .installations import PERIOD, in_service, reviewed_register
 from .scores import holdout
 
-BASELINES = {
+WEATHER = {
     "ground_temperature": "height-adjusted ICON ground",
     "air_temperature": "height-adjusted ICON 2 m air",
     "native_ground_temperature": "native ICON ground",
     "native_air_temperature": "native ICON 2 m air",
+}
+BASELINES = {
+    **{k: name + " ensemble mean" for k, name in WEATHER.items()},
+    **{k + "_ensemble": name + " ensemble" for k, name in WEATHER.items()},
+    "road_control": "pavement temperature control member",
 }
 
 
@@ -124,13 +129,23 @@ def extract(
     road = values(scenario, "pavement_temperature")
     if baseline not in BASELINES:
         raise ValueError("Unknown temperature baseline")
-    reference = values("weather", baseline)
+    ensemble = baseline.endswith("_ensemble")
+    if baseline == "road_control":
+        if meta["expected_members"][0] != 0:
+            raise ValueError("Require member zero as control")
+        reference = road[:, :1]
+    else:
+        reference = values("weather", baseline.removesuffix("_ensemble"))
     out = pd.concat([mapping[export]] * len(when), ignore_index=True)
     out["time"] = when.repeat(len(mapping))
     out["forecast_minutes"] = 0
     out["complete"] = np.isfinite(road).all(axis=1) & np.isfinite(reference).all(axis=1)
-    out["baseline"] = reference.mean(axis=1)
-    out["baseline_name"] = BASELINES[baseline] + " ensemble mean"
+    out["baseline"] = reference.mean(axis=1, dtype=float)
+    out["baseline_name"] = BASELINES[baseline]
+    out["baseline_members"] = reference.shape[1] if ensemble else 1
+    if ensemble:
+        for member, column in enumerate(reference.T):
+            out[f"baseline_m{member}"] = column
     out["run_id"] = meta["id"]
     out["issue_time"] = meta["issue_time"]
     out["init_time"] = pd.Timestamp(meta["init_time"])
@@ -241,7 +256,8 @@ def replay(
         status="retrospective only",
         target="pavement_temperature",
         units="degC",
-        baseline=BASELINES[baseline] + " ensemble mean",
+        baseline=BASELINES[baseline],
+        baseline_members=int(forecasts.baseline_members.iloc[0]),
         model=meta["model"],
         members=len(meta["expected_members"]),
         scenario=scenario,

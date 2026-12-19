@@ -97,6 +97,11 @@ def validate_fold(data: pd.DataFrame, requested: str) -> None:
 
 def persistence(forecasts: pd.DataFrame, history: pd.DataFrame) -> pd.DataFrame:
     """Use the latest eligible *measurement*, accounting for out-of-order arrival."""
+    if any(
+        c.startswith("baseline_m") and c.removeprefix("baseline_m").isdigit()
+        for c in forecasts
+    ):
+        raise ValueError("Select persistence separately from an ensemble baseline")
     f = forecasts.copy()
     h = history.copy()
     for name in ("init_time", "issue_time", "time"):

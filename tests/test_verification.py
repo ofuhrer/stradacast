@@ -464,3 +464,90 @@ def test_block_bootstrap_preserves_pair_weights_and_empty_draws():
         bootstrap(losses, site[:-1], time)
     with pytest.raises(ValueError, match="finite"):
         bootstrap([np.nan, *losses[1:]], site, time)
+
+
+def test_distributional_baseline(tmp_path):
+    """A 0 °C ensemble mean hides a 50% subzero probability."""
+    from verification.cohort import persistence
+    from verification.report import report
+
+    f = pd.DataFrame(
+        dict(
+            time=pd.to_datetime(["2025-01-01", "2025-01-10", "2025-01-11"], utc=True),
+            site=["A", "B", "B"],
+            forecast_minutes=0,
+            complete=True,
+            m0=[-1.0, 1.0, 1.0],
+            m1=[-1.0, 1.0, 1.0],
+            baseline=0.0,
+            baseline_m0=-2.0,
+            baseline_m1=[2.0, 2.0, np.nan],
+            baseline_members=2,
+            baseline_name="synthetic ensemble",
+        )
+    )
+    o = f[["site", "time"]].assign(
+        observed=[-1.0, 1.0, 1.0],
+        quality_ok=True,
+        mapping_ok=True,
+        distance_m=0,
+        elevation_difference_m=0,
+        depth_difference_m=0,
+        observation_minutes=0,
+        treatment="untreated",
+        lat=47,
+        lon=8,
+    )
+    result = report(f, o, tmp_path / "full", "paired", 2)
+    assert result["inclusion"] == {"included": 2, "missing": 1}
+    assert result["comparator_members"] == 2
+    g = result["scores"]["untreated / all"]
+    assert g["baseline"]["crps"] == 1.0
+    assert g["baseline_subzero"]["brier"] == 0.25
+    assert g["subzero"]["brier_skill"] == 1.0
+    for metric, delta in (("mae", -1.0), ("brier", -0.25), ("crps", -1.0)):
+        assert g[f"paired_{metric}_delta"]["interval"] == [delta, delta]
+    assert (
+        report(
+            f.iloc[:2].drop(columns=["baseline_m0", "baseline_m1", "baseline_members"]),
+            o.iloc[:2],
+            tmp_path / "mean",
+            "scalar",
+            2,
+        )["scores"]["untreated / all"]["baseline_subzero"]["brier"]
+        == 0.5
+    )
+    for data in (
+        f.drop(columns="baseline_m0"),
+        f.drop(columns="baseline_members"),
+        f.assign(baseline_members=1),
+        f.drop(columns=["baseline_m0", "baseline_m1"]),
+    ):
+        with pytest.raises(ValueError, match="complete declared"):
+            report(data, o, tmp_path / "unsupported", "incomplete", 2)
+    with pytest.raises(ValueError, match="Baseline mean"):
+        report(f.assign(baseline=1), o, tmp_path / "mismatch", "mismatch", 2)
+    with pytest.raises(ValueError, match="separately"):
+        report(f, o, tmp_path / "duplicate", "two", 2, reference=f)
+    with pytest.raises(ValueError, match="separately"):
+        persistence(f, pd.DataFrame())
+
+
+def test_control_sensitivity():
+    from verification.sensitivity import _accumulate, _finish
+
+    base = np.array([[[-1.0, 0.0], [1.0, 0.0]], [[2.0, 2.0], [2.0, 2.0]]])
+    sums = {}
+    for block in np.split(base, 2):
+        _accumulate(sums, block, block[:, :1])
+    result = _finish(sums)
+    assert result["sample_times"] == 4
+    assert result["mean_delta_K"] == -0.25
+    assert result["mean_absolute_delta_K"] == 0.25
+    assert result["max_absolute_delta_K"] == 1.0
+    assert result["changed_subzero_probabilities"] == 1
+    assert result["mean_absolute_subzero_probability_delta"] == 0.125
+    with pytest.raises(ValueError, match="complete"):
+        _accumulate({}, base, base[:, :, :1])
+    with pytest.raises(ValueError, match="complete"):
+        _accumulate({}, base, base * np.nan)

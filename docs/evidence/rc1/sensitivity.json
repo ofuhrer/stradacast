@@ -1,0 +1,334 @@
+{
+  "regional": {
+    "ch1": {
+      "status": "paired forecast changes only, no observations or skill estimates",
+      "model": "ch1",
+      "cycle": "2026-12-17T12:00:00+00:00",
+      "hours": 2,
+      "interval_minutes": 60,
+      "members": 11,
+      "supported_samples": 10131,
+      "excluded_samples": 44,
+      "reference": {
+        "sample_times": 20262,
+        "any_member_below_zero": 0,
+        "members_on_both_sides_of_zero": 0,
+        "min_member_temperature_degC": 0.5044538244055315,
+        "max_member_temperature_degC": 15.050710876428568
+      },
+      "exposure": "surface",
+      "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+      "engine": "column-2",
+      "parameters": 2,
+      "forcing": 2,
+      "package": "0.1.0rc1",
+      "manifest_sha256": "dc038da4befb3573e1afde832281bf7e1e0436a1896c2a67f8152e7e83026960",
+      "comparisons": {
+        "without_height_adjustment": {
+          "max_absolute_delta_K": 0.6305250143235996,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": -0.016731956784461686,
+          "mean_absolute_delta_K": 0.048663237392176525,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "without_direct_shadows": {
+          "max_absolute_delta_K": 2.3796204943509274,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": 0.69006473758575,
+          "mean_absolute_delta_K": 0.69006473758575,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "representative_traffic": {
+          "max_absolute_delta_K": 0.6828298228298948,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": 0.22101541512834505,
+          "mean_absolute_delta_K": 0.22101541512834505,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "heavy_asphalt": {
+          "max_absolute_delta_K": 0.31816452698698594,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": -0.06571003608252671,
+          "mean_absolute_delta_K": 0.07054308667132263,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "air_temperature_start": {
+          "max_absolute_delta_K": 2.902476404636592,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": -0.3163255489291884,
+          "mean_absolute_delta_K": 0.4254412735701781,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "control_only": {
+          "max_absolute_delta_K": 1.143264313999076,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": -0.015222877774290886,
+          "mean_absolute_delta_K": 0.23886755420707953,
+          "mean_absolute_subzero_probability_delta": 0.0
+        }
+      },
+      "sample_elevation_range_m": [
+        438.42230411008836,
+        1489.7796613660832
+      ],
+      "supported_structures": {
+        "open": 9873,
+        "bridge": 258
+      }
+    },
+    "ch2": {
+      "status": "paired forecast changes only, no observations or skill estimates",
+      "model": "ch2",
+      "cycle": "2026-12-17T12:00:00+00:00",
+      "hours": 2,
+      "interval_minutes": 60,
+      "members": 21,
+      "supported_samples": 10131,
+      "excluded_samples": 44,
+      "reference": {
+        "sample_times": 20262,
+        "any_member_below_zero": 0,
+        "members_on_both_sides_of_zero": 0,
+        "min_member_temperature_degC": 2.9459078146126383,
+        "max_member_temperature_degC": 15.560361382421343
+      },
+      "exposure": "surface",
+      "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+      "engine": "column-2",
+      "parameters": 2,
+      "forcing": 2,
+      "package": "0.1.0rc1",
+      "manifest_sha256": "13f406113be9cdeaf2d830472c208f6e51a21e06a2f4f64e5fa974ba35258193",
+      "comparisons": {
+        "without_height_adjustment": {
+          "max_absolute_delta_K": 1.0527175124469172,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": -0.053983529203220804,
+          "mean_absolute_delta_K": 0.11657216556627344,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "without_direct_shadows": {
+          "max_absolute_delta_K": 2.3571366271137917,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": 0.747816185861163,
+          "mean_absolute_delta_K": 0.747816185861163,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "representative_traffic": {
+          "max_absolute_delta_K": 0.6531365304723096,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": 0.22917590768301702,
+          "mean_absolute_delta_K": 0.22917590768301702,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "heavy_asphalt": {
+          "max_absolute_delta_K": 0.3141644037891256,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": -0.07553367221185343,
+          "mean_absolute_delta_K": 0.07877295186594989,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "air_temperature_start": {
+          "max_absolute_delta_K": 2.0509673148463214,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": -0.09125764393048771,
+          "mean_absolute_delta_K": 0.28825898116202864,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "control_only": {
+          "max_absolute_delta_K": 0.8451260606036755,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 20262,
+          "mean_delta_K": 0.02075582033855865,
+          "mean_absolute_delta_K": 0.18705894771273063,
+          "mean_absolute_subzero_probability_delta": 0.0
+        }
+      },
+      "sample_elevation_range_m": [
+        438.42230411008836,
+        1489.7796613660832
+      ],
+      "supported_structures": {
+        "open": 9873,
+        "bridge": 258
+      }
+    }
+  },
+  "alpine": {
+    "ch1": {
+      "status": "paired forecast changes only, no observations or skill estimates",
+      "model": "ch1",
+      "cycle": "2026-12-17T12:00:00+00:00",
+      "hours": 2,
+      "interval_minutes": 60,
+      "members": 11,
+      "supported_samples": 2566,
+      "excluded_samples": 21,
+      "reference": {
+        "sample_times": 5132,
+        "any_member_below_zero": 227,
+        "members_on_both_sides_of_zero": 212,
+        "min_member_temperature_degC": -4.7117412492268915,
+        "max_member_temperature_degC": 8.780070793362906
+      },
+      "exposure": "open",
+      "network": "39e03ba8051c1849cda288791eefcd5951137f86855d2c53fb2bef788b80324a",
+      "engine": "column-2",
+      "parameters": 2,
+      "forcing": 2,
+      "package": "0.1.0rc1",
+      "manifest_sha256": "9ca51fa5225289eb7d3da42652575707da9440655a35f473e5e99bc47b852f08",
+      "comparisons": {
+        "without_height_adjustment": {
+          "max_absolute_delta_K": 0.800976245674232,
+          "changed_subzero_probabilities": 166,
+          "sample_times": 5132,
+          "mean_delta_K": -0.12143740387787197,
+          "mean_absolute_delta_K": 0.15656815322467924,
+          "mean_absolute_subzero_probability_delta": 0.004924537660313185
+        },
+        "without_direct_shadows": {
+          "max_absolute_delta_K": 0.0,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 5132,
+          "mean_delta_K": 0.0,
+          "mean_absolute_delta_K": 0.0,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "representative_traffic": {
+          "max_absolute_delta_K": 0.6490266724883043,
+          "changed_subzero_probabilities": 159,
+          "sample_times": 5132,
+          "mean_delta_K": 0.17882938342997792,
+          "mean_absolute_delta_K": 0.17882938342997792,
+          "mean_absolute_subzero_probability_delta": 0.004959965988804649
+        },
+        "heavy_asphalt": {
+          "max_absolute_delta_K": 0.3906893632045567,
+          "changed_subzero_probabilities": 147,
+          "sample_times": 5132,
+          "mean_delta_K": -0.0956000919412678,
+          "mean_absolute_delta_K": 0.09560131643453458,
+          "mean_absolute_subzero_probability_delta": 0.0035074045206547155
+        },
+        "air_temperature_start": {
+          "max_absolute_delta_K": 4.719138985262035,
+          "changed_subzero_probabilities": 291,
+          "sample_times": 5132,
+          "mean_delta_K": 0.3519219875177317,
+          "mean_absolute_delta_K": 0.5454645593228133,
+          "mean_absolute_subzero_probability_delta": 0.01991072061220152
+        },
+        "control_only": {
+          "max_absolute_delta_K": 1.1799045000563404,
+          "changed_subzero_probabilities": 212,
+          "sample_times": 5132,
+          "mean_delta_K": 0.07379687385350495,
+          "mean_absolute_delta_K": 0.19708994478645991,
+          "mean_absolute_subzero_probability_delta": 0.010061645291575144
+        }
+      },
+      "sample_elevation_range_m": [
+        1800.0040000000008,
+        2451.6100000000006
+      ],
+      "supported_structures": {
+        "open": 2330,
+        "bridge": 236
+      }
+    },
+    "ch2": {
+      "status": "paired forecast changes only, no observations or skill estimates",
+      "model": "ch2",
+      "cycle": "2026-12-17T12:00:00+00:00",
+      "hours": 2,
+      "interval_minutes": 60,
+      "members": 21,
+      "supported_samples": 2566,
+      "excluded_samples": 21,
+      "reference": {
+        "sample_times": 5132,
+        "any_member_below_zero": 207,
+        "members_on_both_sides_of_zero": 205,
+        "min_member_temperature_degC": -3.582025010738309,
+        "max_member_temperature_degC": 6.707393304767015
+      },
+      "exposure": "open",
+      "network": "39e03ba8051c1849cda288791eefcd5951137f86855d2c53fb2bef788b80324a",
+      "engine": "column-2",
+      "parameters": 2,
+      "forcing": 2,
+      "package": "0.1.0rc1",
+      "manifest_sha256": "88835df5a9cbf575b7c81420267ba962c9c65af25f3f6033f119b99cbc070f3b",
+      "comparisons": {
+        "without_height_adjustment": {
+          "max_absolute_delta_K": 1.2907531600526814,
+          "changed_subzero_probabilities": 233,
+          "sample_times": 5132,
+          "mean_delta_K": -0.3051315692386752,
+          "mean_absolute_delta_K": 0.34397353325975694,
+          "mean_absolute_subzero_probability_delta": 0.013129569832609583
+        },
+        "without_direct_shadows": {
+          "max_absolute_delta_K": 0.0,
+          "changed_subzero_probabilities": 0,
+          "sample_times": 5132,
+          "mean_delta_K": 0.0,
+          "mean_absolute_delta_K": 0.0,
+          "mean_absolute_subzero_probability_delta": 0.0
+        },
+        "representative_traffic": {
+          "max_absolute_delta_K": 0.5224129940641999,
+          "changed_subzero_probabilities": 136,
+          "sample_times": 5132,
+          "mean_delta_K": 0.18107128964486588,
+          "mean_absolute_delta_K": 0.18107128964486588,
+          "mean_absolute_subzero_probability_delta": 0.003136250603125115
+        },
+        "heavy_asphalt": {
+          "max_absolute_delta_K": 0.3156780667394139,
+          "changed_subzero_probabilities": 85,
+          "sample_times": 5132,
+          "mean_delta_K": -0.09205105881685371,
+          "mean_absolute_delta_K": 0.09205105881685371,
+          "mean_absolute_subzero_probability_delta": 0.001549567605686078
+        },
+        "air_temperature_start": {
+          "max_absolute_delta_K": 4.650364667783856,
+          "changed_subzero_probabilities": 299,
+          "sample_times": 5132,
+          "mean_delta_K": 0.20235779242646376,
+          "mean_absolute_delta_K": 0.44706738605933805,
+          "mean_absolute_subzero_probability_delta": 0.025164235608506846
+        },
+        "control_only": {
+          "max_absolute_delta_K": 0.934392645907258,
+          "changed_subzero_probabilities": 205,
+          "sample_times": 5132,
+          "mean_delta_K": -0.019074703547211545,
+          "mean_absolute_delta_K": 0.14720331713477758,
+          "mean_absolute_subzero_probability_delta": 0.00744163604646847
+        }
+      },
+      "sample_elevation_range_m": [
+        1800.0040000000008,
+        2451.6100000000006
+      ],
+      "supported_structures": {
+        "open": 2330,
+        "bridge": 236
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+cache = "data/static"
+[geography]
+network = "data/alpine"
+bbox = [9.65, 46.30, 10.10, 46.65]
+elevation = [1800, 5000]
+exposure = "open"
+[weather]
+loader = "directory"
+path = "data/weather"
+[execution]
+hours = 2
+threads = 6
+scenarios = ["natural"]
+[output]
+path = "data/alpine-runs"
+variables = ["pavement_temperature"]
+products = "members"
+interval_minutes = 60
+block_points = 512
+block_times = 2
+checkpoint = false

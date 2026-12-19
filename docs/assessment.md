@@ -17,6 +17,10 @@ For both CH1 and CH2 the independent road sample is empty. There are no eligible
 | Traffic and treatment | No compatible maintenance history linked to these sites. | Publish only conditional simulations. Scenario differences cannot quantify treatment effectiveness. |
 | Previous service | Documentation references archived road fields. Availability of complete former forecasts with issue times and compatible geometry has not been established. | No comparison to the former service. |
 
+## Controlled forecast comparisons
+
+The [single-factor study](sensitivity.md) reproduced both systems’ pavement temperatures from the archived inputs, then tested six changes. Direct shadows had the largest average effect in the Rhine valley. In the exploratory high-elevation case, replacing the ground start with an air-temperature start changed the subzero probability at 291 of 5,132 CH1 sample-hours and 299 of 5,132 CH2 sample-hours. The [offline scorecard](../verification/README.md) supports paired comparisons with the full native ensembles or a road control forecast once eligible road observations are available. The differences alone cannot identify the better model.
+
 ## What remains unmeasured
 
 - **Geometry and exposure.** Test paired errors on open, shaded and bridge sites with verified structure and surface associations. The terrain inventory measures coverage only.

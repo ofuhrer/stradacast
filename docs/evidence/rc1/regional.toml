@@ -1,0 +1,20 @@
+cache = "data/static"
+[geography]
+network = "data/regional"
+bbox = [9.440924721883212, 47.09293487266346, 9.590091840471052, 47.2034537160969]
+exposure = "surface"
+[weather]
+loader = "directory"
+path = "data/weather"
+[execution]
+hours = 2
+threads = 6
+scenarios = ["natural"]
+[output]
+path = "data/regional-runs"
+variables = ["pavement_temperature"]
+products = "members"
+interval_minutes = 60
+block_points = 512
+block_times = 2
+checkpoint = false

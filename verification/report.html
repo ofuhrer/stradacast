@@ -41,7 +41,11 @@ small{color:#48616b}table{border-collapse:collapse;background:white;width:100%;t
 <small id="counts"></small></header>
 <div class="panel"><h2>Pavement temperature</h2>
 <label>Evaluation group <select id="group"></select></label><p id="events"></p>
-<div class="wrap"><table><thead><tr><th>Forecast</th><th>Bias °C</th><th>MAE K</th><th>RMSE K</th><th>CRPS K</th></tr></thead><tbody></tbody></table></div><p id="uncertainty"></p></div>
+<div class="wrap"><table><thead><tr><th>Forecast</th><th>Bias °C</th><th>MAE K</th><th>RMSE K</th><th>CRPS K</th><th>Subzero Brier</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<h3>Paired differences</h3>
+<small>Road ensemble minus baseline on the same cases. Negative values indicate lower error. Intervals resample site lineages and UTC weeks.</small>
+<div class="wrap"><table><thead><tr><th>Score</th><th>Difference</th><th>95% interval</th><th>Lineages</th><th>Weeks</th></tr></thead><tbody id="uncertainty"></tbody></table></div>
+<small id="support"></small></div>
 <section><div><h2>Below 0 °C</h2><svg id="rel" viewBox="0 0 360 260"><path d="M32 12V230H340" fill="none" stroke="#345"/><path d="M32 230L340 12" stroke="#678" stroke-dasharray="4 4"/>
 <g font-size="11" fill="#365460">
 <text x="12" y="235">0</text><text x="7" y="124">0.5</text><text x="12" y="19">1</text>
@@ -138,16 +142,25 @@ function locationLabel(row){
 }
 function show(){
  const g=data.scores[group.value];if(!g){get('events').textContent='No eligible pairs';return}
- const e=g.subzero,u=g.paired_mae_delta;
+ const e=g.subzero;
  treatment.value=group.value.split(' / ')[0];showEvents();
  get('cases').replaceChildren();
  for(const c of g.cases)tableRow('cases',[locationLabel(c),c.time.slice(0,16).replace('T',' '),c.observed.toFixed(2),c.estimate.toFixed(2),c.baseline.toFixed(2)]);
- get('events').textContent=e.n+' pairs · '+e.positive+' subzero hours · Brier score '+e.brier.toFixed(3);
- const body=document.querySelector('tbody');body.replaceChildren();
- for(const [name,s] of [['Ensemble',g.temperature],['Baseline',g.baseline]]){
-  const row=body.insertRow();row.insertCell().textContent=name;
-  for(const key of ['bias','mae','rmse','crps'])row.insertCell().textContent=s[key].toFixed(3);
+ get('events').textContent=e.n+' pairs · '+e.positive+' subzero hours · '+data.comparator_members+' baseline member'+(data.comparator_members===1?'':'s');
+ get('metrics').replaceChildren();
+ for(const [name,s,event] of [['Road ensemble',g.temperature,e],['Baseline',g.baseline,g.baseline_subzero]]){
+  tableRow('metrics',[name,...[s.bias,s.mae,s.rmse,s.crps,event.brier].map(v=>v.toFixed(3))]);
  }
+ get('uncertainty').replaceChildren();
+ const missing=new Set();
+ for(const [name,u] of [['MAE K',g.paired_mae_delta],['CRPS K',g.paired_crps_delta],['Subzero Brier',g.paired_brier_delta]]){
+  if(u) tableRow('uncertainty',[name,u.mean.toFixed(3),u.interval.map(v=>v.toFixed(3)).join(' to '),u.sites,u.weeks]);
+  else {
+   missing.add(name==='Subzero Brier'&&(!e.positive||e.positive===e.n)?'Brier comparison requires both event classes.':'Comparisons require two lineages and two weeks.');
+   tableRow('uncertainty',[name,'—','—','—','—']);
+  }
+ }
+ get('support').textContent=[...missing].join(' ');
  document.querySelectorAll('circle').forEach(c=>c.remove());
  for(const b of e.reliability)if(b.n)circle(get('rel'),32+308*b.forecast,230-218*b.observed,5,'#00796b',b.n+' cases');
  const svg=get('sites');svg.replaceChildren();
@@ -155,7 +168,6 @@ function show(){
   const t=document.createElementNS(svg.namespaceURI,'text');t.setAttribute('x',x);t.setAttribute('y',y);t.setAttribute('font-size','12');t.textContent=text;svg.appendChild(t);
  }
  for(const s of data.sites)if(s.treatment===group.value.split(' / ')[0])circle(svg,32+308*(s.lon-5.7)/5.2,230-218*(s.lat-45.6)/2.4,5+Math.min(12,Math.abs(s.bias)*10),s.bias>0?'#bb4e13':'#1675a5',locationLabel(s)+' · '+s.bias.toFixed(2)+' °C · '+s.n+' cases');
- get('uncertainty').textContent=u?'Paired MAE difference '+u.mean.toFixed(3)+' K · 95% block interval '+u.interval.map(v=>v.toFixed(3)).join(' to ')+' K':'Insufficient independent blocks';
 }
 group.onchange=show;show();
 </script></html>
