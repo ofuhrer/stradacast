@@ -188,6 +188,7 @@ def events(p, truth, reference=None):
         brier_skill=bss,
         auc=auc,
         reliability=reliability,
+        sharpness=[b["n"] / n for b in reliability],
         roc_pr=curve,
     )
 

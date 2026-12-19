@@ -352,3 +352,72 @@ def test_private_workflow_cli(monkeypatch, tmp_path):
         set(data["sources"]) == {"forecast", "observations"}
         and data["fold"] == "development"
     )
+
+
+def test_temperature_scores_with_unequal_spread_and_ties():
+    # Member means 0, 4, 1 give errors -1, 2, 0. CRPS per case is 0.5, 1, 0.
+    scores = continuous([[-1, 1], [6, 2], [1, 1]], [1, 2, 1])
+    assert scores["n"] == 3
+    assert scores["bias"] == pytest.approx(1 / 3)
+    assert scores["mae"] == 1
+    assert scores["rmse"] == pytest.approx(np.sqrt(5 / 3))
+    assert scores["correlation"] == pytest.approx(7 / np.sqrt(52))
+    assert scores["error_quantiles"] == pytest.approx([-0.8, 0, 1.6])
+    assert scores["crps"] == 0.5
+    assert scores["rms_spread"] == pytest.approx(np.sqrt(5 / 3))
+    assert scores["coverage80"] == pytest.approx(1 / 3)
+    assert scores["width80"] == pytest.approx(1.6)
+    assert scores["rank_histogram"] == pytest.approx([5 / 6, 4 / 3, 5 / 6])
+    fixed = continuous([[1], [1]], [1, 3])
+    assert fixed["correlation"] is None
+    assert fixed["rms_spread"] == fixed["width80"] == 0
+    assert fixed["crps"] == fixed["mae"] == 1
+
+
+def test_scores_for_misses_false_alarms_and_tied_thresholds():
+    e = events([0.1, 0.4, 0.5, 0.5, 0.8, 1], [0, 1, 0, 1, 0, 1], 0.5)
+    assert e["confusion"] == [[1, 2], [1, 2]]
+    assert e["pod"] == e["recall"] == 2 / 3
+    assert e["precision"] == e["far"] == 0.5
+    assert e["csi"] == 2 / 5
+    assert e["ets"] == 0
+    assert e["brier"] == pytest.approx(1.51 / 6)
+    assert e["brier_skill"] == pytest.approx(-1 / 150)
+    # Of nine positive-negative pairs, five win and one ties.
+    assert e["auc"] == pytest.approx(5.5 / 9)
+    assert e["reliability"][5] == dict(n=2, forecast=0.5, observed=0.5)
+    assert e["reliability"][0] == dict(n=0, forecast=None, observed=None)
+    assert e["reliability"][9] == dict(n=1, forecast=1, observed=1)
+    assert e["sharpness"] == pytest.approx(np.array([0, 1, 0, 0, 1, 2, 0, 0, 1, 1]) / 6)
+    points = e["roc_pr"]
+    assert [r["threshold"] for r in points] == [1, 0.8, 0.5, 0.4, 0.1]
+    assert [r["recall"] for r in points] == [1 / 3, 1 / 3, 2 / 3, 1, 1]
+    assert [r["precision"] for r in points] == [1, 0.5, 0.5, 0.6, 0.5]
+    assert [r["false_positive_rate"] for r in points] == [0, 1 / 3, 2 / 3, 2 / 3, 1]
+    dry = events([0, 0], [0, 0], 0)
+    assert dry["brier"] == 0
+    for key in (
+        "pod",
+        "precision",
+        "recall",
+        "far",
+        "csi",
+        "ets",
+        "auc",
+        "brier_skill",
+    ):
+        assert dry[key] is None
+
+
+def test_event_edges_and_non_hourly_duration():
+    # Forecast starts one step early and ends one step late.
+    e = timing([0, 1, 1, 1, 0], [0, 0, 1, 0, 0], step_minutes=15)
+    assert e["pairs"] == [dict(onset=-15, clearance=15, duration=30)]
+    for predicted, observed in [([0, 1], [1, 0]), ([1, 0], [0, 1])]:
+        assert timing(predicted, observed) == dict(pairs=[], missed=1, false_events=1)
+    assert timing([1, 1, 0], [0, 1, 0])["pairs"] == [
+        dict(onset=None, clearance=0, duration=None)
+    ]
+    assert timing([0, 1, 1], [0, 1, 0])["pairs"] == [
+        dict(onset=0, clearance=None, duration=None)
+    ]
