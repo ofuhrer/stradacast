@@ -34,4 +34,21 @@ From the repository root run `uv run --locked python -m verification.report .wor
 
 ## Compatibility
 
-Development version 0.1.0.dev0 uses configuration, network, forecast, restart, classification and array schema versions 1, forcing and parameter versions 2 with the column-2 model. Check the manifest and restart contract. Recompute networks or rerun incompatible forecasts from retained inputs. Record any incompatible change in CHANGELOG.md during 0.x. From 1.0, deprecations require documented warnings for at least one minor release before removal in a later major version.
+The experimental source candidate 0.1.0rc1 uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
+
+| Component | Candidate and reference preview | Migration from older snapshots |
+|---|---|---|
+| Configuration | Integer schema_version 1, also the default | Check included plans separately. To request the former complete output set, choose profile = "full" in the output table. To retain downloaded GRIB files set cache = true in the weather table. |
+| Prepared network | Schema 1, algorithm lv95-rays-2-portals-2 | Run prepare in a fresh directory to rebuild portal associations and exposure. Keep the original geometry with the original forecasts. |
+| Forecast and array layout | Forecast 1, schema 1, Zarr v3 | Open with Result and use the manifest to find available groups and variables. To add missing fields rerun with the selected output profile. |
+| Classification | 1 | Retain the versioned meanings of the original codes. A reader that does not recognize a classification refuses to interpret it. |
+| Physical model | column-2 | Partial freezing and melting of fresh water stay at exactly 0 °C. Recompute column-1 checkpoints to avoid changes at strict thresholds. |
+| Forcing | 2 | Use positive forecast leads. Rebuild older trajectories from the original cycles. |
+| Parameter set | 2 | Check the resolved material in the old manifest. For an experiment reproducing an older material, supply its complete profile explicitly and start a new run. |
+| Restart | State 1 and contract 1 | Match the checkpoint time, network, grid mapping, system, member order, scenarios, engine, physics and state fields. Regenerate the checkpoint when any of these or the forcing or parameter versions differ. |
+
+Opening existing arrays for display does not require restarting the original simulation. If the reader rejects a format, use the originating source revision to open the data or replay the original inputs with the new software. Preserve the original manifests and checksums.
+
+### Public interface changes
+
+Use semantic versioning. During 0.x, explain every breaking change and migration in CHANGELOG.md. From 1.0, document the replacement and earliest removal version and call the internal warn_deprecated helper from the old entry point. Emit DeprecationWarning for at least one minor release before removal in a later major version. Run clients with Python's `-Wd` option to display warnings. This candidate retires no public Python entry point.

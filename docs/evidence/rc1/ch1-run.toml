@@ -1,0 +1,33 @@
+cache="data/static"
+[weather]
+loader="directory"
+path="data/ch1-2026121806"
+pattern="*.grib2"
+[geography]
+network="data/national-surface"
+exposure="surface"
+[physics]
+mode="standard"
+step_seconds=60
+actions=[
+ {time=2026-12-18T09:00:00Z, salt_g_m2=10.0},
+ {time=2026-12-18T16:00:00Z, plough_fraction=0.8},
+]
+[execution]
+scenarios=["natural","representative","preventive_salting","winter_maintenance"]
+hours=33
+threads=128
+spatial_workers=4
+memory_mib=98304
+forcing_memory_mib=16384
+initialization="restart"
+restart="data/surface-ch1-seed"
+[output]
+path="data/surface-ch1-parallel-128"
+compression="zstd"
+profile="full"
+interval_minutes=60
+products="members"
+checkpoint=true
+block_points=16384
+block_times=6

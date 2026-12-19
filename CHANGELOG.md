@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.1.0.dev0 · unreleased
+## 0.1.0rc1 · experimental source candidate
+
+This source candidate retains the [experimental assessment](docs/assessment.md). No binary or registry release has been published. The [compatibility matrix](docs/guide/development.md#compatibility) lists the supported configuration, data and model versions.
+
+### Changes since the last source preview (65c7c57)
+
+- No change to scientific equations, output contents or stored formats. Rebuild the Python package and native extension together.
+- Specify schema versions as integers in every configuration file, including inherited files. Replace `true` or `1.0` with `1` only for a plan written for version 1. Invalid or incomplete manifests now produce specific errors.
+- The reader still opens version 1 forecasts with earlier parameter sets. To resume a run, use a checkpoint produced with matching parameter and forcing versions. Rerun earlier cycles from their original inputs when necessary. Never edit a stored manifest to force compatibility.
+
+### Changes across earlier development snapshots
 
 - Add optional `execution.overlap_writes` for ordered background writes with separate compute and compression budgets. Retain the preceding cumulative GRIB values within each native cell selection to avoid decoding them twice.
 

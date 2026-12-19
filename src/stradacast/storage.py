@@ -43,6 +43,23 @@ class StorageError(RuntimeError):
     """An output or checkpoint could not be validated."""
 
 
+def require_versions(data: dict, *keys: str, restart: bool = False) -> None:
+    versions = data.get("versions")
+    for key in keys:
+        value = versions.get(key) if isinstance(versions, dict) else None
+        if type(value) is int and value == VERSIONS[key]:
+            continue
+        found = str(value) if type(value) is int else "missing or invalid"
+        action = (
+            "Incompatible restart. Regenerate the checkpoint from the original inputs."
+            if restart
+            else "Use a compatible reader or rerun the forecast."
+        )
+        raise StorageError(
+            f"Unsupported {key} version ({found}), expected {VERSIONS[key]}. {action}"
+        )
+
+
 def current(root: Path) -> Path:
     token = (root / "CURRENT").read_text().strip()
     if not re.fullmatch("[0-9a-f]{32}|[0-9a-f]{64}", token):
@@ -56,13 +73,20 @@ class Result:
 
     @property
     def metadata(self) -> dict:
-        data = json.loads((self.path / "manifest.json").read_text())
-        if any(
-            data.get("versions", {}).get(k) != VERSIONS[k]
-            for k in ("forecast", "schema", "classification")
-        ) or not data.get("complete"):
+        try:
+            data = json.loads((self.path / "manifest.json").read_text())
+        except (OSError, ValueError) as exc:
             raise StorageError(
-                "Incomplete or unsupported forecast. Use a compatible reader."
+                "Cannot read forecast manifest. Restore or rerun the forecast."
+            ) from exc
+        if not isinstance(data, dict) or data.get("complete") is not True:
+            raise StorageError(
+                "Incomplete forecast. Open a completed run or rerun the forecast."
+            )
+        require_versions(data, "forecast", "schema", "classification")
+        if not isinstance(data.get("groups"), dict):
+            raise StorageError(
+                "Invalid forecast groups. Restore or rerun the forecast."
             )
         return data
 

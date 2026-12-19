@@ -2,7 +2,7 @@
 
 Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCast runs a Rust pavement model for each ICON-CH1-EPS or ICON-CH2-EPS trajectory. The Python package prepares road geometry, reads one explicit forecast cycle, applies local exposure and elevation corrections and writes arrays for downstream applications.
 
-**Development build.** Independent forecast skill remains unverified. Both national forecasts met their runtime targets once after warm-up. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
+**Experimental 0.1.0rc1 · source only.** See the [compatibility guide](docs/guide/development.md#compatibility) and [scientific assessment](docs/assessment.md). Independent forecast skill remains unverified. Both national forecasts met their runtime targets once after warm-up. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
 
 ## What a frontend receives
 

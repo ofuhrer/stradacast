@@ -1,0 +1,726 @@
+{
+  "ch1-run.toml": {
+    "schema_version": 1,
+    "weather": {
+      "loader": "directory",
+      "path": "data/ch1-2026121806",
+      "pattern": "*.grib2",
+      "cache": false
+    },
+    "geography": {
+      "network": "data/national-surface",
+      "points": [],
+      "bbox": null,
+      "polygon": null,
+      "cantons": [],
+      "municipalities": [],
+      "categories": [],
+      "road_ids": [],
+      "elevation": null,
+      "spacing_m": 100.0,
+      "exposure": "surface"
+    },
+    "physics": {
+      "asphalt": {
+        "thickness_m": [
+          0.02,
+          0.06,
+          0.14,
+          0.36
+        ],
+        "conductivity": [
+          1.5,
+          1.5,
+          1.6,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "heavy_asphalt": {
+        "thickness_m": [
+          0.03,
+          0.09,
+          0.2,
+          0.45
+        ],
+        "conductivity": [
+          1.7,
+          1.7,
+          1.6,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "concrete": {
+        "thickness_m": [
+          0.02,
+          0.06,
+          0.14,
+          0.36
+        ],
+        "conductivity": [
+          2.0,
+          2.0,
+          2.0,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.28,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "deck": {
+        "thickness_m": [
+          0.02,
+          0.04,
+          0.06,
+          0.08
+        ],
+        "conductivity": [
+          1.5,
+          1.5,
+          2.0,
+          2.0
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "mode": "standard",
+      "material": "asphalt",
+      "step_seconds": 60,
+      "actions": [
+        {
+          "time": "2026-12-18T09:00:00Z",
+          "salt_g_m2": 10.0,
+          "plough_fraction": 0.0
+        },
+        {
+          "time": "2026-12-18T16:00:00Z",
+          "salt_g_m2": 0.0,
+          "plough_fraction": 0.8
+        }
+      ]
+    },
+    "execution": {
+      "control": false,
+      "hours": 33,
+      "scenarios": [
+        "natural",
+        "representative",
+        "preventive_salting",
+        "winter_maintenance"
+      ],
+      "initialization": "restart",
+      "restart": "data/surface-ch1-seed",
+      "history": [],
+      "forcing_memory_mib": 16384,
+      "memory_mib": 98304,
+      "threads": 128,
+      "spatial_workers": 4,
+      "overlap_writes": false,
+      "log_level": "INFO"
+    },
+    "output": {
+      "profile": "full",
+      "compression": "zstd",
+      "checkpoint": true,
+      "reductions": [],
+      "by_variable": [],
+      "path": "data/surface-ch1-parallel-128",
+      "interval_minutes": 60,
+      "products": "members",
+      "members": null,
+      "variables": null,
+      "statistics": [
+        "mean",
+        "std"
+      ],
+      "quantiles": [
+        0.1,
+        0.25,
+        0.75,
+        0.9
+      ],
+      "block_points": 16384,
+      "block_times": 6,
+      "diagnostics": false
+    },
+    "cache": "data/static"
+  },
+  "ch1-seed.toml": {
+    "schema_version": 1,
+    "weather": {
+      "loader": "directory",
+      "path": "data/ch1-2026121803",
+      "pattern": "*.grib2",
+      "cache": false
+    },
+    "geography": {
+      "network": "data/national-surface",
+      "points": [],
+      "bbox": null,
+      "polygon": null,
+      "cantons": [],
+      "municipalities": [],
+      "categories": [],
+      "road_ids": [],
+      "elevation": null,
+      "spacing_m": 100.0,
+      "exposure": "surface"
+    },
+    "physics": {
+      "asphalt": {
+        "thickness_m": [
+          0.02,
+          0.06,
+          0.14,
+          0.36
+        ],
+        "conductivity": [
+          1.5,
+          1.5,
+          1.6,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "heavy_asphalt": {
+        "thickness_m": [
+          0.03,
+          0.09,
+          0.2,
+          0.45
+        ],
+        "conductivity": [
+          1.7,
+          1.7,
+          1.6,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "concrete": {
+        "thickness_m": [
+          0.02,
+          0.06,
+          0.14,
+          0.36
+        ],
+        "conductivity": [
+          2.0,
+          2.0,
+          2.0,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.28,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "deck": {
+        "thickness_m": [
+          0.02,
+          0.04,
+          0.06,
+          0.08
+        ],
+        "conductivity": [
+          1.5,
+          1.5,
+          2.0,
+          2.0
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "mode": "standard",
+      "material": "asphalt",
+      "step_seconds": 60,
+      "actions": [
+        {
+          "time": "2026-12-18T09:00:00Z",
+          "salt_g_m2": 10.0,
+          "plough_fraction": 0.0
+        },
+        {
+          "time": "2026-12-18T16:00:00Z",
+          "salt_g_m2": 0.0,
+          "plough_fraction": 0.8
+        }
+      ]
+    },
+    "execution": {
+      "control": false,
+      "hours": 3,
+      "scenarios": [
+        "natural",
+        "representative",
+        "preventive_salting",
+        "winter_maintenance"
+      ],
+      "initialization": "cold",
+      "restart": null,
+      "history": [],
+      "forcing_memory_mib": 16384,
+      "memory_mib": 98304,
+      "threads": 64,
+      "spatial_workers": null,
+      "overlap_writes": false,
+      "log_level": "INFO"
+    },
+    "output": {
+      "profile": "full",
+      "compression": "gzip",
+      "checkpoint": true,
+      "reductions": [],
+      "by_variable": [],
+      "path": "data/surface-ch1-seed",
+      "interval_minutes": 60,
+      "products": "members",
+      "members": null,
+      "variables": [
+        "state"
+      ],
+      "statistics": [
+        "mean",
+        "std"
+      ],
+      "quantiles": [
+        0.1,
+        0.25,
+        0.75,
+        0.9
+      ],
+      "block_points": 32768,
+      "block_times": 3,
+      "diagnostics": false
+    },
+    "cache": "data/static"
+  },
+  "ch2-run.toml": {
+    "schema_version": 1,
+    "weather": {
+      "loader": "directory",
+      "path": "data/ch2-2026121806",
+      "pattern": "*.grib2",
+      "cache": false
+    },
+    "geography": {
+      "network": "data/national-surface",
+      "points": [],
+      "bbox": null,
+      "polygon": null,
+      "cantons": [],
+      "municipalities": [],
+      "categories": [],
+      "road_ids": [],
+      "elevation": null,
+      "spacing_m": 100.0,
+      "exposure": "surface"
+    },
+    "physics": {
+      "asphalt": {
+        "thickness_m": [
+          0.02,
+          0.06,
+          0.14,
+          0.36
+        ],
+        "conductivity": [
+          1.5,
+          1.5,
+          1.6,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "heavy_asphalt": {
+        "thickness_m": [
+          0.03,
+          0.09,
+          0.2,
+          0.45
+        ],
+        "conductivity": [
+          1.7,
+          1.7,
+          1.6,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "concrete": {
+        "thickness_m": [
+          0.02,
+          0.06,
+          0.14,
+          0.36
+        ],
+        "conductivity": [
+          2.0,
+          2.0,
+          2.0,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.28,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "deck": {
+        "thickness_m": [
+          0.02,
+          0.04,
+          0.06,
+          0.08
+        ],
+        "conductivity": [
+          1.5,
+          1.5,
+          2.0,
+          2.0
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "mode": "standard",
+      "material": "asphalt",
+      "step_seconds": 60,
+      "actions": [
+        {
+          "time": "2026-12-18T09:00:00Z",
+          "salt_g_m2": 10.0,
+          "plough_fraction": 0.0
+        },
+        {
+          "time": "2026-12-18T16:00:00Z",
+          "salt_g_m2": 0.0,
+          "plough_fraction": 0.8
+        }
+      ]
+    },
+    "execution": {
+      "control": false,
+      "hours": 120,
+      "scenarios": [
+        "natural",
+        "representative",
+        "preventive_salting",
+        "winter_maintenance"
+      ],
+      "initialization": "restart",
+      "restart": "data/surface-ch2-seed",
+      "history": [],
+      "forcing_memory_mib": 16384,
+      "memory_mib": 98304,
+      "threads": 256,
+      "spatial_workers": 8,
+      "overlap_writes": true,
+      "log_level": "INFO"
+    },
+    "output": {
+      "profile": "full",
+      "compression": "zstd",
+      "checkpoint": true,
+      "reductions": [],
+      "by_variable": [],
+      "path": "data/surface-ch2-overlap-256",
+      "interval_minutes": 60,
+      "products": "members",
+      "members": null,
+      "variables": null,
+      "statistics": [
+        "mean",
+        "std"
+      ],
+      "quantiles": [
+        0.1,
+        0.25,
+        0.75,
+        0.9
+      ],
+      "block_points": 8192,
+      "block_times": 24,
+      "diagnostics": false
+    },
+    "cache": "data/static"
+  },
+  "ch2-seed.toml": {
+    "schema_version": 1,
+    "weather": {
+      "loader": "directory",
+      "path": "data/ch2-2026121800",
+      "pattern": "*.grib2",
+      "cache": false
+    },
+    "geography": {
+      "network": "data/national-surface",
+      "points": [],
+      "bbox": null,
+      "polygon": null,
+      "cantons": [],
+      "municipalities": [],
+      "categories": [],
+      "road_ids": [],
+      "elevation": null,
+      "spacing_m": 100.0,
+      "exposure": "surface"
+    },
+    "physics": {
+      "asphalt": {
+        "thickness_m": [
+          0.02,
+          0.06,
+          0.14,
+          0.36
+        ],
+        "conductivity": [
+          1.5,
+          1.5,
+          1.6,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "heavy_asphalt": {
+        "thickness_m": [
+          0.03,
+          0.09,
+          0.2,
+          0.45
+        ],
+        "conductivity": [
+          1.7,
+          1.7,
+          1.6,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "concrete": {
+        "thickness_m": [
+          0.02,
+          0.06,
+          0.14,
+          0.36
+        ],
+        "conductivity": [
+          2.0,
+          2.0,
+          2.0,
+          1.6
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.28,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "deck": {
+        "thickness_m": [
+          0.02,
+          0.04,
+          0.06,
+          0.08
+        ],
+        "conductivity": [
+          1.5,
+          1.5,
+          2.0,
+          2.0
+        ],
+        "heat_capacity": [
+          2000000.0,
+          2000000.0,
+          2000000.0,
+          2000000.0
+        ],
+        "emissivity": 0.95,
+        "albedo": 0.12,
+        "roughness_m": 0.005,
+        "retention_mm": 0.3
+      },
+      "mode": "standard",
+      "material": "asphalt",
+      "step_seconds": 60,
+      "actions": [
+        {
+          "time": "2026-12-18T09:00:00Z",
+          "salt_g_m2": 10.0,
+          "plough_fraction": 0.0
+        },
+        {
+          "time": "2026-12-18T16:00:00Z",
+          "salt_g_m2": 0.0,
+          "plough_fraction": 0.8
+        }
+      ]
+    },
+    "execution": {
+      "control": false,
+      "hours": 6,
+      "scenarios": [
+        "natural",
+        "representative",
+        "preventive_salting",
+        "winter_maintenance"
+      ],
+      "initialization": "cold",
+      "restart": null,
+      "history": [],
+      "forcing_memory_mib": 16384,
+      "memory_mib": 98304,
+      "threads": 64,
+      "spatial_workers": null,
+      "overlap_writes": false,
+      "log_level": "INFO"
+    },
+    "output": {
+      "profile": "full",
+      "compression": "gzip",
+      "checkpoint": true,
+      "reductions": [],
+      "by_variable": [],
+      "path": "data/surface-ch2-seed",
+      "interval_minutes": 60,
+      "products": "members",
+      "members": null,
+      "variables": [
+        "state"
+      ],
+      "statistics": [
+        "mean",
+        "std"
+      ],
+      "quantiles": [
+        0.1,
+        0.25,
+        0.75,
+        0.9
+      ],
+      "block_points": 32768,
+      "block_times": 6,
+      "diagnostics": false
+    },
+    "cache": "data/static"
+  }
+}

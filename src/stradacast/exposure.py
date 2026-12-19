@@ -114,6 +114,14 @@ def exposure(
 
 def network_manifest(path: Path) -> dict:
     info = json.loads((path / "network.json").read_text())
+    if (
+        not isinstance(info, dict)
+        or type(info.get("schema")) is not int
+        or info["schema"] != 1
+    ):
+        raise ValueError(
+            "Unsupported network schema. Run prepare in a fresh directory for version 1."
+        )
     identity = {k: v for k, v in info.items() if k not in ("version", "checksums")}
     if (
         info.get("algorithm") != VERSION

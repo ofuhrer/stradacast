@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "stradacast"
-version = "0.1.0.dev0"
+version = "0.1.0rc1"
 description = "Experimental ensemble road weather forecasts driven by MeteoSwiss ICON-CH"
 readme = "README.md"
 requires-python = ">=3.12"

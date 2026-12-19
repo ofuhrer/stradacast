@@ -222,6 +222,14 @@ def _merge(base: dict[str, Any], values: dict[str, Any]) -> dict[str, Any]:
     return base
 
 
+def _schema_version(value: Any) -> int:
+    if type(value) is not int or value != 1:
+        raise ValueError(
+            "Unsupported schema_version. Use configuration version 1 or migrate the plan."
+        )
+    return value
+
+
 def _load(path: Path, chain: tuple[Path, ...]) -> dict[str, Any]:
     path = path.resolve()
     if path in chain:
@@ -240,6 +248,8 @@ def _load(path: Path, chain: tuple[Path, ...]) -> dict[str, Any]:
             for name in fields:
                 if isinstance(section.get(name), str):
                     section[name] = (path.parent / section[name]).resolve()
+    if "schema_version" in data:
+        _schema_version(data["schema_version"])
     sources = data.pop("include", [])
     if not isinstance(sources, list) or not all(isinstance(x, str) for x in sources):
         raise ValueError("include must be a list of TOML paths")
@@ -251,6 +261,7 @@ def _load(path: Path, chain: tuple[Path, ...]) -> dict[str, Any]:
 
 class Config(Settings):
     schema_version: Literal[1] = 1
+    _check_schema = field_validator("schema_version", mode="before")(_schema_version)
     weather: Weather = Weather()
     geography: Geography = Geography()
     physics: Physics = Physics()

@@ -59,6 +59,7 @@ from .storage import (
     current,
     new_id,
     publication,
+    require_versions,
 )
 from .subset import project
 
@@ -187,11 +188,14 @@ def _restart(cfg: Config, key: dict, start: datetime) -> np.ndarray | None:
     if (source / "CURRENT").exists():
         source = current(source)
     meta = Result(source).metadata
+    require_versions(meta, "state", "parameters", restart=True)
     file = source / "state.npy"
+    contract = meta.get("restart_contract")
     if (
-        meta["versions"].get("state") != 1
-        or meta["restart_contract"] != key
-        or meta["state_time"] != start.isoformat()
+        not isinstance(contract, dict)
+        or any(type(contract.get(k)) is not int for k in ("version", "forcing_version"))
+        or contract != key
+        or meta.get("state_time") != start.isoformat()
         or not meta.get("state_digest")
         or not file.is_file()
         or checksum(file) != meta["state_digest"]
