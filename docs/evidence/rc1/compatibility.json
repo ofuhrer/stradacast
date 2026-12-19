@@ -1,0 +1,41 @@
+{
+  "fixture_sha256": {
+    "offline.toml": "96a4690d10922386bc4cc96936cf3556cfb69730df26910179703a74ad7ae281",
+    "point.toml": "dbdf1be21ad438b90279a660871cd871b09b6d709b8f3dd1a5eeb919a4df2956",
+    "synthetic.py": "a3374ca9d6d50931c3f656fe55087ced2f80f932a1f706b1293d430a48486ce9"
+  },
+  "cold": {
+    "preview": {
+      "package": "0.1.0.dev0",
+      "network": "100137745b3124d71a31c4e7e2373562154d23b1e575f5636d04fac7b1117754",
+      "state": "36828d382405c0ebda6892f1fec1462aee476dcc71fcc337163521b10229a5dd"
+    },
+    "candidate": {
+      "package": "0.1.0rc1",
+      "network": "100137745b3124d71a31c4e7e2373562154d23b1e575f5636d04fac7b1117754",
+      "state": "36828d382405c0ebda6892f1fec1462aee476dcc71fcc337163521b10229a5dd"
+    }
+  },
+  "resume": {
+    "preview": {
+      "resumed_state": "4303ca879d601acfac0e20aa856ece9fcb6f901e5da46929677628b97efd1011",
+      "groups": [
+        "natural/members",
+        "natural/summaries",
+        "quality"
+      ]
+    },
+    "candidate": {
+      "resumed_state": "4303ca879d601acfac0e20aa856ece9fcb6f901e5da46929677628b97efd1011",
+      "groups": [
+        "natural/members",
+        "natural/summaries",
+        "quality"
+      ]
+    }
+  },
+  "compare": {
+    "preview": true,
+    "candidate": true
+  }
+}

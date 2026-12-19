@@ -1,0 +1,110 @@
+{
+  "groups": {
+    "python": {
+      "covered": 2105,
+      "total": 2363,
+      "percent": 89.08
+    },
+    "native": {
+      "covered": 417,
+      "total": 426,
+      "percent": 97.89
+    },
+    "science": {
+      "covered": 1190,
+      "total": 1248,
+      "percent": 95.35
+    },
+    "total": {
+      "covered": 2522,
+      "total": 2789,
+      "percent": 90.43
+    }
+  },
+  "files": {
+    "__init__.py": [
+      1,
+      1
+    ],
+    "cli.py": [
+      110,
+      113
+    ],
+    "config.py": [
+      205,
+      222
+    ],
+    "downscaling.py": [
+      85,
+      87
+    ],
+    "execution.py": [
+      351,
+      365
+    ],
+    "exposure.py": [
+      103,
+      112
+    ],
+    "forcing.py": [
+      66,
+      83
+    ],
+    "geography.py": [
+      131,
+      189
+    ],
+    "grib.py": [
+      165,
+      187
+    ],
+    "metadata.py": [
+      45,
+      45
+    ],
+    "ogd.py": [
+      62,
+      74
+    ],
+    "physics.py": [
+      123,
+      128
+    ],
+    "products.py": [
+      259,
+      262
+    ],
+    "resources.py": [
+      41,
+      42
+    ],
+    "snow.py": [
+      20,
+      20
+    ],
+    "storage.py": [
+      210,
+      220
+    ],
+    "subset.py": [
+      117,
+      130
+    ],
+    "swiss.py": [
+      11,
+      83
+    ],
+    "column.rs": [
+      205,
+      206
+    ],
+    "lib.rs": [
+      91,
+      95
+    ],
+    "processes.rs": [
+      121,
+      125
+    ]
+  }
+}

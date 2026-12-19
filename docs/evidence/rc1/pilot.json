@@ -1,0 +1,48 @@
+[
+  {
+    "model": "ch1",
+    "init_time": "2026-12-17T12:00:00+00:00",
+    "network_version": "fa699d963e1337e9ac5406754bc13e3725deb4cb6ad5a561574f303d05ed39ce",
+    "samples": 74,
+    "masked": 1,
+    "state_digest": "cfcc1fff333837686ac45274396eab1a7fd4d5be20a7abcda211a740d1818c3d",
+    "shape": [
+      74,
+      11,
+      8
+    ],
+    "groups_compared": 15,
+    "scenarios": [
+      "natural",
+      "representative",
+      "preventive_salting",
+      "winter_maintenance"
+    ],
+    "input_asset_count": 73,
+    "verified_files_per_run": 2685,
+    "sorted_sha256sums_digest": "281930f95cf2d2fb33f8b6bf4277f885bb97407cd3971456459710968e4e4b7f"
+  },
+  {
+    "model": "ch2",
+    "init_time": "2026-12-17T12:00:00+00:00",
+    "network_version": "fa699d963e1337e9ac5406754bc13e3725deb4cb6ad5a561574f303d05ed39ce",
+    "samples": 74,
+    "masked": 1,
+    "state_digest": "bc698d6ace23bfc6b2669d7edfc9376fd9934bb1d55d72296c9f2f04843372cd",
+    "shape": [
+      74,
+      21,
+      8
+    ],
+    "groups_compared": 15,
+    "scenarios": [
+      "natural",
+      "representative",
+      "preventive_salting",
+      "winter_maintenance"
+    ],
+    "input_asset_count": 73,
+    "verified_files_per_run": 2685,
+    "sorted_sha256sums_digest": "29684747128d8b5702042e10898357b6496b4bdf5c0bb1685b1b39f1b47b2969"
+  }
+]

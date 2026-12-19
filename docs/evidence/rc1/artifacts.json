@@ -1,0 +1,37 @@
+{
+  "candidate": "0.1.0rc1",
+  "source": "a94e047c3be20e0e9a20bf55f7d66cc65c41b815",
+  "preview": "65c7c5786836c9db12907462536167a8dc21d333",
+  "public_distribution": "source only",
+  "hash": "SHA256",
+  "ci_run": 50521576187,
+  "builds": {
+    "macos-15": {
+      "job": 155887911729,
+      "files": {
+        "stradacast-0.1.0rc1.tar.gz": "19745fff7bdae07787d954a557716ca4bb3332043cbca9f0688830ed30369498",
+        "stradacast-0.1.0rc1-cp312-abi3-macosx_11_0_arm64.whl": "2b0d9c3d9a096bc8a6bab7138c27c97bf886aea544f88983947a1a3af3ac93f8"
+      },
+      "clean_wheel_forecast": true
+    },
+    "ubuntu-24.04": {
+      "job": 155887912107,
+      "files": {
+        "stradacast-0.1.0rc1.tar.gz": "19745fff7bdae07787d954a557716ca4bb3332043cbca9f0688830ed30369498",
+        "stradacast-0.1.0rc1-cp312-abi3-manylinux_2_34_x86_64.whl": "93c12f839398ffd8f552b4b6f65c6910cb314fe644f320afd20a3836d49ce8df"
+      },
+      "clean_wheel_forecast": true
+    },
+    "local-apple-silicon": {
+      "files": {
+        "source-a94e047c3be20e0e9a20bf55f7d66cc65c41b815.tar.gz": "e78f168a63b95da06b5e90b8cfb9857474132d2a682e8fb9b2bb3ab489415266",
+        "stradacast-0.1.0rc1.tar.gz": "19745fff7bdae07787d954a557716ca4bb3332043cbca9f0688830ed30369498",
+        "stradacast-0.1.0rc1-cp312-abi3-macosx_11_0_arm64.whl": "178a99e80c3a9fd02dfc1cd23d6fb4ff239623de20a80b6c3dd3ea9fd2946fca"
+      },
+      "clean_wheel_forecast": true,
+      "clean_sdist_forecast": true
+    }
+  },
+  "preview_wheel_sha256": "54d4b6693ae6254084227fa35e320b6334c49c96acff10c235c1950e7cb08b9f",
+  "frozen_protocol_sha256": "65153207618d1abfdd4cd545d9a5328a6b0b2253cc3b1051268b95f3ac4aa7a5"
+}
