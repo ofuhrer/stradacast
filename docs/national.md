@@ -2,6 +2,27 @@
 
 These engineering trials measure the cost of publishing forecasts. They contain no comparison with observations. An open-sky run omits terrain and building shadows and cannot establish performance or skill for the terrain-aware configuration.
 
+## National results at a glance
+
+The [terrain-aware runs](#terrain-aware-first-and-repeat-runs) cover the complete paved road selection in Switzerland and Liechtenstein. The model calculates one forecast per sample along a road vector. The map can join the sample number to the static road network and retrieve only the chunks visible in a viewport.
+
+| Measurement | ICON-CH1-EPS | ICON-CH2-EPS |
+|---|---:|---:|
+| Hourly endpoints × members × scenarios | 33 × 11 × 4 | 120 × 21 × 4 |
+| First run through publication | 58 min 40 s | 4 h 59 min 14 s |
+| Repeat through publication | 55 min 8 s | 4 h 59 min 33 s |
+| Target | 10 min | 30 min |
+| Full repeat directory, including restart | 112.02 GB | 810.04 GB |
+| Seven road fields, group coordinates and quality | 20.46 GB | 149.34 GB |
+| State and condition arrays alone | 0.776 GB | 6.818 GB |
+| Restart file alone | 7.27 GB | 13.88 GB |
+
+The size rows overlap. Only the full directory includes all provenance. State and conditions are included in the seven-field subtotal. The shared 721 MB network, input files, preceding restart and temporary files are outside these sizes. All measurements refer to a single winter cycle and use decimal GB.
+
+**Both runtime targets were missed.** Serialization alone consumed 21 minutes for CH1 and over two hours for CH2 on repeat. Even without serialization the solver alone took 671 and 4,271 seconds, respectively. Smaller exports help with storage and frontend access. Meeting both time targets would also require faster simulation and product calculation. Results reflect the tested shared filesystem and processors.
+
+For a map of state and condition flags, [the two-hour chunk experiment](#shorter-time-chunks-for-a-map) reduced CH2 transfers for an initial viewport from 27.93 MB to 2.81 MB without altering the codes. The trial used one scenario. Large multi-scenario archives need not be sent to the browser.
+
 ## Initial open-sky trials
 
 [CH1 evidence](evidence/open-ch1.json) covers all 1,877,618 road samples and 33 hourly forecasts from 18 December 2026 at 06 UTC. It includes all 11 members, four scenarios and 15,342 masked tunnel or covered samples. [CH2 evidence](evidence/open-ch2.json) covers the same samples and initialization, 21 members and 120 hourly forecasts. Each of the 122 arrays holds values along the road network. The static network is separate. Atmospheric variables shared across scenarios appear once.
@@ -146,6 +167,31 @@ Shortening time chunks to two hours cut the first CH2 frame transfer by about 90
 
 To rerun the layout trial, append `--chunks 16384 2` to the CH1 browser command. For a staged CH2 viewport use `--chunks 8192 2`. Both can use `--chunks 2048 2`. In a forecast plan, use `output.block_times = 2` to request two output slots per chunk. Smaller time chunks increase the number of files over a complete horizon.
 
+## Costs outside the national forecast clock
+
+[Acquisition and reduction measurements](evidence/acquisition-reductions.json) cover two different workloads. The timed national invocations start with complete local GRIB files and publish members without ensemble summaries.
+
+| Linux acquisition, 18 December 2026 at 06 UTC | CH1 | CH2 |
+|---|---:|---:|
+| Forecast assets, excluding the grid | 1,188 | 4,320 |
+| Forecast assets, GB | 14.969 | 25.613 |
+| Catalogue, downloads and per-asset checks, s | 157.5 | 465.5 |
+| Subsequent full GRIB inventory, s | 124 | 349 |
+
+These staging trials used a separate four-worker downloader on shared storage. The two jobs overlapped in time. Timings start after the grid file was obtained. Each lead included catalogue discovery, transfer, per-file message checks and SHA256. Workers within a lead could overlap. The subsequent inventory ran serially and verified 6,538 and 45,364 messages including grid constants. The timed forecast still validates its input. These numbers do not characterize the sequential OGD cell-cache loader.
+
+### Ensemble statistics on the Mac
+
+The [regional network](pilot.md) used the 17 December 2026 12 UTC cycle, 10,175 samples, 44 masked, four scenarios, all members and two hourly endpoints. The Apple M1 trial used six solver threads, 512 samples per batch and two times per chunk. It read previously staged GRIBs and published the seven road variables with both member trajectories and default summaries. It disabled checkpoint writing. To repeat, start from the regional example and set `output.profile = "road"`, `output.products = "both"` and `output.checkpoint = false`.
+
+| Regional measurement | CH1 | CH2 |
+|---|---:|---:|
+| Forecast API including summary output, s | 18.93 | 19.89 |
+| Time inside ensemble summaries, s | 9.51 | 9.70 |
+| Summary calls | 80 | 80 |
+
+The summary timer used the monotonic performance counter around each call to `stradacast.products.summarize`. That time is included in selection and statistics and in the API time. Independent readback compared every supported nine-class probability with member counts, with absolute tolerance 5 × 10⁻⁸. Masked probabilities were missing. The maximum discrepancy between the stored surface temperature mean and the mean of stored member values was below 7 × 10⁻⁷ °C in both runs.
+
 ## Terrain-aware first and repeat runs
 
 Each model used one allocation on x86-64 Linux with 64 physical AMD EPYC 7713 cores, a 98,304 MiB application budget, local GRIB inputs on shared storage and a preceding-cycle restart. The surface network and forcing were fixed for each pair. The same node ran the two invocations sequentially, with no operating system cache flush. The first run may already have benefited from warm filesystem caches. Both include all members, four scenarios, hourly values and the full profile. Use the [reproduction commands](#reproduction) with surface exposure and invoke the forecast benchmark twice, keeping the original seed.
@@ -177,3 +223,27 @@ The original CH1 comparison script reused a report filename and failed after bot
 | Peak resident memory, GB | 11.79 | 13.16 |
 
 The repeat used **112.02 GB** by file length. The seven road fields with group coordinates and quality accounted for 20.46 GB. Within those fields, state and condition arrays alone accounted for 0.776 GB. The final restart used 7.27 GB.
+
+### CH2 surface results
+
+[First and repeat evidence](evidence/surface-ch2.json) includes the two output listing digests, input inventory hash, stage times, readback, thread counts, block sizes, memory and storage. Both invocations exceeded the 30-minute target. The restart digests matched. The readback matched the first two map frames and a repeat of the first frame for temperature and state on the same 10,143-sample viewport. These checks cover the full final checkpoint and selected forecast values. They do not compare every forecast value.
+
+| Measurement | First | Repeat |
+|---|---:|---:|
+| Invocation to publication, s | 17,954.0 | 17,973.0 |
+| External CLI wall time, s | 18,103.0 | 18,117.0 |
+| Python elapsed time, s | 17,892.6 | 17,930.5 |
+| Validation, s | 288.0 | 315.1 |
+| Decode, s | 125.8 | 133.5 |
+| Downscaling, s | 1,250.0 | 1,250.1 |
+| Simulation, s | 4,255.5 | 4,270.8 |
+| Road products, s | 3,077.4 | 3,074.5 |
+| Weather products, s | 1,180.7 | 1,182.4 |
+| Quality, s | 1.4 | 1.2 |
+| Selection, s | 0.6 | 0.5 |
+| Serialization, s | 7,661.3 | 7,650.2 |
+| Final integrity pass, s | 15.3 | 15.7 |
+| Other Python time, s | 36.7 | 36.4 |
+| Peak resident memory, GB | 33.07 | 33.84 |
+
+The repeat used **810.04 GB** by file length. The seven road fields with group coordinates and quality accounted for 149.34 GB. Within those fields, state and condition arrays alone accounted for 6.818 GB. The final restart used 13.88 GB.

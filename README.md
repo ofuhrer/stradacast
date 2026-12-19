@@ -2,13 +2,19 @@
 
 Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCast runs a Rust pavement model for each ICON-CH1-EPS or ICON-CH2-EPS trajectory. The Python package prepares road geometry, reads one explicit forecast cycle, applies local exposure and elevation corrections and writes arrays for downstream applications.
 
-**Development build.** Forecast skill on independent road observations and full national performance remain unverified. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
+**Development build.** Independent forecast skill remains unverified. Both full national runs exceeded their runtime targets. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
 
 ## What a frontend receives
 
 The default forecast publishes surface temperature, road state, condition flags, liquid water, snow water equivalent, ice and freezing temperature for each road sample, member and scenario. Samples lie along road vectors at up to 100 m spacing. Geometry is stored once per network. The [frontend example](examples/frontend.toml) runs a two-hour regional ensemble without a restart file.
 
 Set `output.profile = "full"` for the previous comprehensive fields and `weather.cache = true` to retain full-domain OGD assets. The default OGD forecast downloads one asset at a time and keeps only the required ICON cells temporarily. To repeat a run offline for the same network and cycle, set `weather.cache = "cells"` before validation or forecasting. See [measured cell counts and storage](docs/storage.md).
+
+## What national runs cost
+
+[Measured national benchmarks](docs/national.md) cover 1,877,618 road samples, including 15,342 masked samples. The terrain-aware repeats took 55 minutes for CH1 and about five hours for CH2 on 64 physical cores with shared storage. The prepared terrain-aware network occupies 721 MB and can be [copied to another machine](docs/storage.md#moving-a-prepared-network-to-a-laptop). Its 513 GB of source rasters are only needed for preparation. Use the [motorway example](examples/motorways.toml) to start with a smaller road selection.
+
+For a map that only needs state and condition flags, set `output.variables = ["state", "conditions"]` and `output.checkpoint = false`. The [national open-sky CH1 example](docs/national.md#a-national-map-of-state-and-condition-codes) used 770 MB for all 33 hours, 11 members and four scenarios. This selection omits continuous variables such as pavement temperature.
 
 ## Run a forecast offline
 

@@ -2,6 +2,10 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Added reproducible national benchmark plans and a browser trial that checks a geographic subset against the national member arrays.
+- Skip unused road products while preserving inputs to joint events. Report time spent on road products, weather products and quality data separately.
+- Hash aligned compressed Zarr chunks during writes and retain a final file pass for unaligned writes. Existing forecast and restart formats are unchanged.
+
 - Write restart data in sequential sample blocks and record integrity-check time separately. The existing NPY layout and solver version are unchanged. The native extension now shares static material and shade arrays across members. Rebuild it with the matching Python source.
 - Added `weather.cache = "cells"` for offline reuse of an exact OGD road-cell selection. Use `tools/storage_breakdown.py` for measured field and restart sizes.
 - The column-2 solver preserves exactly 0 °C during partial fresh-water freezing and melting. This prevents floating-point residue from flipping strict temperature thresholds. Forecasts remain readable. Regenerate column-1 checkpoints before restarting with column-2.

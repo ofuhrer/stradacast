@@ -85,6 +85,8 @@ For a local comparison, run the same prepared network and raw inputs using `exam
 
 ## National sizes
 
+With terrain and local shading the [repeat benchmarks](national.md#national-results-at-a-glance) used 112.02 GB for CH1 and 810.04 GB for CH2. The seven road fields, group coordinates and quality occupied 20.46 and 149.34 GB respectively. The state and condition arrays alone occupied 0.776 and 6.818 GB. File lengths exclude the separate static network and inputs.
+
 The [national open-sky runs](national.md) measured 106.86 GB of files for CH1 and 793.42 GB for CH2 across all scenarios and members. The seven road fields and quality account for 20.36 and 150.24 GB respectively. The two map codes alone account for 0.75 and 6.48 GB before adding quality, coordinates and provenance. A [separate two-field CH1 run](national.md#a-national-map-of-state-and-condition-codes) wrote 770 MB total, keeping every member and scenario.
 
 ### Uncompressed estimates
