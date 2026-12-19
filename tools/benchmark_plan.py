@@ -4,8 +4,12 @@ import argparse
 from datetime import date
 
 
-def plan(model: str, exposure: str, day: date, seed: bool) -> str:
+def plan(
+    model: str, exposure: str, day: date, seed: bool, *, parallel_128: bool = False
+) -> str:
     """Use the 06 UTC cycle and a short restart from the preceding cycle."""
+    if seed and parallel_128:
+        raise ValueError("The parallel trial reuses the original seed")
     duration, horizon, points, times = {
         "ch1": (3, 33, 16384, 6),
         "ch2": (6, 120, 8192, 24),
@@ -13,6 +17,12 @@ def plan(model: str, exposure: str, day: date, seed: bool) -> str:
     tag = f"{exposure}-{model}"
     init = 6 - duration if seed else 6
     role = "seed" if seed else "run"
+    workers = "threads=64"
+    compression = ""
+    if parallel_128:
+        role = "parallel-128"
+        workers = f"threads=128\nspatial_workers={4 if model == 'ch1' else 8}"
+        compression = '\ncompression="zstd"'
     restart = "" if seed else f'initialization="restart"\nrestart="data/{tag}-seed"'
     variables = 'variables=["state"]' if seed else ""
     return f"""cache="data/static"
@@ -33,12 +43,12 @@ actions=[
 [execution]
 scenarios=["natural","representative","preventive_salting","winter_maintenance"]
 hours={duration if seed else horizon}
-threads=64
+{workers}
 memory_mib=98304
 forcing_memory_mib=16384
 {restart}
 [output]
-path="data/{tag}-{role}"
+path="data/{tag}-{role}"{compression}
 profile="full"
 interval_minutes=60
 products="members"
@@ -54,6 +64,21 @@ if __name__ == "__main__":
     parser.add_argument("model", choices=("ch1", "ch2"))
     parser.add_argument("exposure", choices=("open", "surface"))
     parser.add_argument("day", type=date.fromisoformat)
-    parser.add_argument("--seed", action="store_true")
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument("--seed", action="store_true")
+    trial.add_argument(
+        "--parallel-128",
+        action="store_true",
+        help="Use the 128-core Zstandard trial settings and the original restart",
+    )
     args = parser.parse_args()
-    print(plan(args.model, args.exposure, args.day, args.seed), end="")
+    print(
+        plan(
+            args.model,
+            args.exposure,
+            args.day,
+            args.seed,
+            parallel_128=args.parallel_128,
+        ),
+        end="",
+    )

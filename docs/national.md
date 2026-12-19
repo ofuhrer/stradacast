@@ -10,17 +10,19 @@ The [terrain-aware runs](#terrain-aware-first-and-repeat-runs) cover the complet
 |---|---:|---:|
 | Hourly endpoints × members × scenarios | 33 × 11 × 4 | 120 × 21 × 4 |
 | Earlier gzip repeat | 55 min 8 s | 4 h 59 min 33 s |
-| Revised run through publication, Zstandard | 27 min 31 s | 2 h 10 min 58 s |
-| Reduction in elapsed time | 50.1% | 56.3% |
+| [64 cores, Zstandard](#revised-national-runs) | 27 min 31 s | 2 h 10 min 58 s |
+| [128 cores, Zstandard](#national-runs-on-128-cores) | **11 min 19 s** | **45 min 55 s** |
+| Time saved vs. 64-core Zstandard run | 58.9% | 64.9% |
+| 128 cores after standalone validation | 9 min 19 s | Untested |
 | Target | 10 min | 30 min |
-| Revised full directory, including restart | 102.15 GB | 710.66 GB |
+| Full directory on 128 cores, including restart | 102.15 GB | 710.66 GB |
 | Seven road fields, group coordinates and quality | 19.50 GB | 142.19 GB |
 | State and condition arrays alone | 0.559 GB | 3.507 GB |
 | Restart file alone | 7.27 GB | 13.88 GB |
 
 The size rows overlap. Only the full directory includes all provenance. State and conditions are included in the seven-field subtotal. The shared 721 MB network, input files, preceding restart and temporary files are outside these sizes. All measurements refer to a single winter cycle and use decimal GB.
 
-**Both runtime targets were missed.** The [revised national runs](#revised-national-runs) took 2.75 and 4.37 times the target. Simulation alone took 515 s for CH1 and 3,359 s for CH2. Smaller exports help with storage and frontend access. Results reflect the tested shared filesystem and processors.
+The [128-core trials](#national-runs-on-128-cores) without deliberate warm-up missed the targets by 79 s and 955 s. CH1 met its target after a separate 145 s validation pass. Counting that pass brings time to publication to 11 min 44 s. The checksum lists for both models matched the 64-core Zstandard runs. These results cover the complete hourly member output, including the restart. The seven-field default uses a subset of these arrays.
 
 For a map of state and condition flags, [the two-hour chunk experiment](#shorter-time-chunks-for-a-map) reduced CH2 transfers for an initial viewport from 27.93 MB to 2.81 MB without altering the codes. The trial used one scenario. Large multi-scenario archives need not be sent to the browser.
 
@@ -500,4 +502,53 @@ On a dual-socket, 128-core Linux node the fastest tested configuration used 128 
 
 The [individual times and mean stage costs](evidence/ordered-scaling.json) come from [ab02766](https://github.com/ofuhrer/stradacast/tree/ab02766b5719ba306354e5e66b44a5a3b3195c2a). The driver selected one hardware thread on every physical core before importing the forecast package. All cases used the same CPU affinity and a fixed 128-core allocation. The worker budget changed within that allocation. The driver ran the rows in table order and then reversed the order. Each cell reports the mean of the two measurements. Reproduce with the preceding commands, varying both thread and section counts. Use the same section count for all batches only when reproducing a particular row.
 
-The timer again covers one decoded batch through publication. Each of the 24 runs matched the earlier 32-core reference on stored bytes, file checksums, decoded field digests and restart values. Peak resident memory for the process was 19.76 GiB. Validation, decoding, shared storage conditions and the number of spatial batches all matter to a national forecast. These measurements leave both national targets open.
+The timer again covers one decoded batch through publication. Each of the 24 runs matched the earlier 32-core reference on stored bytes, file checksums, decoded field digests and restart values. Peak resident memory for the process was 19.76 GiB. Validation, decoding, shared storage conditions and the number of spatial batches all matter to a national forecast. See the [full-network trials](#national-runs-on-128-cores) for end-to-end timings.
+
+## National runs on 128 cores
+
+The [parallel implementation](https://github.com/ofuhrer/stradacast/tree/c58446bc957f7340559c7d71ea8e1860e468bc9f) published CH1 in **11 min 19 s** and CH2 in **45 min 55 s**, exceeding their targets by 79 s and 955 s respectively. That saved 58.9% and 64.9% against the [64-core Zstandard runs](#revised-national-runs). The solver, scheduling and worker count changed together. The [controlled batch trials](#worker-counts-on-one-server) separate some of these effects.
+
+Each [recorded invocation](evidence/parallel-national.json) used one dual-socket AMD EPYC 7713 Linux server, one thread per physical core, a 98,304 MiB application memory budget and shared storage. The first invocation for each model had no deliberate warm-up. We could not control the filesystem cache. For the separate CH1 repeat, we first ran `validate` in another process on the same node. This took 145.3 s outside the forecast timer. The repeat ran its own complete validation and GRIB decoding. It took **9 min 19 s**, 41 s under the CH1 target. The main differences were startup and input validation. Differences between allocations can also affect elapsed time.
+
+| Measurement | CH1 | CH1 after validation | CH2 |
+|---|---:|---:|---:|
+| Invocation to publication, s | 678.8 | 559.2 | 2,754.8 |
+| External CLI time, s | 726.8 | 611.1 | 2,844.9 |
+| Python elapsed, s | 633.3 | 558.0 | 2,709.8 |
+| Validation, s | 107.2 | 24.7 | 284.8 |
+| Decoding, s | 52.5 | 50.9 | 125.0 |
+| Downscaling, s | 59.2 | 62.3 | 198.8 |
+| Simulation, s | 204.3 | 204.2 | 1,306.8 |
+| Road products, s | 45.7 | 47.1 | 140.2 |
+| Weather products, s | 27.2 | 28.4 | 91.7 |
+| Quality, s | 0.6 | 0.6 | 1.3 |
+| Selection, s | 0.3 | 0.3 | 0.5 |
+| Section coordination and other batch time, s | 35.9 | 38.2 | 160.2 |
+| Serialization, s | 84.5 | 87.6 | 364.2 |
+| Integrity, s | 7.6 | 6.3 | 16.0 |
+| Other Python time, s | 8.3 | 7.6 | 20.3 |
+| Peak resident memory, GB | 15.97 | 14.77 | 30.35 |
+| Elapsed time relative to target | 1.13 | 0.93 | 1.53 |
+
+The forecast timer runs from CLI invocation to publication of the current version, with one-second resolution on the commit time. The external CLI timer includes the subsequent disk survey. The warmed CH1 command returned after 10 min 11 s including the survey. The Python timer excludes interpreter startup and imports. For overlapping section work, each stage reports the mean across concurrent sections summed over batches. Coordination is the remaining batch time after subtracting those means and ordered writes. It includes scheduling and uneven completion across sections.
+
+CH2 needs to save another 955 s to reach 30 minutes. Even removing all 410 s of validation and decoding would leave a 545 s gap at this pace. Simulation accounted for 1,307 s and serialization for 364 s. A faster input path alone cannot close the gap.
+
+### Output checks
+
+We compared all 77,844 CH1 and 130,483 CH2 entries in the published checksum lists with the earlier 64-core Zstandard records. Every path and digest matched, including 77,698 and 130,337 stored chunks respectively. A separate process rehashed each restart, checked the input inventory and reopened the natural scenario. It read surface temperature and state for all members at 10,143 road samples for the first two hours, repeated the first hour and checked one complete trajectory. The frame digests matched the reference. Output checks and removal of the temporary forecasts followed timing. The comparison used the writer's chunk hashes without rereading every chunk.
+
+### Reproduce the parallel trials
+
+Prepare the [terrain-aware network and preceding forecasts](#terrain-aware-first-and-repeat-runs) for the 18 December 2026 06 UTC cycle. Retain the original seed directories and raw GRIB files in the trial directory. Set CPU affinity to one logical thread per physical core. The [plan generator](../tools/benchmark_plan.py) selects four concurrent sections for CH1 and eight for CH2. It keeps all members, four scenarios, standard physics with one-minute steps, full hourly output, Zstandard level 1 and a restart. CH1 uses 115 batches of up to 16,384 samples, CH2 uses 230 of up to 8,192.
+
+```sh
+for model in ch1 ch2
+do
+  plan="trial/surface-$model-parallel.toml"
+  python tools/benchmark_plan.py "$model" surface 2026-12-18 --parallel-128 > "$plan"
+  stradacast benchmark --config "$plan" --model "$model" --init-time 2026-12-18T06:00Z
+done
+```
+
+To reproduce the CH1 repeat, run the same command with `validate` in place of `benchmark`, then run `benchmark` in a fresh process with the same configuration. Set a fresh output path per trial. Paths are part of the configuration digest.

@@ -242,3 +242,18 @@ def test_national_benchmark_plans(tmp_path):
             assert second.execution.restart == first.output.path
             assert first.geography == second.geography
             assert first.physics == second.physics
+
+            path.write_text(plan(model, mode, START.date(), False, parallel_128=True))
+            trial = Config.load(path)
+            assert trial.execution.threads == 128
+            assert trial.execution.spatial_workers == (4 if model == "ch1" else 8)
+            assert trial.output.compression == "zstd"
+            assert trial.output.path != second.output.path
+            # Keep the scientific workload, restart and chunk geometry fixed.
+            settings = {
+                "execution": {"threads", "spatial_workers"},
+                "output": {"compression", "path"},
+            }
+            assert trial.model_dump(exclude=settings) == second.model_dump(
+                exclude=settings
+            )

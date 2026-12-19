@@ -13,7 +13,7 @@
 - Compress and hash independent Zarr chunks in parallel within a spatial batch. Keep the existing byte order, data types and codec options. Sensor installation changes are now tracked in the separate verification workflow.
 - Reuse packed weather across scenarios and store each variable’s time series contiguously in the native batch. Rebuild the extension with the Python code. The private native function changed to `advance_fields`. The Python model interface, checkpoint format and exported array dimensions are unchanged. See the [full-horizon block trials](docs/national.md#full-horizon-block-trials).
 - Added lossless Zstandard compression for forecast arrays with `output.compression = "zstd"`. Gzip remains the default. The [writer and browser comparisons](docs/national.md#compression-comparison) include read-back checks.
-- Added reproducible national benchmark plans and a browser trial that checks a geographic subset against the national member arrays.
+- Added reproducible national benchmark plans, including [the 128-core settings](docs/national.md#national-runs-on-128-cores) with `--parallel-128`, and a browser trial that checks a geographic subset against the national member arrays.
 - Skip unused road products while preserving inputs to joint events. Report time spent on road products, weather products and quality data separately.
 - Hash aligned compressed Zarr chunks during writes and retain a final file pass for unaligned writes. Existing forecast and restart formats are unchanged.
 
