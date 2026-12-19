@@ -12,6 +12,7 @@ from .analysis import breakdown, cases, compare
 from .cohort import FOLDS, validate_cutoff, validate_fold
 from .hazards import conditions, episodes
 from .scores import bootstrap, continuous, crps_losses, events, match_with_coverage
+from .targets import PRIMARY, UNITS, identify, prepare
 
 
 def demo() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -139,6 +140,56 @@ def report(
             .all()
         ):
             raise ValueError("Observation outside selected cohort")
+    target = identify(f)
+    if reference is not None and (target != PRIMARY or identify(reference) != PRIMARY):
+        raise ValueError("Paired comparisons require pavement temperature")
+    data = dict(
+        label=label,
+        fold=fold,
+        sources=sources or {},
+        time_basis="retrospective",
+        cutoff_minutes=cutoff,
+        selection={
+            k: str(f[k].iloc[0])
+            for k in (
+                "model",
+                "scenario",
+                "initialization",
+                "network_version",
+                "reserved_winter",
+                "reserved_summer",
+            )
+            if k in f
+        },
+        runs=sorted(f.run_id.unique().tolist()) if "run_id" in f else [],
+        protocol=hashlib.sha256(
+            Path(__file__).with_name("PROTOCOL.md").read_bytes()
+        ).hexdigest(),
+        target=target,
+        units=UNITS[target],
+        members=expected,
+    )
+    if target != PRIMARY:
+        if "fold" not in f:
+            raise ValueError("Select a cohort before scoring secondary targets")
+        screened = prepare(f, o, target, columns)
+        valid, counts, support = match_with_coverage(f, screened)
+        rows = [
+            dict(
+                treatment=str(treatment),
+                model_depth_m=float(depth),
+                **continuous(frame[columns], frame.observed),
+            )
+            for (treatment, depth), frame in valid.groupby(
+                ["treatment", "model_depth_m"], observed=True
+            )
+        ]
+        data.update(conditions={}, inclusion=counts, coverage=support, scores=rows)
+        return write_report(root, data)
+    if identify(o) != PRIMARY or (
+        "units" in o and not o.units.eq("degC").fillna(False).all()
+    ):
+        raise ValueError("Expected pavement temperature in degC")
     ref_columns = _reference_columns(f, columns)
     if reference is not None:
         if ref_columns != ["baseline"]:
@@ -182,41 +233,24 @@ def report(
                     bias=float((sub[columns].mean(axis=1) - sub.observed).mean()),
                 )
             )
-    data = dict(
-        label=label,
-        fold=fold,
+    data.update(
         conditions=hazards,
-        sources=sources or {},
-        time_basis="retrospective",
-        cutoff_minutes=cutoff,
         comparator_members=len(ref_columns),
-        selection={
-            k: str(f[k].iloc[0])
-            for k in (
-                "model",
-                "scenario",
-                "initialization",
-                "network_version",
-                "reserved_winter",
-                "reserved_summer",
-            )
-            if k in f
-        },
         comparator=str(f.baseline_name.iloc[0])
         if "baseline_name" in f
         else "supplied baseline",
         comparison_runs=sorted(f.ref_run_id.dropna().unique().tolist())
         if reference is not None
         else [],
-        runs=sorted(f.run_id.unique().tolist()) if "run_id" in f else [],
-        protocol=hashlib.sha256(
-            Path(__file__).with_name("PROTOCOL.md").read_bytes()
-        ).hexdigest(),
         inclusion=counts,
         coverage=support,
         scores=groups,
         sites=sites,
     )
+    return write_report(root, data)
+
+
+def write_report(root, data):
     root.mkdir(parents=True, exist_ok=True)
     body = json.dumps(data, allow_nan=False, indent=2)
     (root / "scores.json").write_text(body + "\n")

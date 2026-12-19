@@ -15,6 +15,7 @@ from stradacast.storage import Result
 from .installations import PERIOD, in_service, reviewed_register
 from .roadsurf.paired import reference as paired_reference
 from .scores import holdout
+from .targets import LAYERS, PRIMARY, UNITS, depths
 
 WEATHER = {
     "ground_temperature": "height-adjusted ICON ground",
@@ -40,10 +41,11 @@ def extract(
     register: pd.DataFrame,
     scenario: str,
     lead: int,
-    baseline: str = "ground_temperature",
+    baseline: str | None = None,
     conditions: bool = False,
     through: int | None = None,
     *,
+    target: str = PRIMARY,
     config: Config | None = None,
     binary: Path | None = None,
 ):
@@ -91,7 +93,14 @@ def extract(
         with run.open(group + "/members") as ds:
             np.testing.assert_array_equal(ds.member.values, meta["expected_members"])
             np.testing.assert_array_equal(ds["sample"].values, np.arange(len(points)))
+            if variable not in ds:
+                raise ValueError(f"Missing member field {variable}")
             field = ds[variable]
+            if variable in LAYERS and (
+                field.attrs.get("layer") != LAYERS.index(variable) + 2
+                or field.attrs.get("depth_array") != "quality/layer_depth"
+            ):
+                raise ValueError("Unknown temperature layer")
             if variable == "precipitation":
                 minutes = meta["time_axis"]["interval_minutes"]
                 if (
@@ -136,40 +145,60 @@ def extract(
                 .values.reshape(-1, len(meta["expected_members"]))
             )
 
-    road = values(scenario, "pavement_temperature")
-    if baseline not in BASELINES:
-        raise ValueError("Unknown temperature baseline")
-    ensemble = baseline.endswith("_ensemble")
-    if (config is not None) != (baseline in COMPARATORS) or (binary is not None) != (
-        baseline == "roadsurf_ensemble"
-    ):
-        raise ValueError(
-            "Supply the original config for slab or RoadSurf and a binary only for RoadSurf"
-        )
-    if config is not None:
-        if scenario != "natural":
-            raise ValueError(
-                "Slab and RoadSurf comparisons require the natural scenario"
-            )
-        reference = paired_reference(
-            config, run, baseline.removesuffix("_ensemble"), binary, indices, lead, end
-        )
-    elif baseline == "road_control":
-        if meta["expected_members"][0] != 0:
-            raise ValueError("Require member zero as control")
-        reference = road[:, :1]
-    else:
-        reference = values("weather", baseline.removesuffix("_ensemble"))
+    if target not in UNITS:
+        raise ValueError("Unknown verification target")
+    road = values(scenario, target, UNITS[target])
     out = pd.concat([mapping[export]] * len(when), ignore_index=True)
     out["time"] = when.repeat(len(mapping))
     out["forecast_minutes"] = 0
-    out["complete"] = np.isfinite(road).all(axis=1) & np.isfinite(reference).all(axis=1)
-    out["baseline"] = reference.mean(axis=1, dtype=float)
-    out["baseline_name"] = BASELINES[baseline]
-    out["baseline_members"] = reference.shape[1] if ensemble else 1
-    if ensemble:
-        for member, column in enumerate(reference.T):
-            out[f"baseline_m{member}"] = column
+    out["complete"] = np.isfinite(road).all(axis=1)
+    if target != PRIMARY:
+        if conditions or any(arg is not None for arg in (baseline, config, binary)):
+            raise ValueError("Conditions and comparators require pavement temperature")
+        out["target"] = target
+        out["units"] = UNITS[target]
+        out["model_depth_m"] = np.tile(
+            depths(run, target, indices, len(points)), len(when)
+        )
+    else:
+        if baseline is None:
+            baseline = "ground_temperature"
+        if baseline not in BASELINES:
+            raise ValueError("Unknown temperature baseline")
+        ensemble = baseline.endswith("_ensemble")
+        if (config is not None) != (baseline in COMPARATORS) or (
+            binary is not None
+        ) != (baseline == "roadsurf_ensemble"):
+            raise ValueError(
+                "Supply the original config for slab or RoadSurf and a binary only for RoadSurf"
+            )
+        if config is not None:
+            if scenario != "natural":
+                raise ValueError(
+                    "Slab and RoadSurf comparisons require the natural scenario"
+                )
+            reference = paired_reference(
+                config,
+                run,
+                baseline.removesuffix("_ensemble"),
+                binary,
+                indices,
+                lead,
+                end,
+            )
+        elif baseline == "road_control":
+            if meta["expected_members"][0] != 0:
+                raise ValueError("Require member zero as control")
+            reference = road[:, :1]
+        else:
+            reference = values("weather", baseline.removesuffix("_ensemble"))
+        out["complete"] &= np.isfinite(reference).all(axis=1)
+        out["baseline"] = reference.mean(axis=1, dtype=float)
+        out["baseline_name"] = BASELINES[baseline]
+        out["baseline_members"] = reference.shape[1] if ensemble else 1
+        if ensemble:
+            for member, column in enumerate(reference.T):
+                out[f"baseline_m{member}"] = column
     out["run_id"] = meta["id"]
     out["issue_time"] = meta["issue_time"]
     out["init_time"] = pd.Timestamp(meta["init_time"])
@@ -216,10 +245,11 @@ def replay(
     destination: Path,
     scenario: str,
     lead: int,
-    baseline: str = "ground_temperature",
+    baseline: str | None = None,
     conditions: bool = False,
     through: int | None = None,
     *,
+    target: str = PRIMARY,
     config: Path | None = None,
     binary: Path | None = None,
 ):
@@ -269,6 +299,7 @@ def replay(
                 baseline,
                 conditions,
                 end,
+                target=target,
                 config=plan,
                 binary=binary,
             )
@@ -293,10 +324,12 @@ def replay(
     forecasts.sort_values(["time", "site"]).to_parquet(table, index=False)
     evidence = dict(
         status="retrospective only",
-        target="pavement_temperature",
-        units="degC",
-        baseline=BASELINES[baseline],
-        baseline_members=int(forecasts.baseline_members.iloc[0]),
+        target=target,
+        units=UNITS[target],
+        baseline=forecasts.baseline_name.iloc[0] if target == PRIMARY else None,
+        baseline_members=int(forecasts.baseline_members.iloc[0])
+        if target == PRIMARY
+        else 0,
         comparator_config_sha256=checksum(config) if config else None,
         comparator_driver_sha256=checksum(binary) if binary else None,
         model=meta["model"],
@@ -321,9 +354,8 @@ def main():
     parser.add_argument("--register", type=Path, required=True)
     parser.add_argument("--scenario", default="natural")
     parser.add_argument("--lead", type=int, required=True)
-    parser.add_argument(
-        "--baseline", choices=tuple(BASELINES), default="ground_temperature"
-    )
+    parser.add_argument("--target", choices=tuple(UNITS), default=PRIMARY)
+    parser.add_argument("--baseline", choices=tuple(BASELINES))
     parser.add_argument("--conditions", action="store_true")
     parser.add_argument("--through", type=int)
     parser.add_argument(
@@ -347,6 +379,7 @@ def main():
         args.baseline,
         args.conditions,
         args.through,
+        target=args.target,
         config=args.config,
         binary=args.roadsurf_binary,
     )

@@ -115,6 +115,30 @@ The trial compares this calculation with the initial pair-by-pair implementation
 - An episode starts at probability ≥0.5. Match overlapping episodes once, in order. Split trajectories at gaps, site changes and cycle boundaries. Report misses and false events separately. Time errors in minutes are forecast minus observed. Exclude boundary-censored edges and require both edges for duration. Never infer timing from the near-freezing subset.
 - Inspect scores.json for counts, rejection reasons, matched losses, case identifiers, strata and uncertainty. Negative paired loss differences favour the candidate. Undefined ratios, censored metrics and unsupported intervals are null. Require two or more lineages and UTC week blocks for a paired interval, with both classes for a Brier difference interval. Each marginal breakdown is descriptive. The interactive HTML shows the largest absolute temperature errors on each side of zero for inspection. Those selected extremes do not estimate overall performance.
 
+### Check buried probes, water film, frost and snow depth
+
+Use one reviewed physical target per experiment. Include the relevant member field in the forecast output. The full profile includes all six. For example, to evaluate the second pavement layer, export the selected runs with
+
+```sh
+uv run --locked python -m verification.replay \
+    --network "$NETWORK_VERSION" --register "$REGISTER" \
+    --lead 1 --through 2 --target temperature_l2 --output layer-replay \
+    "$RUN_A" "$RUN_B"
+```
+
+Use the cohort and report commands above with separate private directories and the same predeclared split and issue deadline. Omit pavement comparators, history, reference runs and condition flags. The request keys include the target, units and model depth. Obtain sensor depth independently from the reviewed installation records. Never copy the model depth into this field.
+
+| Replay target | Required units | Observation definition |
+|---|---|---|
+| `temperature_l2`, `temperature_l3`, `temperature_l4` | `degC` | Point temperature at a documented depth below the top of the pavement |
+| `water` | `mm` | Total liquid film including retained and free water |
+| `frost` | `mm` | Water equivalent of frost deposits, excluding other ice and snow |
+| `snow_depth` | `cm` | Geometric snow depth on the road |
+
+Supply `target`, `units` and `sensor_depth_m` alongside the usual observation columns. Depth is positive down for buried probes and zero for surface amounts. Omit `model_depth_m` and `depth_difference_m` from the observation table. Scoring computes the difference at each site and valid time using the sample's stored layer centre. Bridge and ordinary road profiles can differ. A mismatch exceeding 1 cm fails the footprint check. There is no interpolation across layers. Require instantaneous observations, nonnegative surface amounts and the same physical definition for every pair. A binary frost flag cannot measure deposit mass.
+
+The report separates treatments and model depths. Bias, MAE and RMSE use the ensemble mean. CRPS uses the complete ensemble. All four have the target's units. Inspect the coverage table even when no pairs qualify. These descriptive scores are separate from the pavement temperature and road condition assessments.
+
 ## Score definitions and minimum support
 
 Report descriptive scores for each nonempty group of admissible site-hours. Every case carries equal weight and requires all selected members. Keep the counts beside the scores. One case can demonstrate the calculation but cannot establish skill. Use the [protocol](PROTOCOL.md) for independent evaluation and paired uncertainty.

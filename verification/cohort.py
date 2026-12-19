@@ -12,6 +12,7 @@ from stradacast.ogd import checksum
 from .coverage import coverage
 from .installations import PERIOD, deployment_keys, in_service
 from .scores import holdout
+from .targets import PRIMARY, identify
 
 FOLDS = ("development", "site", "period", "intersection")
 
@@ -97,6 +98,8 @@ def validate_fold(data: pd.DataFrame, requested: str) -> None:
 
 def persistence(forecasts: pd.DataFrame, history: pd.DataFrame) -> pd.DataFrame:
     """Use the latest eligible *measurement*, accounting for out-of-order arrival."""
+    if identify(forecasts) != PRIMARY:
+        raise ValueError("Persistence requires pavement temperature")
     if any(
         c.startswith("baseline_m") and c.removeprefix("baseline_m").isdigit()
         for c in forecasts
@@ -256,6 +259,8 @@ def main() -> None:
     keys = ["site", "lineage", "time"]
     if "installation_id" in selected:
         keys.append("installation_id")
+    if identify(selected) != PRIMARY:
+        keys.extend(["target", "units", "model_depth_m"])
     selected[keys].to_parquet(args.output / "keys.parquet", index=False)
     (args.output / "cohort.json").write_text(
         json.dumps(

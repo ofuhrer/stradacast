@@ -39,6 +39,11 @@ h1{letter-spacing:-.04em}h2{font-size:18px}select{font:inherit;padding:.4em;colo
 small{color:#48616b}table{border-collapse:collapse;background:white;width:100%;text-align:right}td,th{padding:8px;border-bottom:1px solid #ddd}th:first-child,td:first-child{text-align:left}
 </style><header><div class="eyebrow" id="scope"></div><h1>StradaCast verification</h1><p id="label"></p>
 <small id="counts"></small></header>
+<div id="secondary" class="panel" hidden>
+<h2 id="measure"></h2><p id="definition"></p>
+<div class="wrap"><table><thead><tr><th>Treatment</th><th>Depth, cm</th><th>Pairs</th><th>Bias</th><th>MAE</th><th>RMSE</th><th>CRPS</th></tr></thead><tbody id="continuous"></tbody></table></div>
+<small id="interpretation"></small></div>
+<div id="primary">
 <div class="panel"><h2>Pavement temperature</h2>
 <label>Evaluation group <select id="group"></select></label><p id="events"></p>
 <div class="wrap"><table><thead><tr><th>Forecast</th><th>Bias °C</th><th>MAE K</th><th>RMSE K</th><th>CRPS K</th><th>Subzero Brier</th></tr></thead><tbody id="metrics"></tbody></table></div>
@@ -60,7 +65,7 @@ small{color:#48616b}table{border-collapse:collapse;background:white;width:100%;t
 <div class="panel"><details><summary>Largest absolute temperature errors in the selected group</summary>
 <p><small>Up to three cases on each side of 0 °C, ranked by absolute error. Times are UTC.</small></p>
 <div class="wrap"><table><thead><tr><th>Site</th><th>Time</th><th>Observed °C</th><th>Mean °C</th><th>Baseline °C</th></tr></thead><tbody id="cases"></tbody></table></div>
-</details></div>
+</details></div></div>
 <div class="panel">
 <h2>Coverage by site and season</h2>
 <div class="filters">
@@ -82,9 +87,12 @@ const data=DATA_SLOT;
 const get=id=>document.getElementById(id), group=get('group');
 get('scope').textContent=data.time_basis+' · '+data.fold+' · experimental';
 if(data.cutoff_minutes!==null)get('scope').textContent+=' · issue deadline +'+data.cutoff_minutes+' min';
-get('label').textContent=data.label+' · '+data.comparator;
-get('counts').textContent='Temperature screening · '+Object.entries(data.inclusion).map(([k,v])=>k+' '+v).join(' · ');
-for(const key of Object.keys(data.scores))group.add(new Option(key.replace("near_freezing","within ±2 °C"),key));
+const primary=data.target==='pavement_temperature';
+get('label').textContent=primary?data.label+' · '+data.comparator:data.label;
+get('primary').hidden=!primary;
+get('secondary').hidden=primary;
+get('counts').textContent=(primary?'Temperature screening · ':'Screening · ')+Object.entries(data.inclusion).map(([k,v])=>k+' '+v).join(' · ');
+if(primary)for(const key of Object.keys(data.scores))group.add(new Option(key.replace("near_freezing","within ±2 °C"),key));
 function circle(svg,x,y,r,color,title){
  const c=document.createElementNS(svg.namespaceURI,'circle'),t=document.createElementNS(svg.namespaceURI,'title');
  for(const [name,value] of Object.entries({cx:x,cy:y,r,fill:color}))c.setAttribute(name,value);
@@ -117,6 +125,14 @@ function coverage(){
 }
 target.onchange=season.onchange=site.oninput=coverage;
 coverage();
+if(!primary){
+ const field={water:"Liquid water film",frost:"Frost water equivalent",snow_depth:"Snow depth"}[data.target]||"Pavement layer "+data.target.slice(-1)+" temperature";
+ target.options[0].textContent=field;
+ get('measure').textContent=field;
+ get('definition').textContent=data.members+' members · Errors and CRPS in '+(data.units==='degC'?'°C':data.units)+'. Depth is measured below the pavement surface.';
+ for(const row of data.scores)tableRow('continuous',[row.treatment,Number((100*row.model_depth_m).toFixed(5)),row.n,...[row.bias,row.mae,row.rmse,row.crps].map(x=>x.toFixed(3))]);
+ get('interpretation').textContent=data.scores.length?'Bias, MAE and RMSE use the ensemble mean. CRPS uses all members.':'No eligible pairs. Check the screening counts and coverage below.';
+}else{
 const treatment=get('treatment');
 const keys=new Set([...Object.keys(data.scores).map(k=>k.split(' / ')[0]), ...Object.values(data.conditions).flatMap(x=>Object.keys(x.groups))]);
 for(const key of keys)treatment.add(new Option(key.replace("near_freezing","within ±2 °C"),key));
@@ -171,4 +187,5 @@ function show(){
  for(const s of data.sites)if(s.treatment===group.value.split(' / ')[0])circle(svg,32+308*(s.lon-5.7)/5.2,230-218*(s.lat-45.6)/2.4,5+Math.min(12,Math.abs(s.bias)*10),s.bias>0?'#bb4e13':'#1675a5',locationLabel(s)+' · '+s.bias.toFixed(2)+' °C · '+s.n+' cases');
 }
 group.onchange=show;show();
+}
 </script></html>
