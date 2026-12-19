@@ -484,3 +484,20 @@ done
 ```
 
 For CH2 substitute the CH2 plan, `--model ch2` and `--width 256`. The helper validates and decodes inputs on each invocation. The recorded trial reused decoded inputs within each model. Compare `digest`, `state` and `files_sha256` before interpreting elapsed times.
+
+### Worker counts on one server
+
+On a dual-socket, 128-core Linux node the fastest tested configuration used 128 workers and four sections for CH1, 128 workers and eight sections for CH2. At those settings publication took 37.4% and 52.7% less time respectively than at 32 workers with four sections on the same machine. These results apply to the sampled batches only.
+
+| Worker budget | Road sections | CH1, 8,192 samples (s) | CH2, 4,096 samples (s) |
+|---:|---:|---:|---:|
+| 32 | 4 | 5.502 | 13.302 |
+| 64 | 4 | 3.995 | 9.022 |
+| 128 | 4 | 3.446 | 7.083 |
+| 128 | 8 | 3.588 | 6.296 |
+| 128 | 16 | 4.259 | 6.683 |
+| 64 | 8 | 4.004 | 8.523 |
+
+The [individual times and mean stage costs](evidence/ordered-scaling.json) come from [ab02766](https://github.com/ofuhrer/stradacast/tree/ab02766b5719ba306354e5e66b44a5a3b3195c2a). The driver selected one hardware thread on every physical core before importing the forecast package. All cases used the same CPU affinity and a fixed 128-core allocation. The worker budget changed within that allocation. The driver ran the rows in table order and then reversed the order. Each cell reports the mean of the two measurements. Reproduce with the preceding commands, varying both thread and section counts. Use the same section count for all batches only when reproducing a particular row.
+
+The timer again covers one decoded batch through publication. Each of the 24 runs matched the earlier 32-core reference on stored bytes, file checksums, decoded field digests and restart values. Peak resident memory for the process was 19.76 GiB. Validation, decoding, shared storage conditions and the number of spatial batches all matter to a national forecast. These measurements leave both national targets open.
