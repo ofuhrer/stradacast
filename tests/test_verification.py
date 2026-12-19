@@ -551,3 +551,107 @@ def test_control_sensitivity():
         _accumulate({}, base, base[:, :, :1])
     with pytest.raises(ValueError, match="complete"):
         _accumulate({}, base, base * np.nan)
+
+
+def test_availability_before_observations(tmp_path, monkeypatch):
+    import json
+    import sys
+
+    from verification import cohort
+    from verification.report import report
+
+    start = pd.Timestamp("2025-01-01T00Z")
+    frame = pd.DataFrame(
+        dict(
+            site=["a", "b", "c", "d"],
+            lineage="A",
+            run_id=["a", "b", "c", "d"],
+            model="ch1",
+            forecast_minutes=0,
+            init_time=start,
+            issue_time=None,
+            time=start + pd.to_timedelta([60, 60, 60, 30], unit="min"),
+            lead_hours=[1, 1, 1, 0.5],
+            m0=2.0,
+            baseline=1.0,
+            complete=True,
+        )
+    )
+    ledger = pd.DataFrame(
+        dict(
+            run_id=["a", "b", "d"],
+            issue_time=start + pd.to_timedelta([30, 31, 10], unit="min"),
+        )
+    )
+    monkeypatch.chdir(tmp_path)
+    frame.to_parquet("forecasts")
+    ledger.to_parquet("issues")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "cohort",
+            "forecasts",
+            "selected",
+            "--winter",
+            "2026",
+            "--summer",
+            "2025",
+            "--issues",
+            "issues",
+            "--cutoff-minutes",
+            "30",
+        ],
+    )
+    cohort.main()
+    audit = json.loads((tmp_path / "selected/cohort.json").read_text())
+    assert audit["availability"] == {
+        "eligible": 1,
+        "already_valid": 1,
+        "missing_issue": 1,
+        "late_issue": 1,
+    }
+    assert audit["cutoff_minutes"] == 30 and "issues" in audit["sources"]
+    assert pd.read_parquet("selected/keys.parquet").site.tolist() == ["a"]
+    f = pd.read_parquet("selected/forecast.parquet")
+    o = f[["site", "time"]].assign(
+        observed=0.0,
+        quality_ok=True,
+        mapping_ok=True,
+        distance_m=0,
+        elevation_difference_m=0,
+        depth_difference_m=0,
+        observation_minutes=0,
+        treatment="untreated",
+        lat=47,
+        lon=8,
+    )
+    other = f.assign(run_id="other", issue_time=start + pd.Timedelta(minutes=15))
+    scores = report(f, o, tmp_path / "scores", "availability", 1, reference=other)
+    assert scores["cutoff_minutes"] == 30
+    assert scores["inclusion"] == {"included": 1}
+    for invalid in [
+        other.drop(columns="cutoff_minutes"),
+        other.assign(cutoff_minutes=31),
+    ]:
+        with pytest.raises(ValueError, match="common issue cutoff"):
+            report(f, o, tmp_path / "late", "invalid", 1, reference=invalid)
+    with pytest.raises(ValueError, match="violate"):
+        report(
+            f,
+            o,
+            tmp_path / "late",
+            "invalid",
+            1,
+            reference=other.assign(issue_time=start + pd.Timedelta(minutes=31)),
+        )
+    with pytest.raises(ValueError, match="before initialization"):
+        cohort.select_available(
+            f.assign(issue_time=start - pd.Timedelta(seconds=1)), 30
+        )
+    with pytest.raises(ValueError, match="Conflicting times"):
+        cohort.select_available(pd.concat([f, other.assign(run_id="a")]), 30)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        cohort.select_available(f.assign(issue_time=start.tz_localize(None)), 30)
+    with pytest.raises(ValueError, match="nonnegative"):
+        cohort.select_available(f, -1)

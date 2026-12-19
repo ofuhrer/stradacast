@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .analysis import breakdown, cases, compare
-from .cohort import FOLDS, validate_fold
+from .cohort import FOLDS, validate_cutoff, validate_fold
 from .hazards import conditions, episodes
 from .scores import bootstrap, continuous, crps_losses, events, match_with_coverage
 
@@ -119,6 +119,9 @@ def report(
     ):
         raise ValueError("Require one named comparator per report")
     validate_fold(f, fold)
+    cutoff = validate_cutoff(f)
+    if reference is not None and validate_cutoff(reference) != cutoff:
+        raise ValueError("Require a common issue cutoff for paired forecasts")
     if {k for k in f.columns if k.startswith("m") and k[1:].isdigit()} != set(columns):
         raise ValueError("Require exactly the declared member columns")
     if "reserved_site" in f and "fold" not in f and "lineage" not in f:
@@ -185,6 +188,7 @@ def report(
         conditions=hazards,
         sources=sources or {},
         time_basis="retrospective",
+        cutoff_minutes=cutoff,
         comparator_members=len(ref_columns),
         selection={
             k: str(f[k].iloc[0])

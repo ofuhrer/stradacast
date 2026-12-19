@@ -150,6 +150,52 @@ def persistence(forecasts: pd.DataFrame, history: pd.DataFrame) -> pd.DataFrame:
     return matched.drop(columns="_pos").reset_index(drop=True)
 
 
+def select_available(data: pd.DataFrame, minutes: int) -> tuple[pd.DataFrame, dict]:
+    """Apply one predeclared deadline to each cycle before joining any observations."""
+    if type(minutes) is not int or not 0 <= minutes < 120 * 60:
+        raise ValueError("Supply a nonnegative cutoff within the forecast horizon")
+    start = utc(data.init_time)
+    valid = utc(data.time)
+    deadline = start + pd.Timedelta(minutes=minutes)
+    issued = data.issue_time
+    if not isinstance(issued.dtype, pd.DatetimeTZDtype):
+        raise ValueError("Require timezone-aware issue times")
+    if data.run_id.isna().any() or (issued < start).any():
+        raise ValueError("Missing run identity or issue before initialization")
+    if (
+        (data.groupby("run_id")[["issue_time", "init_time"]].nunique(dropna=False) > 1)
+        .any()
+        .any()
+    ):
+        raise ValueError("Conflicting times for the same run")
+    reasons = np.select(
+        [issued.isna(), issued.gt(deadline), valid.le(deadline)],
+        ["missing_issue", "late_issue", "already_valid"],
+        default="eligible",
+    )
+    selected = data.loc[reasons == "eligible"].copy()
+    selected["cutoff_minutes"] = minutes
+    counts = pd.Series(reasons).value_counts().to_dict()
+    return selected, counts
+
+
+def validate_cutoff(data: pd.DataFrame) -> int | None:
+    if "cutoff_minutes" not in data:
+        return None
+    policy = data.cutoff_minutes
+    if (
+        policy.isna().any()
+        or policy.nunique() != 1
+        or not pd.api.types.is_integer_dtype(policy)
+    ):
+        raise ValueError("Require one integer issue cutoff")
+    minutes = int(policy.iloc[0])
+    eligible, _ = select_available(data, minutes)
+    if len(eligible) != len(data):
+        raise ValueError("Selected forecasts violate the declared issue cutoff")
+    return minutes
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("forecasts", type=Path)
@@ -159,18 +205,24 @@ def main() -> None:
     parser.add_argument("--fold", choices=FOLDS, default="development")
     parser.add_argument("--history", type=Path)
     parser.add_argument("--issues", type=Path)
+    parser.add_argument(
+        "--cutoff-minutes",
+        type=int,
+        help="Latest issue time in minutes after initialization",
+    )
     args = parser.parse_args()
-    if bool(args.history) != bool(args.issues):
-        parser.error(
-            "Supply both the verified issue ledger and observation history for persistence"
-        )
+    if bool(args.issues) != (bool(args.history) or args.cutoff_minutes is not None):
+        parser.error("Supply --issues with --cutoff-minutes or --history")
     d = split(pd.read_parquet(args.forecasts), args.winter, args.summer)
     selected = d.loc[d.fold.eq(args.fold)].copy()
     if selected.empty:
         raise ValueError("No cases in selected fold")
     sources = {"forecast": checksum(args.forecasts)}
-    if args.history:
+    availability = None
+    if args.issues:
         issues = pd.read_parquet(args.issues, columns=["run_id", "issue_time"])
+        if issues.run_id.isna().any() or issues.run_id.duplicated().any():
+            raise ValueError("Require one issue record per identified run")
         joined = selected.merge(
             issues.rename(columns={"issue_time": "recorded"}),
             on="run_id",
@@ -180,13 +232,24 @@ def main() -> None:
         if (
             "issue_time" in joined
             and (
-                joined.issue_time.notna() & joined.issue_time.ne(joined.recorded)
+                joined.issue_time.notna()
+                & joined.recorded.notna()
+                & joined.issue_time.ne(joined.recorded)
             ).any()
         ):
             raise ValueError("Conflicting issue ledger")
         joined["issue_time"] = joined.pop("recorded")
-        selected = persistence(joined, pd.read_parquet(args.history))
-        sources.update(issues=checksum(args.issues), history=checksum(args.history))
+        selected = joined
+        sources["issues"] = checksum(args.issues)
+        if args.cutoff_minutes is not None:
+            selected, availability = select_available(selected, args.cutoff_minutes)
+            if selected.empty:
+                raise ValueError(
+                    f"No eligible forecasts at issue cutoff. Counts {availability}"
+                )
+        if args.history:
+            selected = persistence(selected, pd.read_parquet(args.history))
+            sources["history"] = checksum(args.history)
     args.output.mkdir(parents=True, exist_ok=False)
     export = args.output / "forecast.parquet"
     selected.to_parquet(export, index=False)
@@ -198,6 +261,8 @@ def main() -> None:
         json.dumps(
             dict(
                 fold=args.fold,
+                cutoff_minutes=args.cutoff_minutes,
+                availability=availability,
                 counts=d.fold.value_counts().to_dict(),
                 coverage=coverage(selected),
                 winter=args.winter,

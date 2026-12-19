@@ -81,6 +81,7 @@ small{color:#48616b}table{border-collapse:collapse;background:white;width:100%;t
 const data=DATA_SLOT;
 const get=id=>document.getElementById(id), group=get('group');
 get('scope').textContent=data.time_basis+' · '+data.fold+' · experimental';
+if(data.cutoff_minutes!==null)get('scope').textContent+=' · issue deadline +'+data.cutoff_minutes+' min';
 get('label').textContent=data.label+' · '+data.comparator;
 get('counts').textContent='Temperature screening · '+Object.entries(data.inclusion).map(([k,v])=>k+' '+v).join(' · ');
 for(const key of Object.keys(data.scores))group.add(new Option(key.replace("near_freezing","within ±2 °C"),key));
