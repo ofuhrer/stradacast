@@ -23,6 +23,7 @@ jobs:
       - run: .venv/bin/ruff check src tests tools verification examples docs/guide
       - run: .venv/bin/ty check
       - run: .venv/bin/python tools/check_acceptance.py
+      - run: .venv/bin/python -m tools.license_inventory
       - run: .venv/bin/sphinx-build -W -b html docs/guide .work/guide
       - run: cargo fmt --check
       - run: PYO3_PYTHON=$PWD/.venv/bin/python cargo clippy --locked --all-targets -- -D warnings

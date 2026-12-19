@@ -1,0 +1,63 @@
+{
+  "environment": "Linux x86-64, 32 physical cores allocated, shared storage",
+  "source": "First two spatial blocks from each terrain-aware repeat",
+  "compression_level": 1,
+  "ch1": {
+    "source_digest": "0c1cb334389850553a12402e5d6d9824d7ba254ee49f547f36e6914ce90062aa",
+    "model": "ch1",
+    "network": "e9d99838040dd5f81e3ce23c15e10377e068afa35e2c9a5f57ec21a395cf50e0",
+    "samples": 32768,
+    "block_points": 16384,
+    "block_times": 6,
+    "fields": 122,
+    "results": {
+      "gzip": {
+        "write_s": [
+          11.380165278998902,
+          10.214380938996328
+        ],
+        "finish_s": 0.2710090559994569,
+        "listed_bytes": 1797329222,
+        "listed_files": 1510
+      },
+      "zstd": {
+        "write_s": [
+          5.77883364004083,
+          4.502417848998448
+        ],
+        "finish_s": 0.5624917359964456,
+        "listed_bytes": 1724317101,
+        "listed_files": 1510
+      }
+    }
+  },
+  "ch2": {
+    "source_digest": "d7b4a6adfb5f262ca3e462f1d4ac65652e8bf535aa1c13af2cb8a144522f3db4",
+    "model": "ch2",
+    "network": "e9d99838040dd5f81e3ce23c15e10377e068afa35e2c9a5f57ec21a395cf50e0",
+    "samples": 16384,
+    "block_points": 8192,
+    "block_times": 24,
+    "fields": 122,
+    "results": {
+      "gzip": {
+        "write_s": [
+          30.608585914989817,
+          30.908658755011857
+        ],
+        "finish_s": 2.3017923290026374,
+        "listed_bytes": 5543524676,
+        "listed_files": 1290
+      },
+      "zstd": {
+        "write_s": [
+          9.053809288030607,
+          7.703193511013524
+        ],
+        "finish_s": 2.2971278529876145,
+        "listed_bytes": 5201569573,
+        "listed_files": 1290
+      }
+    }
+  }
+}

@@ -122,7 +122,11 @@ class Writer:
             group.attrs.update(ds.attrs)
             self.arrays[name] = {}
             self.schema[name] = {}
-            codec = [zarr.codecs.GzipCodec(level=1)]
+            compressor = (
+                zarr.codecs.ZstdCodec(level=1)
+                if self.options.compression == "zstd"
+                else zarr.codecs.GzipCodec(level=1)
+            )
             for k in ds.dims:
                 values = (
                     np.arange(self.n, dtype="i4") if k == "sample" else ds[k].values
@@ -140,7 +144,7 @@ class Writer:
                     data=values,
                     dimension_names=(str(k),),
                     attributes=attrs,
-                    compressors=codec,
+                    compressors=[compressor],
                     chunks=(min(len(values), self.options.block_points),),
                 )
             for key, arr in ds.data_vars.items():
@@ -165,7 +169,7 @@ class Writer:
                     dtype=dtype,
                     dimension_names=tuple(map(str, arr.dims)),
                     attributes=arr.attrs,
-                    compressors=codec,
+                    compressors=[compressor],
                     fill_value=np.nan if dtype.kind == "f" else 0,
                 )
                 self.schema[name][key] = dict(

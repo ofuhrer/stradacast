@@ -247,3 +247,41 @@ The repeat used **112.02 GB** by file length. The seven road fields with group c
 | Peak resident memory, GB | 33.07 | 33.84 |
 
 The repeat used **810.04 GB** by file length. The seven road fields with group coordinates and quality accounted for 149.34 GB. Within those fields, state and condition arrays alone accounted for 6.818 GB. The final restart used 13.88 GB.
+
+## Compression comparison
+
+Use `compression = "zstd"` under `[output]` if the reader supports Zstandard. Both Zstandard and the default gzip use level 1. The national timings above use gzip throughout. Selecting fewer variables has a much larger effect on storage than switching codecs in these trials.
+
+### Writing national forecast blocks
+
+The [Linux trial](evidence/codec-linux.json) copied the first two spatial blocks of each terrain-aware repeat through both writers. Every block included the full time axis, ensemble, four scenarios and all 122 fields. Each pair of writes used the same in-memory data. Gzip ran first for block one and Zstandard first for block two.
+
+| Forecast | Road samples | Gzip write | Zstandard write | Gzip size | Zstandard size |
+|---|---:|---:|---:|---:|---:|
+| CH1 | 32,768 | 21.59 s | 10.28 s | 1,797 MB | 1,724 MB |
+| CH2 | 16,384 | 61.52 s | 16.76 s | 5,544 MB | 5,202 MB |
+
+Write time includes array creation and inline chunk hashing. The size is the sum of file lengths in the checksum listing, in decimal MB. The trial excludes simulation, source reads, restart and final integrity checks from the write timer. It verifies each listed file and compares the SHA-256 of every decoded field with the input. The first two blocks represent a geographically limited sample. These timings cannot establish a new national runtime.
+
+To repeat with an existing forecast and an empty workspace on the target filesystem, run the following from the project root. The writer removes both temporary copies when done.
+
+```sh
+mkdir -p trial/scratch
+python tools/writer_trial.py trial/data/surface-ch1-run trial/scratch --blocks 2
+python tools/writer_trial.py trial/data/surface-ch2-run trial/scratch --blocks 2
+```
+
+### Regional forecast and browser checks
+
+The [Apple M1 trial](evidence/codec-mac.json) ran ten hours of the same CH1 cycle from a cold start on 10,175 regional road samples. It used six threads, all members and scenarios, hourly output, 1,024 samples and six times per chunk. Across four runs the gzip serialization times were 4.02 and 4.03 seconds. Zstandard took 1.99 and 2.00 seconds. This stage includes writing the restart. All 139 arrays including coordinates and the restart file matched after decoding. Overall API times varied from 10.94 to 21.58 seconds.
+
+Using the [open-sky browser setup](#browser-access-to-the-national-output), Chrome read the same 10,143 road samples and both state and condition codes at two consecutive hours. The table shows transfers after setup for the first frame. All eight tests matched the Python reference digests.
+
+| Forecast | Samples × hours per chunk | Gzip | Zstandard |
+|---|---:|---:|---:|
+| CH1 | 16,384 × 6 | 3.46 MB | 2.60 MB |
+| CH1 | 16,384 × 2 | 1.53 MB | 1.14 MB |
+| CH2 | 8,192 × 24 | 27.93 MB | 15.06 MB |
+| CH2 | 8,192 × 2 | 2.81 MB | 1.90 MB |
+
+For CH2, append `--chunks 8192 2 --compression zstd` to the staged viewport read command. Substitute the row and hour counts above and `--compression gzip` to repeat the other cases. Zstandard reduced transfer size in every case. Browser setup took longer, and only the 24-hour CH2 case showed a faster first frame on localhost. Test the target browser and network before choosing a layout.

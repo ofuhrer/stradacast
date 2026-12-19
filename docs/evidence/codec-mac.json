@@ -1,0 +1,374 @@
+{
+  "timings": [
+    {
+      "compression": "gzip",
+      "api_seconds": 14.504235583997797,
+      "serialization_seconds": 4.021289711919962,
+      "file_bytes": 165129096,
+      "checkpoint_bytes": 39397728,
+      "files": 2406,
+      "checksums_digest": "49e42374fa3b7fb64e81deb6123ac3141309cf64bb80e6abd454874272c413da"
+    },
+    {
+      "compression": "zstd",
+      "api_seconds": 10.939648833009414,
+      "serialization_seconds": 1.9921949600393418,
+      "file_bytes": 158050402,
+      "checkpoint_bytes": 39397728,
+      "files": 2406,
+      "checksums_digest": "9ce22ec133964fa631013d3f85937a65ec113e14242fb4af4b28dbcf6151c7f5"
+    },
+    {
+      "compression": "zstd",
+      "api_seconds": 21.581221667001955,
+      "serialization_seconds": 2.0034125850506825,
+      "file_bytes": 158050400,
+      "checkpoint_bytes": 39397728,
+      "files": 2406,
+      "checksums_digest": "9ce22ec133964fa631013d3f85937a65ec113e14242fb4af4b28dbcf6151c7f5"
+    },
+    {
+      "compression": "gzip",
+      "api_seconds": 12.722960458006128,
+      "serialization_seconds": 4.029059790991596,
+      "file_bytes": 165129096,
+      "checkpoint_bytes": 39397728,
+      "files": 2406,
+      "checksums_digest": "f76b580f0544f63222b951f8a86f06bf261134da306694ae082acbe4356f2f1d"
+    }
+  ],
+  "model": "ch1",
+  "samples": 10175,
+  "cycle": "2026-12-18T06:00:00+00:00",
+  "members": 11,
+  "network": "279a9f2b20694922038a2eb4e62ed4311de1a30cc49b4f906d4dd8eb88f4ce09",
+  "matched_arrays": 139,
+  "restart_sha256": "2d3f2c584477ce7f925edfd2af95a97b0b4b56fb495fedfae9ba3cd62e801e87",
+  "data_sha256": "d864ad8fca3dbde6211822494d66fb53f0fa1145209d26808d0be013f0b04638",
+  "hardware": "Apple M1, 16 GiB",
+  "config": {
+    "hours": 10,
+    "interval_minutes": 60,
+    "threads": 6,
+    "block_points": 1024,
+    "block_times": 6,
+    "scenarios": 4,
+    "profile": "full",
+    "members": 11,
+    "checkpoint": true
+  },
+  "viewport": {
+    "ch1-2": {
+      "chrome": "159.0.8154.110",
+      "hashes": [
+        "4ac7675fc7ce1ee92d81655690999cf0199d816903ccf4529457627f4e2d674e",
+        "95a5435788148bf3e4b25a0e2d541eb344ca0688ba1b8006838947ed9002e28b"
+      ],
+      "blocks": [
+        16384,
+        2
+      ],
+      "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+      "cycle": "2026-12-18T06:00:00+00:00",
+      "model": "ch1",
+      "samples": 10143,
+      "members": 11,
+      "gzip": {
+        "setup": {
+          "ms": 25.899999991059303,
+          "requests": 6,
+          "transfers": 6,
+          "wire_bytes": 828677
+        },
+        "frames": [
+          {
+            "slot": 0,
+            "ms": 19.799999997019768,
+            "requests": 22,
+            "transfers": 22,
+            "wire_bytes": 1532263
+          },
+          {
+            "slot": 1,
+            "ms": 16.700000002980232,
+            "requests": 22,
+            "transfers": 0,
+            "wire_bytes": 0
+          },
+          {
+            "slot": 0,
+            "ms": 16.799999997019768,
+            "requests": 22,
+            "transfers": 0,
+            "wire_bytes": 0
+          }
+        ]
+      },
+      "zstd": {
+        "setup": {
+          "ms": 32,
+          "requests": 6,
+          "transfers": 6,
+          "wire_bytes": 828755
+        },
+        "frames": [
+          {
+            "slot": 0,
+            "ms": 24.5,
+            "requests": 22,
+            "transfers": 22,
+            "wire_bytes": 1143482
+          },
+          {
+            "slot": 1,
+            "ms": 16.299999997019768,
+            "requests": 22,
+            "transfers": 0,
+            "wire_bytes": 0
+          },
+          {
+            "slot": 0,
+            "ms": 15.799999997019768,
+            "requests": 22,
+            "transfers": 0,
+            "wire_bytes": 0
+          }
+        ]
+      }
+    },
+    "ch1-6": {
+      "chrome": "159.0.8154.110",
+      "hashes": [
+        "4ac7675fc7ce1ee92d81655690999cf0199d816903ccf4529457627f4e2d674e",
+        "95a5435788148bf3e4b25a0e2d541eb344ca0688ba1b8006838947ed9002e28b"
+      ],
+      "blocks": [
+        16384,
+        6
+      ],
+      "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+      "cycle": "2026-12-18T06:00:00+00:00",
+      "model": "ch1",
+      "samples": 10143,
+      "members": 11,
+      "gzip": {
+        "setup": {
+          "ms": 24,
+          "requests": 6,
+          "transfers": 6,
+          "wire_bytes": 828677
+        },
+        "frames": [
+          {
+            "slot": 0,
+            "ms": 39.400000005960464,
+            "requests": 22,
+            "transfers": 22,
+            "wire_bytes": 3455423
+          },
+          {
+            "slot": 1,
+            "ms": 35.29999999701977,
+            "requests": 22,
+            "transfers": 0,
+            "wire_bytes": 0
+          },
+          {
+            "slot": 0,
+            "ms": 37.70000000298023,
+            "requests": 22,
+            "transfers": 0,
+            "wire_bytes": 0
+          }
+        ]
+      },
+      "zstd": {
+        "setup": {
+          "ms": 33.599999994039536,
+          "requests": 6,
+          "transfers": 6,
+          "wire_bytes": 828755
+        },
+        "frames": [
+          {
+            "slot": 0,
+            "ms": 42.400000005960464,
+            "requests": 22,
+            "transfers": 22,
+            "wire_bytes": 2599524
+          },
+          {
+            "slot": 1,
+            "ms": 34.29999999701977,
+            "requests": 22,
+            "transfers": 0,
+            "wire_bytes": 0
+          },
+          {
+            "slot": 0,
+            "ms": 34.79999999701977,
+            "requests": 22,
+            "transfers": 0,
+            "wire_bytes": 0
+          }
+        ]
+      }
+    },
+    "ch2-2": {
+      "chrome": "159.0.8154.110",
+      "hashes": [
+        "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509",
+        "374539313adf57d43b4e63007c4ebeb97d41c042ae63e5c05622dae35071cf27"
+      ],
+      "blocks": [
+        8192,
+        2
+      ],
+      "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+      "cycle": "2026-12-18T06:00:00+00:00",
+      "model": "ch2",
+      "samples": 10143,
+      "members": 21,
+      "gzip": {
+        "setup": {
+          "ms": 24.299999997019768,
+          "requests": 6,
+          "transfers": 6,
+          "wire_bytes": 828691
+        },
+        "frames": [
+          {
+            "slot": 0,
+            "ms": 35.1000000089407,
+            "requests": 44,
+            "transfers": 44,
+            "wire_bytes": 2814757
+          },
+          {
+            "slot": 1,
+            "ms": 31.799999997019768,
+            "requests": 44,
+            "transfers": 0,
+            "wire_bytes": 0
+          },
+          {
+            "slot": 0,
+            "ms": 32.3999999910593,
+            "requests": 44,
+            "transfers": 0,
+            "wire_bytes": 0
+          }
+        ]
+      },
+      "zstd": {
+        "setup": {
+          "ms": 31.5,
+          "requests": 6,
+          "transfers": 6,
+          "wire_bytes": 828776
+        },
+        "frames": [
+          {
+            "slot": 0,
+            "ms": 37.29999999701977,
+            "requests": 44,
+            "transfers": 44,
+            "wire_bytes": 1896962
+          },
+          {
+            "slot": 1,
+            "ms": 27.399999991059303,
+            "requests": 44,
+            "transfers": 0,
+            "wire_bytes": 0
+          },
+          {
+            "slot": 0,
+            "ms": 27.099999994039536,
+            "requests": 44,
+            "transfers": 0,
+            "wire_bytes": 0
+          }
+        ]
+      }
+    },
+    "ch2-24": {
+      "chrome": "159.0.8154.110",
+      "hashes": [
+        "be4d8dcefb27fa622b19b78c1daee89a739e63d1568db91e7d3238cea2485509",
+        "374539313adf57d43b4e63007c4ebeb97d41c042ae63e5c05622dae35071cf27"
+      ],
+      "blocks": [
+        8192,
+        24
+      ],
+      "network": "a5c0de3c235a020b828fcce1f0caa9e20dd112c46d81cdc47ca6e3f1cb848ce9",
+      "cycle": "2026-12-18T06:00:00+00:00",
+      "model": "ch2",
+      "samples": 10143,
+      "members": 21,
+      "gzip": {
+        "setup": {
+          "ms": 30.599999994039536,
+          "requests": 6,
+          "transfers": 6,
+          "wire_bytes": 828693
+        },
+        "frames": [
+          {
+            "slot": 0,
+            "ms": 266.90000000596046,
+            "requests": 44,
+            "transfers": 44,
+            "wire_bytes": 27925298
+          },
+          {
+            "slot": 1,
+            "ms": 250.90000000596046,
+            "requests": 44,
+            "transfers": 0,
+            "wire_bytes": 0
+          },
+          {
+            "slot": 0,
+            "ms": 243,
+            "requests": 44,
+            "transfers": 0,
+            "wire_bytes": 0
+          }
+        ]
+      },
+      "zstd": {
+        "setup": {
+          "ms": 47.8999999910593,
+          "requests": 6,
+          "transfers": 6,
+          "wire_bytes": 828778
+        },
+        "frames": [
+          {
+            "slot": 0,
+            "ms": 211.09999999403954,
+            "requests": 44,
+            "transfers": 44,
+            "wire_bytes": 15057822
+          },
+          {
+            "slot": 1,
+            "ms": 192.09999999403954,
+            "requests": 44,
+            "transfers": 0,
+            "wire_bytes": 0
+          },
+          {
+            "slot": 0,
+            "ms": 185.6000000089407,
+            "requests": 44,
+            "transfers": 0,
+            "wire_bytes": 0
+          }
+        ]
+      }
+    }
+  }
+}

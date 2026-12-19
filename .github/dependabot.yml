@@ -12,3 +12,9 @@ updates:
   - package-ecosystem: npm
     directory: /benchmarks/prototype
     schedule: {interval: weekly}
+  - package-ecosystem: uv
+    directory: /benchmarks/prototype
+    schedule: {interval: weekly}
+  - package-ecosystem: cargo
+    directory: /benchmarks/prototype
+    schedule: {interval: weekly}

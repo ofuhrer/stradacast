@@ -16,6 +16,8 @@ Set `output.profile = "full"` for the previous comprehensive fields and `weather
 
 For a map that only needs state and condition flags, set `output.variables = ["state", "conditions"]` and `output.checkpoint = false`. The [national open-sky CH1 example](docs/national.md#a-national-map-of-state-and-condition-codes) used 770 MB for all 33 hours, 11 members and four scenarios. This selection omits continuous variables such as pavement temperature.
 
+If your reader supports Zstandard, set `output.compression = "zstd"`. In [tests on national forecast blocks](docs/national.md#compression-comparison), this reduced write time while preserving every field. Gzip remains the default.
+
 ## Run a forecast offline
 
 In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required.

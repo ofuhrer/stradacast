@@ -434,3 +434,41 @@ def test_event_inputs_do_not_require_member_export(tmp_path, request_ch1, weathe
         np.testing.assert_equal(event.eligible.values[0], 1.0)
         np.testing.assert_equal(event.eligible_count.values[0], 11)
         assert np.isnan(event.eligible.values[1]).all()
+
+
+def test_compression_preserves_products_and_restart(tmp_path, request_ch1):
+    import xarray as xr
+    import zarr
+    from pydantic import ValidationError
+
+    from tools.writer_trial import trial
+
+    req = replace(request_ch1, hours=1, control=False)
+    file, _ = case(tmp_path, req)
+    with pytest.raises(ValidationError, match="compression"):
+        Forecast.from_config(file, output={"compression": "lossy"})
+    default = Forecast.from_config(file, output={"products": "both"})
+    default.prepare()
+    first = default.run(req.model, req.cycle)
+    second = Forecast.from_config(
+        file, output={"products": "both", "compression": "zstd"}
+    ).run(req.model, req.cycle)
+    assert first.metadata["state_digest"] == second.metadata["state_digest"]
+    assert first.metadata["restart_contract"] == second.metadata["restart_contract"]
+    assert first.metadata["groups"] == second.metadata["groups"]
+    for name in first.metadata["groups"]:
+        for result, mode in [(first, "gzip"), (second, "zstd")]:
+            arrays = zarr.open_group(str(result.path / name), mode="r")
+            for _, arr in arrays.arrays():
+                assert arr.compressors[0].to_dict()["name"] == mode
+        with first.open(name) as a, second.open(name) as b:
+            xr.testing.assert_identical(a.load(), b.load())
+
+    scratch = tmp_path / "test-writers"
+    scratch.mkdir()
+    summary = trial(second.path, scratch)
+    assert summary["fields"] == sum(map(len, first.metadata["groups"].values()))
+    assert set(summary["results"]) == {"gzip", "zstd"}
+    assert not list(scratch.iterdir())
+    with pytest.raises(ValueError, match="block"):
+        trial(first.path, scratch, 3)

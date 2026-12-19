@@ -2,6 +2,7 @@
 
 ## 0.1.0.dev0 · unreleased
 
+- Added lossless Zstandard compression for forecast arrays with `output.compression = "zstd"`. Gzip remains the default. The [writer and browser comparisons](docs/national.md#compression-comparison) include read-back checks.
 - Added reproducible national benchmark plans and a browser trial that checks a geographic subset against the national member arrays.
 - Skip unused road products while preserving inputs to joint events. Report time spent on road products, weather products and quality data separately.
 - Hash aligned compressed Zarr chunks during writes and retain a final file pass for unaligned writes. Existing forecast and restart formats are unchanged.

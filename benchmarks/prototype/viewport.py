@@ -80,12 +80,22 @@ def stage(network, run, output):
     (output / "expected.json").write_text(json.dumps(report, indent=2))
 
 
-def layout(folder, root, rows, steps):
+def layout(folder, root, rows, steps, compression):
     """Repack only the chunks needed by the two frames for a browser trial."""
     indices = pq.read_table(folder / "samples.parquet", columns=["row"])[
         "row"
     ].to_numpy()
-    shutil.copytree(folder / "member", root / "member")
+    codec = {"gzip": zarr.codecs.GzipCodec, "zstd": zarr.codecs.ZstdCodec}[compression](
+        level=1
+    )
+    members = zarr.open_array(str(folder / "member"), mode="r")
+    zarr.create_array(
+        str(root / "member"),
+        data=members[:],
+        chunks=members.chunks,
+        compressors=[codec],
+        zarr_format=3,
+    )
     for name in ("state", "conditions"):
         source = zarr.open_array(str(folder / name), mode="r")
         size, members, times = source.chunks
@@ -98,7 +108,7 @@ def layout(folder, root, rows, steps):
             shape=source.shape,
             dtype=source.dtype,
             chunks=(rows, members, steps),
-            compressors=[zarr.codecs.GzipCodec(level=1)],
+            compressors=[codec],
             zarr_format=3,
         )
         for block in np.unique(indices // size):
@@ -107,18 +117,21 @@ def layout(folder, root, rows, steps):
             target[start:stop, :, :steps] = source[start:stop, :, :steps]
 
 
-def read(folder, chunks=None):
+def read(folder, chunks=None, compression=None):
     from browser import Static
     from playwright.sync_api import sync_playwright
 
     report = json.loads((folder / "expected.json").read_text())
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
+        if chunks is None and compression:
+            raise ValueError("Use --chunks POINTS TIMES when overriding compression")
         if chunks is None:
             for name in ("member", "state", "conditions"):
                 shutil.copytree(folder / name, root / name)
         else:
-            layout(folder, root, *chunks)
+            report["compression"] = compression or "gzip"
+            layout(folder, root, *chunks, report["compression"])
             report["trial_points_times"] = chunks
             report["original_bytes_staged"] = report.pop("bytes_staged")
         shutil.copyfile(folder / "samples.parquet", root / "samples.parquet")
@@ -156,8 +169,9 @@ if __name__ == "__main__":
     viewer = sub.add_parser("read")
     viewer.add_argument("directory", type=Path)
     viewer.add_argument("--chunks", nargs=2, type=int, metavar=("POINTS", "TIMES"))
+    viewer.add_argument("--compression", choices=["gzip", "zstd"])
     args = parser.parse_args()
     if args.action == "stage":
         stage(args.network, args.run, args.output)
     else:
-        print(json.dumps(read(args.directory, args.chunks), indent=2))
+        print(json.dumps(read(args.directory, args.chunks, args.compression), indent=2))

@@ -16,7 +16,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 2 | ARCH-02 | Checked | [Platform builds](builds.md) and [CI](../.github/workflows/test.yml). |
 | 2 | CONV-01, CONV-02 | Checked | [Coordinates, UTC, units and field names](guide/data.md) with [array checks](../tests/test_metadata.py). |
 | 2 | QA-01 | Checked | [Annotations and isolated execution](../tests/test_examples.py), [numerical checks](../tests/test_physics.py), [documented constants](guide/materials.md) and [CI](../.github/workflows/test.yml). |
-| 2 | QA-04 | Partial | [Build checks](builds.md), [dependency proposals](../.github/dependabot.yml) and [advisory audit](evidence/advisories.json). Full redistribution review remains open. |
+| 2 | QA-04 | Checked | [Build checks](builds.md), [dependency proposals](../.github/dependabot.yml) and [advisory audit](evidence/advisories.json). [Locked dependency review](evidence/dependencies.json) covers the source preview only. Reassess any binary bundle separately. |
 | 2 | REL-02 | Checked | Public repository and [BSD-3-Clause](../LICENSE). |
 | 3 | DATA-02, GEO-01, GEO-05, OUT-02 | Checked | [Two-country pilot](pilot.md) and [point and cache tests](../tests/test_geography.py) cover preparation and reuse. |
 | 3 | GEO-02 | Checked | [Short bridge and length conservation](../tests/test_geography.py). |

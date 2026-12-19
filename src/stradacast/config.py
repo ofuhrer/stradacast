@@ -180,6 +180,7 @@ ROAD_EXPORT = (
 
 class Output(Settings):
     profile: Literal["road", "full"] = "road"
+    compression: Literal["gzip", "zstd"] = "gzip"
     checkpoint: bool = True
     reductions: tuple[Reduction, ...] = ()
     by_variable: tuple[Statistics, ...] = ()

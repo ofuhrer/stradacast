@@ -11,6 +11,8 @@ memory_mib = 98304
 forcing_memory_mib = 16384
 [output]
 profile = "full"
+# Uncomment for faster writes if your reader supports Zstandard.
+# compression = "zstd"
 path = "data/national-runs"
 interval_minutes = 60
 products = "members"

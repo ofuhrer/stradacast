@@ -1,9 +1,9 @@
 {
   "groups": {
     "python": {
-      "covered": 1908,
-      "total": 2164,
-      "percent": 88.17
+      "covered": 1909,
+      "total": 2165,
+      "percent": 88.18
     },
     "native": {
       "covered": 376,
@@ -16,8 +16,8 @@
       "percent": 95.38
     },
     "total": {
-      "covered": 2284,
-      "total": 2544,
+      "covered": 2285,
+      "total": 2545,
       "percent": 89.78
     }
   },
@@ -31,8 +31,8 @@
       113
     ],
     "config.py": [
-      203,
-      220
+      204,
+      221
     ],
     "downscaling.py": [
       85,
