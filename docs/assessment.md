@@ -1,9 +1,10 @@
-# Independent assessment · 17 December 2026
+# Independent assessment · 19 December 2026
 
 **Decision. Retain experimental status.** No independent road forecast skill estimate is admissible. Software tests establish that specified calculations execute. They cannot show forecast improvements or safety.
 
 | Question | Evidence | Decision |
 |---|---|---|
+| Atmospheric inputs | [One SwissMetNet cycle](atmosphere.md) with 3,256 temperature pairs per system. Elevation adjustment reduced CH2 MAE and increased CH1 MAE. Both adjusted ensembles covered under a third of observations in their central 80% intervals. | Check more cycles before changing parameters. These station measurements cannot establish road skill. |
 | Pavement temperature, including near freezing | Zero admitted paired station-hours in the pilot. No held-out values examined. | Neither improvement nor regression established for MAE or CRPS. |
 | Subzero events | No admitted event or nonevent counts. | Withhold Brier skill, reliability and timing claims. |
 | Surface state, snow and ice | No verified target code mapping for this pilot. Model-to-model differences occur in snow and secondary ice storage. | No state or hazard skill claim. Investigate differences before interpreting state frequencies. |

@@ -85,3 +85,32 @@ Report descriptive scores for each nonempty group of admissible site-hours. Ever
 | Reliability and sharpness | Bin probabilities by tenths, including the lower edge in each bin and 1 in the final bin. Reliability reports the count, mean probability and observed rate per bin. Empty bins have null means. Sharpness gives the fraction of all forecasts in each bin, independent of the observed classes. |
 | Probabilistic skill | Brier skill is one minus the ratio of candidate to comparator Brier score. A perfect comparator leaves skill undefined. Each ROC and precision–recall point includes all forecasts at or above one distinct threshold, descending. AUC counts half credit for ties and requires both observed classes. |
 | Timing | Apply the episode rules above to full trajectories only. A matched episode contributes a signed error and absolute error for each uncensored edge. Report a null summary for any edge or duration with zero eligible pairs. |
+
+## Evaluate atmospheric forcing separately
+
+The [atmospheric protocol](ATMOSPHERE.md) compares ensemble temperature, dew point and global radiation with SwissMetNet measurements. This exercise can be run without a road sensor register. The forecast command uses station locations as point geometry and only reads the station catalogue and the caller's raw weather directory. The snapshot and score commands are offline verification tools outside the installed package.
+
+Use a fresh directory. For the December experiment set `CH1` and `CH2` to directories containing the archived OGD GRIB2 files for the 18 December 2026 06 UTC cycles, including the matching grid constants. The station catalogue and rolling files change. To reproduce a previous score, use the original saved catalogue, run directories and snapshot identified by the report digests.
+
+```sh
+mkdir -p .work/atmosphere
+base=.work/atmosphere
+catalogue="$base/stations.csv"
+curl --fail --location https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv --output "$catalogue"
+python -m verification.station_forecast "$catalogue" "$CH1" "$base" ch1
+python -m verification.station_forecast "$catalogue" "$CH2" "$base" ch2
+```
+
+For another initialization pass the same explicit `--cycle` in UTC and `--hours` to each forecast command. Save the printed network and checksum list digests. Select the evaluation window before accessing the targets. The snapshot command reads the current ten-minute and hourly products and records each file's SHA-256 and fetch time. Repeating an interrupted command resumes the same partial snapshot and checks the existing files. A complete snapshot cannot be overwritten. Use a new directory for a new experiment.
+
+```sh
+python -m verification.smn "$catalogue" "$base/observations"
+python -m verification.smn "$catalogue" "$base/earlier" --recent-tail
+for model in ch1 ch2; do
+    python -m verification.atmosphere "$base" "$model" "$catalogue" \
+        "$base/observations" --first 6 --last 27 \
+        --recent "$base/earlier" --split 2026-12-19T00:00Z > "$base/$model.json"
+done
+```
+
+The daily cutoff can differ from the documented rolling window. Check timestamps before looking at values. In this example the previous day's hours come from `recent` and the hours from midnight onwards come from `now`. The recent download requests a header and the last 64 KiB per file with the same ETag, discards a potentially partial first row and records the byte range. Scoring rejects an earlier start than that extract can support. For a window covered entirely by `now`, omit the earlier download and both `--recent` and `--split`. A later download cannot recreate a past rolling snapshot. Keep the complete snapshot and its register locally. A missing endpoint is excluded even when adjacent measurements exist. An HTTP 404 counts as an unavailable source. Other download failures stop the snapshot. The score command makes no network requests. See the [first paired results](../docs/atmosphere.md). This comparison does not validate road conditions or select a forecast configuration.

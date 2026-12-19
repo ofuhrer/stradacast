@@ -5,7 +5,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | Phase | Requirements | Status | Evidence and limits |
 |---|---|---|---|
 | 0 | DATA-03 | Checked | [Cold start, restart and spin-up](../tests/test_workflow.py) use only forecasts and static data. [Weather inventory](../tests/test_inputs.py) excludes lead-zero weather. |
-| 0 | VER-01 | Partial | [Inventory](inventory.md) lacks approved sensor associations, confirmed rights and complete historical overlap. |
+| 0 | VER-01 | Partial | [SwissMetNet diagnostic](atmosphere.md) covers atmospheric inputs. The road [inventory](inventory.md) lacks approved sensor associations, confirmed rights and complete historical overlap. |
 | 1 | ARCH-01, PERF-03 | Checked | [Matched solver and browser trials](decisions/001-prototypes.md) informed the Rust and Zarr choices. |
 | 1 | ARCH-03 | Checked | [Independent CPU batches](../src/stradacast/physics.py) isolate the native implementation. No accelerator required. |
 | 2 | DATA-01 | Checked | [Short operational-input replays](pilot.md) for both systems. |
@@ -44,7 +44,7 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 5 | TIME-03 | Checked | [Mass and flux checks](../tests/test_metadata.py) for 10, 15, 30 and 60 minutes. |
 | 5 | OUT-04, PROV-01 | Checked | [Run metadata](../src/stradacast/execution.py) and [consumer checks](../tests/test_metadata.py) include explicit unknown issue time. |
 | 5 | RUN-04 | Checked | [Failure and retry tests](../tests/test_workflow.py). |
-| 6 | FUNC-03, VER-02, VER-03 | Partial | [Reviewed-register replay](../verification/replay.py), [installation changes and holdout tests](../tests/test_installations.py) and [protocol](../verification/PROTOCOL.md). No admissible independent matches. |
+| 6 | FUNC-03, VER-02, VER-03 | Partial | [Reviewed-register replay](../verification/replay.py), [installation changes and holdout tests](../tests/test_installations.py) and [protocol](../verification/PROTOCOL.md). [Station comparison](atmosphere.md) covers atmospheric forcing. No admissible independent road matches. |
 | 6 | VER-04 | Partial | [Native and adjusted comparators](../tests/test_examples.py), [slab and RoadSurf](comparison.md). [Persistence](../verification/cohort.py) handles late reports. No independent comparator results. |
 | 6 | VER-05 | Pending | [Season and holdout plan](../verification/PROTOCOL.md) awaits verified overlap. |
 | 6 | VER-06 | Checked | [Known-answer tests](../tests/test_verification.py) cover continuous, categorical, probabilistic and timing scores, including ties, empty bins and censored edges. [Definitions and support](../verification/README.md) apply before independent testing. |
