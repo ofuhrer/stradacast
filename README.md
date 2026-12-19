@@ -12,7 +12,7 @@ Set `output.profile = "full"` for the previous comprehensive fields and `weather
 
 ## What national runs cost
 
-[Measured national benchmarks](docs/national.md) cover 1,877,618 road samples, including 15,342 masked samples. The terrain-aware repeats took 55 minutes for CH1 and about five hours for CH2 on 64 physical cores with shared storage. The prepared terrain-aware network occupies 721 MB and can be [copied to another machine](docs/storage.md#moving-a-prepared-network-to-a-laptop). Its 513 GB of source rasters are only needed for preparation. Use the [motorway example](examples/motorways.toml) to start with a smaller road selection.
+[Measured national benchmarks](docs/national.md) cover 1,877,618 road samples, including 15,342 masked samples. The [revised terrain-aware runs](docs/national.md#revised-national-runs) took 27 min 31 s for CH1 and 2 h 10 min 58 s for CH2 on 64 physical cores with shared storage. These benchmarks include the full output profile and restart file. The prepared terrain-aware network occupies 721 MB and can be [copied to another machine](docs/storage.md#moving-a-prepared-network-to-a-laptop). Its 513 GB of source rasters are only needed for preparation. Use the [motorway example](examples/motorways.toml) to start with a smaller road selection.
 
 For a map that only needs state and condition flags, set `output.variables = ["state", "conditions"]` and `output.checkpoint = false`. The [national open-sky CH1 example](docs/national.md#a-national-map-of-state-and-condition-codes) used 770 MB for all 33 hours, 11 members and four scenarios. This selection omits continuous variables such as pavement temperature.
 

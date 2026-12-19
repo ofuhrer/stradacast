@@ -9,17 +9,18 @@ The [terrain-aware runs](#terrain-aware-first-and-repeat-runs) cover the complet
 | Measurement | ICON-CH1-EPS | ICON-CH2-EPS |
 |---|---:|---:|
 | Hourly endpoints × members × scenarios | 33 × 11 × 4 | 120 × 21 × 4 |
-| First run through publication | 58 min 40 s | 4 h 59 min 14 s |
-| Repeat through publication | 55 min 8 s | 4 h 59 min 33 s |
+| Earlier gzip repeat | 55 min 8 s | 4 h 59 min 33 s |
+| Revised run through publication, Zstandard | 27 min 31 s | 2 h 10 min 58 s |
+| Reduction in elapsed time | 50.1% | 56.3% |
 | Target | 10 min | 30 min |
-| Full repeat directory, including restart | 112.02 GB | 810.04 GB |
-| Seven road fields, group coordinates and quality | 20.46 GB | 149.34 GB |
-| State and condition arrays alone | 0.776 GB | 6.818 GB |
+| Revised full directory, including restart | 102.15 GB | 710.66 GB |
+| Seven road fields, group coordinates and quality | 19.50 GB | 142.19 GB |
+| State and condition arrays alone | 0.559 GB | 3.507 GB |
 | Restart file alone | 7.27 GB | 13.88 GB |
 
 The size rows overlap. Only the full directory includes all provenance. State and conditions are included in the seven-field subtotal. The shared 721 MB network, input files, preceding restart and temporary files are outside these sizes. All measurements refer to a single winter cycle and use decimal GB.
 
-**Both runtime targets were missed.** Serialization alone consumed 21 minutes for CH1 and over two hours for CH2 on repeat. Even without serialization the solver alone took 671 and 4,271 seconds, respectively. Smaller exports help with storage and frontend access. Meeting both time targets would also require faster simulation and product calculation. Results reflect the tested shared filesystem and processors.
+**Both runtime targets were missed.** The [revised national runs](#revised-national-runs) took 2.75 and 4.37 times the target. Simulation alone took 515 s for CH1 and 3,359 s for CH2. Smaller exports help with storage and frontend access. Results reflect the tested shared filesystem and processors.
 
 For a map of state and condition flags, [the two-hour chunk experiment](#shorter-time-chunks-for-a-map) reduced CH2 transfers for an initial viewport from 27.93 MB to 2.81 MB without altering the codes. The trial used one scenario. Large multi-scenario archives need not be sent to the browser.
 
@@ -250,7 +251,7 @@ The repeat used **810.04 GB** by file length. The seven road fields with group c
 
 ## Compression comparison
 
-Use `compression = "zstd"` under `[output]` if the reader supports Zstandard. Both Zstandard and the default gzip use level 1. The national timings above use gzip throughout. Selecting fewer variables has a much larger effect on storage than switching codecs in these trials.
+Use `compression = "zstd"` under `[output]` if the reader supports Zstandard. Both Zstandard and the default gzip use level 1. The original surface and open-sky trials used gzip. The revised national runs used Zstandard. Selecting fewer variables has a much larger effect on storage than switching codecs in these trials.
 
 ### Writing national forecast blocks
 
@@ -367,3 +368,37 @@ Eight Apple Silicon runs used the same CH1 inputs from 18 December 2026 at 06 UT
 Serialization includes restart writes in the regional trials. Other stages varied between calls. With two repetitions per combination, the API times give a local example and cannot establish a national speedup.
 
 The [viewport test](../benchmarks/prototype/viewport.py) staged original parallel chunks for 10,172 samples in the regional bounding box, including 10,128 supported samples. Chrome read state and condition codes from the natural scenario for all members. The first hour, next hour and repeated first hour matched the Python frame digests with both codecs. No recompression was involved.
+
+## Revised national runs
+
+The [revised build](https://github.com/ofuhrer/stradacast/tree/a782ce94a4bd1dd7d4a988170d4eeb705152851b) reused weather across scenarios, reorganized the product calculation and wrote independent chunks in parallel. We also chose Zstandard level 1. These changes were tested together. The [earlier repeat](#terrain-aware-first-and-repeat-runs) used gzip level 1. The difference in end-to-end time cannot be attributed to a single change.
+
+The [run records](evidence/optimized-national.json) cover one additional invocation per model, each on a separate Linux allocation with 64 physical AMD EPYC 7713 cores and a 98,304 MiB application budget. File-system caching was uncontrolled. Inputs and outputs were on shared storage. The clock starts immediately before invoking the CLI and ends when the current-version pointer is committed. The external timer also includes returning the benchmark report and exiting the process. Downloading inputs, preparing the terrain network, producing the preceding restart, the extra readback and cleanup are outside both timers.
+
+| Measurement | CH1 | CH2 |
+|---|---:|---:|
+| Invocation to publication, s | 1,650.8 | 7,858.4 |
+| External CLI wall time, s | 1,741.5 | 8,008.6 |
+| Python elapsed time, s | 1,606.0 | 7,810.2 |
+| Validation, s | 148.4 | 288.5 |
+| Decode, s | 81.2 | 124.7 |
+| Downscaling, s | 253.1 | 1,338.0 |
+| Simulation, s | 515.4 | 3,359.2 |
+| Road products, s | 316.5 | 1,424.4 |
+| Weather products, s | 91.1 | 620.1 |
+| Quality, s | 2.2 | 6.5 |
+| Selection, s | 0.5 | 2.1 |
+| Serialization, s | 170.9 | 582.9 |
+| Final integrity pass, s | 9.0 | 14.6 |
+| Other Python time, s | 17.7 | 49.0 |
+| Peak resident memory | 14.13 GB | 37.65 GB |
+| Spatial batches | 115 | 230 |
+| Elapsed time relative to target | 2.75× | 4.37× |
+
+Serialization accounted for the largest measured decrease, from 1,267 to 171 s for CH1 and from 7,650 to 583 s for CH2. Simulation was the slowest stage in both runs. Downscaling took 24 s longer for CH1 and 88 s longer for CH2. Even if writing the fields took no time, these runs would exceed the targets.
+
+### Checks and reproduction
+
+Use the terrain-aware network and the preceding restart for 18 December 2026 at 06 UTC. Keep the original full profile with hourly member output, all four scenarios, a one-minute physics step and a checkpoint. Under `[output]` select a fresh directory and `compression = "zstd"`. Keep the sample and time blocks at 16,384 and 6 for CH1, 8,192 and 24 for CH2. Run the [benchmark commands](#reproduction) with the corresponding model. Use `tools/storage_breakdown.py` on the committed directory to obtain the field subtotals. Those subtotals measure parts of a full run. They exclude the extra provenance a stand-alone export would need.
+
+The input inventory, network, member identifiers, forecast groups, restart contract and final checkpoint digest matched the earlier repeat. Each run published 122 fields over all 1,877,618 road samples. Readback checked the checksum-list digest and the complete restart file. It also compared natural-scenario surface temperature and state for all members over 10,143 road samples in the first two hourly frames, repeated the first frame and read one complete trajectory. Both frame digests matched their earlier counterparts. The comparison did not inspect every output value. Each temporary forecast directory was released after readback. The measurement records and digests remain available.
