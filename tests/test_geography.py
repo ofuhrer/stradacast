@@ -55,6 +55,14 @@ def test_horizon(tmp_path):
         raster.write(grid, 1)
     a, gaps = horizon(np.array([[20, 20, 0]]), [path], np.array([5, 10]), 1)
     assert not gaps[0] and a[0, 0] == pytest.approx(45) and a[0, 12] == 0
+    # A different extent must not move a ray into a neighbouring source pixel.
+    xy = np.array([[20, 19.3, 0], [19.4, 20.2, 0]])
+    together, missing = horizon(xy, [path], np.array([5, 10]), 1)
+    assert not missing.any()
+    np.testing.assert_allclose(together[:, 0], [45, 0])
+    for i, point in enumerate(xy):
+        alone, _ = horizon(point[None], [path], np.array([5, 10]), 1)
+        np.testing.assert_array_equal(alone[0], together[i])
 
 
 def test_points_and_mapping(tmp_path, request_ch1, gribs):

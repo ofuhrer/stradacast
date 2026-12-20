@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Align terrain and surface raster windows to the LV95 pixel grid. Previously, adding a nearby road sample could change which pixel a shadow ray read. Rebuild prepared networks in a fresh directory. The new exposure algorithm invalidates earlier ray caches and changes network identities. Keep existing forecasts and checkpoints with their original network and software revision.
+
 ## 0.1.0rc1 · experimental source candidate
 
 This source candidate retains the [experimental assessment](docs/assessment.md). No binary or registry release has been published. The [compatibility matrix](docs/guide/development.md#compatibility) lists the supported configuration, data and model versions.

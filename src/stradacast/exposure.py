@@ -18,7 +18,7 @@ from .swiss import tiles
 AZIMUTHS = np.arange(0, 360, 15)
 TERRAIN_M = np.geomspace(15, 3000, 70)
 LOCAL_M = np.geomspace(3, 200, 64)
-RAY_VERSION = "lv95-rays-2"
+RAY_VERSION = "lv95-rays-3"
 VERSION = RAY_VERSION + "-portals-2"
 
 
@@ -41,6 +41,9 @@ def horizon(
         paths,
         bounds=bounds,
         res=resolution,
+        # Swiss LV95 rasters use a common pixel lattice. Keep its origin
+        # independent of which other road points share this read window.
+        target_aligned_pixels=True,
         nodata=np.nan,
         dtype="float32",
         indexes=[1],
