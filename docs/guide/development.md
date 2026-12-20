@@ -23,6 +23,8 @@ If dyld reports a misaligned LINKEDIT string pool, check the installed Apple SDK
 export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
 host="$(rustc -vV | sed -n 's/^host: //p')"
 export RUSTFLAGS="-C link-arg=-fuse-ld=$(rustc --print sysroot)/lib/rustlib/$host/bin/gcc-ld/ld64.lld"
+uv sync --locked --reinstall-package stradacast --group docs --group audit
+.venv/bin/stradacast --version
 sh tools/build.sh
 ```
 
@@ -34,9 +36,9 @@ From the repository root run `uv run --locked python -m verification.report .wor
 
 ## Compatibility
 
-The experimental source candidate 0.1.0rc1 uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
+The [1.0.0 software release](release.md) uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
 
-| Component | Candidate and reference preview | Migration from older snapshots |
+| Component | Version 1.0.0 | Migration from older snapshots |
 |---|---|---|
 | Configuration | Integer schema_version 1, also the default | Check included plans separately. To request the former complete output set, choose profile = "full" in the output table. To retain downloaded GRIB files set cache = true in the weather table. |
 | Prepared network | Schema 1, algorithm lv95-rays-3-portals-2 | Run prepare in a fresh directory to rebuild exposure on the aligned LV95 pixel grid. Keep the original geometry with the original forecasts. |
@@ -51,4 +53,4 @@ Opening existing arrays for display does not require restarting the original sim
 
 ### Public interface changes
 
-Use semantic versioning. During 0.x, explain every breaking change and migration in CHANGELOG.md. From 1.0, document the replacement and earliest removal version and call the internal warn_deprecated helper from the old entry point. Emit DeprecationWarning for at least one minor release before removal in a later major version. Run clients with Python's `-Wd` option to display warnings. This candidate retires no public Python entry point.
+Use semantic versioning. During 0.x, explain every breaking change and migration in CHANGELOG.md. From 1.0, document the replacement and earliest removal version and call the internal warn_deprecated helper from the old entry point. Emit DeprecationWarning for at least one minor release before removal in a later major version. Run clients with Python's `-Wd` option to display warnings. Version 1.0.0 retires no public Python entry point.

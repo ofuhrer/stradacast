@@ -11,7 +11,7 @@ import pandas as pd
 from stradacast.exposure import network_manifest
 from stradacast.grib import MODELS
 from stradacast.ogd import checksum
-from stradacast.storage import Result, current
+from stradacast.storage import Result, StorageError, current
 
 from .scores import continuous
 from .smn import asset
@@ -75,25 +75,10 @@ def observations(
 
 
 def verify_files(run: Result) -> dict:
-    meta = run.metadata
-    listing = run.path / "SHA256SUMS"
-    if checksum(listing) != meta["checksums_digest"]:
-        raise ValueError("Invalid checksum list")
-    expected = {
-        p.relative_to(run.path).as_posix() for p in run.path.rglob("*") if p.is_file()
-    } - {"manifest.json", "SHA256SUMS"}
-    for line in listing.read_text().splitlines():
-        digest, key = line.split("  ", 1)
-        if (
-            key not in expected
-            or not (run.path / key).resolve().is_relative_to(run.path.resolve())
-            or checksum(run.path / key) != digest
-        ):
-            raise ValueError(f"Invalid file {key}")
-        expected.remove(key)
-    if expected:
-        raise ValueError("Incomplete file listing")
-    return meta
+    try:
+        return run.verify()
+    except StorageError as exc:
+        raise ValueError("Invalid forecast checksum or manifest") from exc
 
 
 def forecasts(run: Result, network: Path, stations: Path, first: int, last: int):

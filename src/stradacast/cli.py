@@ -14,11 +14,12 @@ from typing import NoReturn
 
 from pydantic import ValidationError
 
+from . import __version__
 from .execution import Forecast
 from .grib import InputError
 from .ogd import AcquisitionError
 from .physics import SimulationError
-from .storage import Result, StorageError, current
+from .storage import Result, StorageError
 
 _SENSITIVE = re.compile(
     r"://|[?&]|signature|authorization|bearer|password|api[_-]?key|token|secret",
@@ -150,10 +151,19 @@ def main(argv: list[str] | None = None) -> int:
     parser = _Parser(
         prog="stradacast", description="Experimental ensemble road weather forecasts"
     )
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {__version__}"
+    )
     commands = parser.add_subparsers(dest="stage", required=True)
     for name in ("prepare", "download", "validate", "forecast", "inspect", "benchmark"):
         cmd = commands.add_parser(name)
         cmd.add_argument("--config", type=Path, required=True)
+        if name == "inspect":
+            cmd.add_argument(
+                "--verify",
+                action="store_true",
+                help="Check the full forecast against its checksum list before returning the manifest",
+            )
         if name == "benchmark":
             cmd.add_argument(
                 "--compute-only",
@@ -187,7 +197,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.stage == "prepare":
             data = {"network": str(fc.prepare())}
         elif args.stage == "inspect":
-            data = Result(current(fc.config.output.path)).metadata
+            published = Result.latest(fc.config.output.path)
+            data = published.verify() if args.verify else published.metadata
         elif args.stage == "validate":
             data = fc.validate(args.model, args.init_time)
         elif args.stage == "download":

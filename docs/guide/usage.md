@@ -25,9 +25,9 @@ Set `--model` to `ch1` or `ch2` and `--init-time` to a published initial time wi
 | validate | Check inventory, mapping and initialization compatibility. Field value checks continue during forecast. |
 | forecast | Run the solver and commit an immutable directory. |
 | benchmark | Run a forecast with timing, peak process RSS, allocated bytes and resolved settings. |
-| inspect | Read the last committed manifest. |
+| inspect | Read the last committed manifest. Add --verify to check the entire published payload first. |
 
-All commands require `--config FILE`. Commands other than prepare and inspect also take the model, time and optional overrides `--hours N`, `--threads N` and `--control` or `--no-control`. A control run requires member products and no probability reductions. Standard output contains JSON and logs go to standard error. Parse failure exits with 2 and run failure with 1. Inspect the error category and correct inputs before retrying. A failed forecast leaves the previous CURRENT pointer intact.
+Use `stradacast --version` to check installation. All subcommands require `--config FILE`. Commands other than prepare and inspect also take the model, time and optional overrides `--hours N`, `--threads N` and `--control` or `--no-control`. A control run requires member products and no probability reductions. Standard output contains JSON and logs go to standard error. Parse failure exits with 2 and run failure with 1. Inspect the error category and correct inputs before retrying. A failed forecast leaves the previous CURRENT pointer intact.
 
 Use `examples/point.toml` for an open-sky point or `examples/rhine.toml` for a cross-border road subset. The latter uses swisstopo terrain and surface rasters. The national vector source alone can require several GB during preparation. For replay, retain all downloaded GRIB streams including grid constants under the configured weather directory, set loader to directory and keep the cycle unchanged. Narrow pattern if duplicate messages occur. OGD assets can expire.
 

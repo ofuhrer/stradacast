@@ -2,6 +2,8 @@
 
 **Decision. Retain experimental status.** No independent road forecast skill estimate is admissible. Software tests establish that specified calculations execute. They cannot show forecast improvements or safety.
 
+**1.0.0 software release.** This earlier assessment still sets the limit on scientific claims. Changes to exposure and optional initialization since that assessment are documented in the [migration guide](guide/release.md). The earlier timings and comparisons apply to the revisions identified below.
+
 ## Candidate and scope
 
 This assessment concerns [0.1.0rc1](https://github.com/ofuhrer/stradacast/commit/a94e047c3be20e0e9a20bf55f7d66cc65c41b815), column-2, forcing and parameter sets 2, classification 1, and the [frozen evaluation protocol](../verification/PROTOCOL.md). The protocol predates the candidate. The [installation and compatibility tests](builds.md) used synthetic road weather. The [national measurements](national.md) used earlier builds and evaluated runtime. The [real-input pilot](builds.md#real-input-regression-check) reproduced the preview forecasts for both systems on 74 road samples. None of these tests supplies independent road outcomes.

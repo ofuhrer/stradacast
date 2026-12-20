@@ -47,7 +47,7 @@ def test_parallel_and_reference_chunks(tmp_path, mode, sizes):
             start += count
         writer.finish(dict(processing_seconds=0, stage_seconds={}))
         checks = root / "SHA256SUMS"
-        assert checksum(checks) == Result(root).metadata["checksums_digest"]
+        assert checksum(checks) == Result(root).verify()["checksums_digest"]
         files = {
             p.relative_to(root).as_posix(): checksum(p)
             for p in root.rglob("*")

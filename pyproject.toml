@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "stradacast"
-version = "0.1.0rc1"
+version = "1.0.0"
 description = "Experimental ensemble road weather forecasts driven by MeteoSwiss ICON-CH"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -29,6 +29,11 @@ dependencies = [
   "fsspec[http]>=2026.9.0",
   "eccodeslib>=2.50.2.38 ; sys_platform == 'linux' or sys_platform == 'darwin'",
 ]
+
+[project.urls]
+Repository = "https://github.com/ofuhrer/stradacast"
+Documentation = "https://github.com/ofuhrer/stradacast/tree/v1.0.0/docs/guide"
+Changelog = "https://github.com/ofuhrer/stradacast/blob/main/CHANGELOG.md"
 
 [project.scripts]
 stradacast = "stradacast.cli:main"

@@ -14,9 +14,10 @@ unset PYTHONPATH
 "$bin/python" - <<'PY'
 from pathlib import Path
 import numpy as np
-from stradacast.storage import current, Result
+from stradacast import Result, __version__
 
-result = Result(current(Path("data/offline-runs")))
+result = Result.latest(Path("data/offline-runs"))
+assert result.verify()["package_version"] == __version__
 with result.open("natural/members") as members, result.open("natural/summaries") as summary:
     t = members.surface_temperature.load()
     assert t.shape == (1, 11, 8) and np.isfinite(t.values).all()

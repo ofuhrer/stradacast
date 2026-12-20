@@ -2,7 +2,7 @@
 
 Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCast runs a Rust pavement model for each ICON-CH1-EPS or ICON-CH2-EPS trajectory. The Python package prepares road geometry, reads one explicit forecast cycle, applies local exposure and elevation corrections and writes arrays for downstream applications.
 
-**Experimental 0.1.0rc1 · source only.** See the [compatibility guide](docs/guide/development.md#compatibility) and [scientific assessment](docs/assessment.md). Independent forecast skill remains unverified. Both national forecasts met their runtime targets once after warm-up. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
+**Version 1.0.0 · public source · experimental forecasts.** The [1.x software contract](docs/guide/release.md) covers the documented Python interface, command line and file readers. See the [compatibility guide](docs/guide/development.md#compatibility) and [scientific assessment](docs/assessment.md). Independent forecast skill remains unverified. Both national forecasts met their runtime targets once after warm-up. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
 
 ## What a frontend receives
 
@@ -22,13 +22,17 @@ If your reader supports Zstandard, set `output.compression = "zstd"`. In [tests 
 
 ## Run a forecast offline
 
-In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required.
+Start with the [tagged source](https://github.com/ofuhrer/stradacast/releases/tag/v1.0.0). There is no PyPI release. In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required. If macOS reports a LINKEDIT error, use the [Apple Silicon build instructions](docs/guide/development.md#apple-silicon-builds).
 
 ```sh
+git clone --branch v1.0.0 --depth 1 https://github.com/ofuhrer/stradacast.git
+cd stradacast
 uv sync --locked
+uv run --locked stradacast --version
 uv run --locked python examples/synthetic.py
 uv run --locked stradacast prepare --config examples/offline.toml
 uv run --locked stradacast forecast --config examples/offline.toml --model ch1 --init-time 2026-01-01T00:00Z
+uv run --locked stradacast inspect --config examples/offline.toml --verify
 ```
 
 This writes eight 15-minute endpoints for one synthetic point and 11 members to a new version under `examples/data/offline-runs`. The first endpoint is 00:15 UTC. Use the Python API to run another forecast from the prepared network.
@@ -41,6 +45,16 @@ fc = Forecast.from_config("examples/offline.toml")
 run = fc.run("icon-ch1-eps", datetime.fromisoformat("2026-01-01T00:00Z"))
 with run.open("natural/members") as road:
     print(road.surface_temperature.isel(sample=0).load())
+```
+
+A separate reader can pin the published run without running the model. Full verification reads the entire forecast once. For large archives do this on ingestion, outside interactive map requests.
+
+```python
+from stradacast import Result
+
+published = Result.latest("examples/data/offline-runs")
+manifest = published.verify()
+print(manifest["network_version"], list(manifest["groups"]))
 ```
 
 ## Use real data

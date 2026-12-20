@@ -10,7 +10,7 @@ import pandas as pd
 from stradacast.config import Config
 from stradacast.exposure import network_manifest
 from stradacast.ogd import checksum
-from stradacast.storage import Result
+from stradacast.storage import Result, StorageError
 
 from .installations import PERIOD, in_service, reviewed_register
 from .roadsurf.paired import reference as paired_reference
@@ -266,7 +266,10 @@ def replay(
     contract = None
     for path in paths:
         run = Result(path)
-        meta = run.metadata
+        try:
+            meta = run.verify()
+        except StorageError as exc:
+            raise ValueError("Run checksum or manifest mismatch") from exc
         key = (
             meta["model"],
             meta["config"]["execution"]["initialization"],
@@ -278,17 +281,6 @@ def replay(
         if contract is not None and contract != key:
             raise ValueError("Runs differ in model, initialization, version or physics")
         contract = key
-        if checksum(path / "SHA256SUMS") != meta["checksums_digest"]:
-            raise ValueError("Damaged digest index")
-        with (path / "SHA256SUMS").open() as digests:
-            for line in digests:
-                expected, relative = line.rstrip("\n").split("  ", 1)
-                item = (path / relative).resolve()
-                if (
-                    not item.is_relative_to(path.resolve())
-                    or checksum(item) != expected
-                ):
-                    raise ValueError("Run checksum mismatch")
         frames.append(
             extract(
                 run,

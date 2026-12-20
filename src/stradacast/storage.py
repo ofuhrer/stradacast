@@ -71,6 +71,17 @@ def current(root: Path) -> Path:
 class Result:
     path: Path
 
+    @classmethod
+    def latest(cls, root: str | Path) -> "Result":
+        """Pin the CURRENT version once, even if a later run is published."""
+        try:
+            path = current(Path(root).absolute())
+        except (OSError, UnicodeError) as exc:
+            raise StorageError(
+                "Cannot read CURRENT. Check the forecast output directory."
+            ) from exc
+        return cls(path)
+
     @property
     def metadata(self) -> dict:
         try:
@@ -84,11 +95,57 @@ class Result:
                 "Incomplete forecast. Open a completed run or rerun the forecast."
             )
         require_versions(data, "forecast", "schema", "classification")
-        if not isinstance(data.get("groups"), dict):
+        groups = data.get("groups")
+        if not isinstance(groups, dict) or any(
+            not name or any(part in ("", ".", "..") for part in name.split("/"))
+            for name in groups
+        ):
             raise StorageError(
                 "Invalid forecast groups. Restore or rerun the forecast."
             )
         return data
+
+    def verify(self) -> dict:
+        """Check the local payload against its manifest and return the metadata.
+
+        This explicit, read-only pass reads every file in the published run.
+        The manifest itself must come from a trusted, immutable source.
+        """
+        try:
+            files = _inventory(self.path)
+            meta = self.metadata
+            groups = meta["groups"]
+            if not groups or any(
+                f"{name}/zarr.json" not in files
+                or not isinstance(fields, dict)
+                or not fields
+                or any(f"{name}/{key}/zarr.json" not in files for key in fields)
+                for name, fields in groups.items()
+            ):
+                raise StorageError("Missing forecast group or variable metadata")
+            listing = self.path / "SHA256SUMS"
+            if checksum(listing) != meta.get("checksums_digest"):
+                raise StorageError("Invalid forecast checksum list")
+            state = None
+            with listing.open(encoding="utf-8") as stream:
+                for line in stream:
+                    digest, _, key = line.removesuffix("\n").partition("  ")
+                    # Only descend into paths enumerated from this run. Removing
+                    # each path also rejects duplicate checksum entries.
+                    if key not in files or checksum(self.path / key) != digest:
+                        raise StorageError("Invalid forecast file or checksum")
+                    files.remove(key)
+                    if key == "state.npy":
+                        state = digest
+            if files:
+                raise StorageError("Unlisted forecast file")
+            if state != meta.get("state_digest"):
+                raise StorageError("Checkpoint checksum differs from manifest")
+            return meta
+        except (OSError, UnicodeError) as exc:
+            raise StorageError(
+                "Cannot read forecast files. Restore or rerun the forecast."
+            ) from exc
 
     def open(self, group: str) -> xr.Dataset:
         """Read lazily. The sample coordinate is the row number in samples.parquet."""
@@ -97,6 +154,27 @@ class Result:
         return xr.open_zarr(
             self.path / group, consolidated=False, mask_and_scale=False, chunks={}
         )
+
+
+def _inventory(root: Path) -> set[str]:
+    """Store one relative name per payload file, never the array contents."""
+
+    def fail(error: OSError) -> None:
+        raise error
+
+    files = set()
+    if root.is_symlink() or not root.is_dir():
+        raise StorageError("Expected a local forecast directory")
+    for folder, dirs, names in os.walk(root, onerror=fail):
+        base = Path(folder)
+        if any((base / d).is_symlink() for d in dirs):
+            raise StorageError("Unexpected link in forecast directory")
+        for name in names:
+            path = base / name
+            if path.is_symlink() or not path.is_file():
+                raise StorageError("Expected regular forecast files")
+            files.add(path.relative_to(root).as_posix())
+    return files - {"manifest.json", "SHA256SUMS"}
 
 
 @contextmanager

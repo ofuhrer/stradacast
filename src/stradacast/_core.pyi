@@ -1,5 +1,6 @@
 import numpy as np
 
+PACKAGE_VERSION: str
 MODEL_VERSION: str
 STATE_VERSION: int
 
