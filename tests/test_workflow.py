@@ -112,12 +112,15 @@ def test_unfinished_state(tmp_path):
         Result(Path(tmp_path)).open("members")
 
 
-def test_history_equivalence(tmp_path, request_ch1, monkeypatch):
+@pytest.mark.parametrize("profile", ["ground", "damped"])
+def test_history_equivalence(tmp_path, request_ch1, monkeypatch, profile):
     from stradacast import _core
     from stradacast.grib import GRID
 
     r = replace(request_ch1, hours=1)
     file, raw = case(tmp_path, r)
+    with file.open("a") as stream:
+        stream.write(f'\n[physics]\ncold_profile = "{profile}"\n')
     fc = Forecast.from_config(file)
     fc.prepare()
     initial = fc.run(r.model, r.cycle)
@@ -134,6 +137,17 @@ def test_history_equivalence(tmp_path, request_ch1, monkeypatch):
         file, execution=dict(initialization="restart", restart=initial.path)
     )
     assert initial.metadata["restart_contract"]["engine"] == _core.MODEL_VERSION
+    assert initial.metadata["config"]["physics"]["cold_profile"] == profile
+    # Existing default checkpoints predate this option.
+    physics = initial.metadata["restart_contract"]["physics"]
+    assert ("cold_profile" in physics) == (profile == "damped")
+    changed = Forecast.from_config(
+        file,
+        physics=dict(cold_profile="damped" if profile == "ground" else "ground"),
+        execution=dict(initialization="restart", restart=initial.path),
+    )
+    with pytest.raises(StorageError, match="Incompatible restart"):
+        changed.validate(later.model, later.cycle)
     with monkeypatch.context() as patch:
         patch.setattr(resumed.model, "version", "test-no-traffic-heat")
         with pytest.raises(StorageError, match="Incompatible restart"):

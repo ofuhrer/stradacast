@@ -132,6 +132,7 @@ class Physics(Settings):
         return value
 
     mode: Literal["standard", "advanced"] = "standard"
+    cold_profile: Literal["ground", "damped"] = "ground"
     material: Literal["asphalt", "heavy_asphalt", "concrete", "deck"] = "asphalt"
     step_seconds: int = Field(60, ge=1, le=60, strict=True)
     actions: tuple[Action, ...] = ()

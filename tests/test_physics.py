@@ -64,6 +64,37 @@ def test_uniform_equilibrium(temp):
     assert ds.energy_error.max() < 1e-5
 
 
+@pytest.mark.parametrize("ground,air", [(-9.0, 3.0), (28.0, 15.0), (0.0, 0.0)])
+def test_damped_column(ground, air):
+    f, p = setup(air, ground_temperature=ground)
+    f.ground_temperature.values[:, 1, :] += 2
+    cfg = Physics(cold_profile="damped", material="heavy_asphalt")
+    model = ColumnModel(cfg)
+    state = model.initial_state(f, p)
+    reference = cold_start(f)
+    np.testing.assert_array_equal(state[..., 0], reference[..., 0])
+    np.testing.assert_array_equal(state[..., 4:], reference[..., 4:])
+    for row, mat in enumerate([cfg.heavy_asphalt, cfg.deck]):
+        for layer in range(1, 4):
+            distance = 0.0
+            for j in range(layer + 1):
+                depth = np.sqrt(
+                    mat.conductivity[j] * 86400 / (mat.heat_capacity[j] * np.pi)
+                )
+                distance += mat.thickness_m[j] / depth * (0.5 if j in (0, layer) else 1)
+            expected = air + (reference[row, :, 0] - air) * np.exp(-distance)
+            np.testing.assert_allclose(state[row, :, layer], expected)
+    with pytest.raises(ValueError, match="order"):
+        model.initial_state(f, p.iloc[::-1])
+    ds, end = solve(f, p, cfg)
+    assert float(abs(ds.energy_error).max()) < 1e-5
+    original = cfg.model_copy(update={"cold_profile": "ground"})
+    np.testing.assert_array_equal(end, solve(f, p, original, state=state)[1])
+    np.testing.assert_array_equal(
+        solve(f, p, original, state=reference)[1], solve(f, p, cfg, state=reference)[1]
+    )
+
+
 def test_freeze_melt():
     f, p = setup(-8.0, rain=0.1)
     s = cold_start(f)

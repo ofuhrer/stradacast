@@ -116,7 +116,7 @@ def schedule(
 
 
 def cold_start(forcing: xr.Dataset) -> np.ndarray:
-    """Dry, salt-free equal-depth profile initialized from local ICON T_G."""
+    """Dry, salt-free isothermal profile initialized from local ICON T_G."""
     t = forcing.ground_temperature.values[..., 0]
     x = np.zeros((*t.shape, len(STATE)))
     x[..., :4] = t[..., None]
@@ -124,11 +124,37 @@ def cold_start(forcing: xr.Dataset) -> np.ndarray:
     return x
 
 
+def _attenuation(material: Material) -> np.ndarray:
+    """Decay of a daily temperature wave between the first and deeper centres."""
+    diffusivity = np.asarray(material.conductivity) / material.heat_capacity
+    depth = np.sqrt(diffusivity * (86400.0 / np.pi))
+    scaled = np.asarray(material.thickness_m) / depth
+    return np.exp(-np.cumsum(0.5 * (scaled[:-1] + scaled[1:])))
+
+
 class ColumnModel:
     version = _core.MODEL_VERSION
 
     def __init__(self, physics: Physics):
         self.cfg = physics
+
+    def initial_state(self, forcing: xr.Dataset, points: gp.GeoDataFrame) -> np.ndarray:
+        """Construct the configured dry profile once, at the first cycle only."""
+        if not np.array_equal(forcing["sample"].values, points.sample_id):
+            raise ValueError("Forcing and sample order differ")
+        state = cold_start(forcing)
+        if self.cfg.cold_profile == "damped":
+            # Air is a proxy for the background, not an observed deep temperature.
+            # Keep the skin, upper pavement and all stores exactly as initialized.
+            deck = points.structure.to_numpy() == "bridge"
+            weights = np.where(
+                deck[:, None],
+                _attenuation(self.cfg.deck),
+                _attenuation(getattr(self.cfg, self.cfg.material)),
+            )
+            air = forcing.air_temperature.values[..., 0, None]
+            state[..., 1:4] = air + (state[..., :1] - air) * weights[:, None, :]
+        return state
 
     def simulate(
         self,
@@ -285,7 +311,7 @@ class _ColumnBatch:
         forcing = self.forcing
         n, m, h = (forcing.sizes[d] for d in ("sample", "member", "hour"))
         state = (
-            cold_start(forcing)
+            self.model.initial_state(forcing, self.points)
             if initial is None
             else np.array(initial, dtype=float, order="C", copy=True)
         )

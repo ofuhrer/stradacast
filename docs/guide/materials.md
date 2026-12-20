@@ -15,6 +15,19 @@ All layers have volumetric heat capacity 2,000,000 J/(m³ K). All profiles start
 
 These numerical choices are StradaCast experimental assumptions. The [asphalt study discussed in the project review](https://doi.org/10.1016/j.conbuildmat.2019.05.091) informed the range considered for conductivity and capacity. The precise defaults come from the project. A thin upper cell resolves rapid changes. Thicker lower cells increase thermal storage at modest numerical cost. Heavy asphalt increases storage and upper-layer conductance. The concrete case isolates brighter and more conductive upper material. The deck represents a 20 cm suspended slab with asphalt surfacing. Its lower face exchanges heat with forecast air. Shared heat capacity, emissivity, roughness and retention keep comparisons interpretable in the absence of a construction survey. None of these choices has been calibrated against Swiss road measurements.
 
+## Initial pavement temperature
+
+The default `physics.cold_profile = "ground"` initializes all four layers and the skin from the local +1 hour ICON ground temperature. Both cold profiles start dry and salt free. To test a depth-dependent initial state, add this option to your physics settings.
+
+```toml
+[physics]
+cold_profile = "damped"
+```
+
+The experimental profile keeps the original skin and first layer. For each deeper layer it damps the contrast between local ground and 2 m air temperatures. The 24-hour diffusion length in each material is `sqrt(86400 * conductivity / (pi * heat_capacity))` metres. Following the path from the first layer centre to the target centre, divide the distance in each material by its diffusion length and sum the results to get `s`. The initial temperature is `air + (ground - air) * exp(-s)`. Bridges use deck coefficients.
+
+This approximation uses the envelope of a daily heat wave. It omits phase lag and uses air as an uncertain proxy for background temperature. It can cool a daytime start or warm a nighttime start. It cannot recover earlier rain, snow, salt or subsurface history. Spin-up uses the selected profile only at the start of the earliest cycle. A restart reads the complete stored state and requires matching settings. Use `ColumnModel.initial_state(forcing, points)` to inspect the selected profile.
+
 ## Overriding parameters
 
 A TOML table or a Python dictionary replaces only the supplied fields of its named profile. Supply complete arrays of four values when changing a layer property. Passing a constructed Material object supplies every field. For example, the following overrides preserve the deck thicknesses and concrete albedo.

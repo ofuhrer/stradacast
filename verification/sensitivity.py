@@ -69,7 +69,7 @@ def experiment(config: Config, run: Result, block: int = 64) -> dict:
             native = cycle.read(region)
             cells = cycle.mapping[region]
             forcing = downscale(native, sites, cells)
-            initial = cold_start(forcing)
+            initial = ColumnModel(config.physics).initial_state(forcing, sites)
 
             def solve(
                 inputs=forcing,

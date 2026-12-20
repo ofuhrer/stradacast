@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add an opt-in damped cold profile and a small-batch Python experiment for local shading along road intervals. The default profile, stored weather members and existing ground-profile restart contracts are unchanged.
 - Align terrain and surface raster windows to the LV95 pixel grid. Previously, adding a nearby road sample could change which pixel a shadow ray read. Rebuild prepared networks in a fresh directory. The new exposure algorithm invalidates earlier ray caches and changes network identities. Keep existing forecasts and checkpoints with their original network and software revision.
 
 ## 0.1.0rc1 · experimental source candidate

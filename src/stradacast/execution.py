@@ -166,6 +166,10 @@ def _cycles(req: Request, config: Config) -> list[Request]:
 
 
 def _compatibility(cfg: Config, last: Cycle, network: str, model: Model) -> dict:
+    physics = cfg.physics.model_dump(mode="json")
+    # Preserve the exact restart contract of existing isothermal cold starts.
+    if cfg.physics.cold_profile == "ground":
+        physics.pop("cold_profile")
     return dict(
         version=1,
         network=network,
@@ -174,7 +178,7 @@ def _compatibility(cfg: Config, last: Cycle, network: str, model: Model) -> dict
         mapping=hashlib.sha256(last.mapping.tobytes()).hexdigest(),
         engine=model.version,
         forcing_version=2,
-        physics=cfg.physics.model_dump(mode="json"),
+        physics=physics,
         scenarios=list(cfg.execution.scenarios),
         members=list(last.request.members),
         fields=list(STATE),

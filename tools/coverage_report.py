@@ -13,6 +13,7 @@ science = {
     "forcing.py",
     "subset.py",
     "exposure.py",
+    "experimental.py",
     "column.rs",
     "processes.rs",
     "lib.rs",

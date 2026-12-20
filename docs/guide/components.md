@@ -114,3 +114,46 @@ Inventory keys identify field, lead and native member. Grid metadata is shared. 
 
 ```{autofunction} stradacast.products.event_products
 ```
+
+## Experimental exposure along a road interval
+
+A road midpoint can be shaded even when much of the interval has direct sun. The Python component below runs a separate column at each exposure position. Its input is a small batch of supported road intervals and their original 3D lines in LV95. Use a road configuration with surface raster access. The single-point offline example above has no road intervals.
+
+```python
+from stradacast.experimental import interval_forecast, interval_horizons
+from stradacast.geography import select_roads
+
+# cfg, request and sites come from the same prepared road run.
+points = sites.loc[sites.supported].iloc[:16].reset_index(drop=True)
+roads = select_roads(cfg.geography, cfg.cache)
+horizons = interval_horizons(points, roads, cfg.cache, positions=21)
+with inputs(request, cfg.weather) as inventory:
+    cells = grid_map(points, inventory, cfg.cache)
+    native = normalized(request, inventory, np.unique(cells))
+
+trial = interval_forecast(
+    native,
+    points,
+    cells,
+    horizons,
+    physics=cfg.physics.model_copy(update={"cold_profile": "damped"}),
+)
+print(trial.temperature_mean, trial.subzero_fraction)
+```
+
+Use an odd number of equally weighted positions including both endpoints and the midpoint. The position coordinate is distance along the interval divided by interval length. Keep the original 3D line when clipping. The horizon table includes source digests and rejects incomplete coverage. Save the table with its network version and input inventory for reproducibility. For externally prepared tables supply the same sample order, position fractions, azimuths from 0 to 345 degrees in 15 degree steps and `units="degree"`.
+
+The cold-start experiment varies direct shadows and sky view while holding weather, midpoint elevation, traffic class and material fixed. Keep batches small. Each position costs another model integration. This component returns an in-memory dataset and does not write a forecast or checkpoint.
+
+- `pavement_temperature` retains the sample, original ICON member, time and position axes. Select the centre position to inspect the matching midpoint run.
+- `temperature_mean` and `subzero_fraction` reduce both member and position with equal weights. The latter is the fraction below 0 °C under a uniform discrete location assumption. It does not predict ice or represent a calibrated probability for a known spot.
+- `weather_variance` is the population variance of the member means over positions. `exposure_variance` is the mean within-member variance over positions. Their sum gives the total variance. Multiple positions share the same weather member and cannot be counted as independent forecasts.
+
+```{automethod} stradacast.physics.ColumnModel.initial_state
+```
+
+```{autofunction} stradacast.experimental.interval_horizons
+```
+
+```{autofunction} stradacast.experimental.interval_forecast
+```
