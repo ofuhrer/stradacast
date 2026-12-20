@@ -9,6 +9,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictInt,
     ValidationInfo,
     field_validator,
     model_validator,
@@ -72,10 +73,13 @@ class Weather(Settings):
     loader: Literal["ogd", "directory"] = "ogd"
     path: Path = Path("weather")
     pattern: str = "**/*"
+    synthetic: bool = Field(False, strict=True)
     cache: bool | Literal["cells"] = False
 
     @model_validator(mode="after")
     def check_cell_cache(self) -> Self:
+        if self.synthetic and self.loader != "directory":
+            raise ValueError("Synthetic weather requires the directory loader")
         if self.cache == "cells" and self.loader != "ogd":
             raise ValueError("The cells cache requires the built-in OGD loader")
         return self
@@ -190,7 +194,7 @@ class Output(Settings):
     path: Path = Path("forecasts")
     interval_minutes: Literal[10, 15, 30, 60] = 60
     products: Literal["members", "summaries", "both"] = "members"
-    members: tuple[int, ...] | None = None
+    members: tuple[StrictInt, ...] | None = None
     variables: tuple[str, ...] | None = None
     statistics: tuple[Literal["mean", "std", "min", "max", "median"], ...] = (
         "mean",

@@ -242,3 +242,53 @@ def test_sequential_intervals_check_aggregation_even_with_previous_values(
     inventory[first] = replace(inventory[first], start=1)
     with pytest.raises(InputError, match="Inconsistent aggregation"):
         interval(inventory, "TOT_PREC", 2, 0, _previous=previous)
+
+
+def rewrite_grib(message, **changes):
+    import eccodes as ec
+
+    handle = ec.codes_new_from_message(message)
+    try:
+        for k, v in changes.items():
+            ec.codes_set(handle, k, v)
+        return ec.codes_get_message(handle)
+    finally:
+        ec.codes_release(handle)
+
+
+def test_static_inventory_and_exact_cycle(request_ch1, tmp_path):
+    from stradacast.grib import scan
+
+    f = tmp_path / "constant"
+    for msg in [
+        encode("CLAT", 2, 0),
+        encode("CLON", 0, 3),
+        rewrite_grib(encode("T_2M", 1, 0), second=30),
+    ]:
+        f.write_bytes(msg)
+        with pytest.raises(InputError, match="static|time support"):
+            list(scan(request_ch1, f))
+    f.write_bytes(
+        rewrite_grib(
+            encode("CLAT", 0, 0), dataDate=20250101, indicatorOfUnitOfTimeRange=0
+        )
+    )
+    assert [key for key, _ in scan(request_ch1, f)] == [("CLAT", 0, 0)]
+
+
+def test_history_duplicate_grid(request_ch1, tmp_path, gribs):
+    earlier = tmp_path / "earlier.grib2"
+    earlier.write_bytes(encode("CLAT", 0, 0) + encode("T_2M", 1, 0, hour=6))
+    assert index(request_ch1, [earlier, gribs])["CLAT", 0, 0].path == earlier
+    for msg in [encode("CLAT", 0, 0, grid="b" * 32), encode("T_2M", 1, 0)]:
+        earlier.write_bytes(msg)
+        with pytest.raises(InputError, match="Duplicate"):
+            index(request_ch1, [earlier, gribs])
+
+
+@pytest.mark.parametrize("bad", [True, False, "1", 1.0])
+def test_member_ids_require_integers(bad):
+    from stradacast.config import Output
+
+    with pytest.raises(ValueError):
+        Output.model_validate(dict(members=[bad]))

@@ -6,7 +6,9 @@ First stable [software interface](docs/guide/release.md). Forecasts remain exper
 
 - Pin a published run with Result.latest and check the full local payload with Result.verify or stradacast inspect --verify. Existing reads remain lazy. Verification now uses the same file checks across the CLI, public client and offline replay.
 - Export Result, StorageError and __version__ alongside Forecast. Check the Python and native versions at import and print the installed version with stradacast --version.
-- For users of public revision 2c19a34, rebuild both components together. Configuration, forecast and restart contracts remain compatible. For older 0.1.0rc1 snapshots, check the exposure migration below.
+- For users of public revision 2c19a34, rebuild both components together. Point and unrestricted network workflows retain their contracts. Rebuild area selections and projected weather caches before reusing them. Checkpoint reuse requires the matching network.
+- Correct clipped samples near the seam of a closed road. Area selection version -clip-2 prevents reuse of earlier clipped networks. Reject invalid static GRIB messages, sub-minute reference times and non-integer output member IDs. Identical grid constants from separate cycle files are allowed. Projected caches use version 2.
+- Record the configured weather origin and actual network attribution. The synthetic tutorial declares its input explicitly. For older 0.1.0rc1 snapshots, check the exposure migration below.
 
 - Add an opt-in damped cold profile and a small-batch Python experiment for local shading along road intervals. The default profile, stored weather members and existing ground-profile restart contracts are unchanged.
 - Align terrain and surface raster windows to the LV95 pixel grid. Previously, adding a nearby road sample could change which pixel a shadow ray read. Rebuild prepared networks in a fresh directory. The new exposure algorithm invalidates earlier ray caches and changes network identities. Keep existing forecasts and checkpoints with their original network and software revision.

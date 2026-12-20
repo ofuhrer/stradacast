@@ -67,6 +67,7 @@ def test_replay(tmp_path):
     )
     network = fc.prepare()
     run = fc.run("ch1", START)
+    assert run.metadata["source"] == "Synthetic GRIB / User points"
     contrasts = experiment(fc.config, run)
     assert contrasts["reference"]["sample_times"] == 8
     assert (

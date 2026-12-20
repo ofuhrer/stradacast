@@ -551,7 +551,7 @@ class Forecast:
     def _validated(
         self, request: Request
     ) -> Generator[
-        tuple[gp.GeoDataFrame, list[Cycle], dict, np.ndarray | None], None, None
+        tuple[gp.GeoDataFrame, list[Cycle], dict, np.ndarray | None, str], None, None
     ]:
         cfg = self.config
         network = current(cfg.geography.network)
@@ -603,7 +603,7 @@ class Forecast:
                 cycles.append(Cycle(r, inventory, mapping))
             key = _compatibility(cfg, cycles[-1], network.name, self.model)
             prior = _restart(cfg, key, request.cycle)
-            yield points, cycles, key, prior
+            yield points, cycles, key, prior, info["attribution"]
 
     def _resource_report(self, resources: Resources) -> dict:
         return dict(
@@ -622,6 +622,7 @@ class Forecast:
             points,
             cycles,
             key,
+            _,
             _,
         ):
             resources = Resources.plan(
@@ -661,7 +662,7 @@ class Forecast:
         root = cfg.output.path
         identifier = new_id()
         LOG.info("validating model=%s cycle=%s", r.model, r.cycle.isoformat())
-        with self._validated(r) as (points, cycles, key, restart):
+        with self._validated(r) as (points, cycles, key, restart, attribution):
             assets = sorted(
                 {
                     message.path
@@ -804,6 +805,14 @@ class Forecast:
                     )
                 assert stage is not None
                 end = r.cycle + timedelta(hours=r.hours)
+                if self.loader is not None:
+                    weather_source = "Custom weather loader"
+                elif cfg.weather.synthetic:
+                    weather_source = "Synthetic GRIB"
+                elif cfg.weather.loader == "directory":
+                    weather_source = "User-supplied GRIB"
+                else:
+                    weather_source = "MeteoSwiss ICON-CH open data"
                 writer.finish(
                     dict(
                         id=identifier,
@@ -882,7 +891,7 @@ class Forecast:
                         condition_bits=FLAGS,
                         process_bits=PROCESSES,
                         derived_subhourly=cfg.output.interval_minutes < 60,
-                        source="MeteoSwiss ICON-CH and swisstopo",
+                        source=f"{weather_source} / {attribution}",
                         validation_seconds=checked - tic,
                         resources=self._resource_report(resources),
                         stage_seconds=times,

@@ -177,11 +177,24 @@ def _message(g: int, path: Path, request: Request) -> tuple[Key, Message] | None
     if field is None:
         return None
     if field in GRID or field.startswith("HHL:"):
+        # Static files are published independently of the requested cycle.
+        # Both zero minutes and zero hours occur in valid GRIB streams.
+        if (
+            num("startStep") != 0
+            or num("endStep") != 0
+            or ec.codes_get(g, "stepType") != "instant"
+            or (
+                ec.codes_is_defined(g, "perturbationNumber")
+                and num("perturbationNumber") != 0
+            )
+        ):
+            raise InputError(f"Expected a static, unperturbed {field} at lead zero")
         start = lead = member = 0
     else:
-        if (num("dataDate"), num("dataTime")) != (
+        if (num("dataDate"), num("hour"), num("minute")) != (
             int(request.cycle.strftime("%Y%m%d")),
-            int(request.cycle.strftime("%H%M")),
+            request.cycle.hour,
+            0,
         ):
             return None
         start, lead = num("startStep"), num("endStep")
@@ -207,7 +220,8 @@ def _message(g: int, path: Path, request: Request) -> tuple[Key, Message] | None
             else (lead,)
         )
         if (
-            ec.codes_get(g, "stepType") != expected
+            num("second") != 0
+            or ec.codes_get(g, "stepType") != expected
             or start not in bounds
             or num("stepUnits") != 1
             or member not in request.members
@@ -283,7 +297,24 @@ def _scan(
 
 
 def index(request: Request, paths: Iterable[Path]) -> dict[Key, Message]:
-    return checked(request, (item for path in paths for item in scan(request, path)))
+    def unique_constants() -> Iterator[tuple[Key, Message]]:
+        seen: dict[Key, Message] = {}
+        for path in paths:
+            for key, message in scan(request, path):
+                if key[0] in GRID or key[0].startswith("HHL:"):
+                    first = seen.setdefault(key, message)
+                    if first.path != message.path:
+                        # Full caches can contain one copy per history cycle.
+                        # Only identical static GRIB bytes may be shared.
+                        with (
+                            _handle(first.path, first.offset) as a,
+                            _handle(path, message.offset) as b,
+                        ):
+                            if ec.codes_get_message(a) == ec.codes_get_message(b):
+                                continue
+                yield key, message
+
+    return checked(request, unique_constants())
 
 
 def checked(

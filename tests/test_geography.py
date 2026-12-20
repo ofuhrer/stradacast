@@ -180,3 +180,40 @@ def test_portal_survives_road_filters(tmp_path, monkeypatch):
     )
     assert list(selected.road_id) == ["approach"]
     assert list(p.sort_values("distance_m").portal) == [False, True]
+
+
+@pytest.mark.parametrize("height", [3, 6])
+def test_clipped_closed_line(tmp_path, monkeypatch, height):
+    from stradacast import geography
+    from stradacast.exposure import VERSION, _algorithm
+
+    roads = gp.GeoDataFrame(
+        dict(
+            UUID=["ring"],
+            OBJEKTART=["8m Strasse"],
+            BELAGSART=["Hart"],
+            BEFAHRBARK=["Wahr"],
+            KUNSTBAUTE=["Keine"],
+        ),
+        geometry=[
+            sh.LineString(
+                [(0, 0, 500), (10, 0, 500), (10, 10, 510), (0, 10, 510), (0, 0, 500)]
+            )
+        ],
+        crs=2056,
+    )
+    (tmp_path / "index.json").write_text('[{"bbox":[0,0,10,10]}]')
+    monkeypatch.setattr(geography, "compact_roads", lambda cache: tmp_path)
+    monkeypatch.setattr(geography, "_partition", lambda *args: roads)
+    monkeypatch.setattr(
+        geography, "_selection", lambda *args: sh.box(-1, -1, 3, height)
+    )
+    selected = geography.select_roads(Geography(), tmp_path)
+    assert sorted(selected.offset_m) == [0, 40 - height]
+    pts = sample(selected).sort_values("distance_m")
+    assert pts.sample_id.is_unique
+    np.testing.assert_allclose(pts.geometry.x, [1.5, 0])
+    np.testing.assert_allclose(pts.geometry.y, [0, height / 2])
+    np.testing.assert_allclose(pts.elevation, [500, 500 + height / 2])
+    np.testing.assert_allclose(pts.bearing, [90, 180])
+    assert _algorithm({"bbox": [0, 1, 2, 3]}) != VERSION == _algorithm({"points": [{}]})

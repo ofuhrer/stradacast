@@ -163,10 +163,15 @@ def _selection_with_tunnels(
         parts, owners = parts[good], owners[good]
         lines = source[owners]
         frame = frame.iloc[owners].copy().reset_index(drop=True)
-        a = sh.line_locate_point(lines, sh.get_point(parts, 0))
-        b = sh.line_locate_point(lines, sh.get_point(parts, -1))
-        offset = np.minimum(a, b)
-        offset = np.where(np.isclose(sh.length(parts), sh.length(lines)), 0, offset)
+        # At a closed line's seam both ends project to source distance
+        # zero. An interior midpoint works in either clipping orientation.
+        half = sh.length(parts) * 0.5
+        midpoint = sh.line_interpolate_point(parts, half)
+        offset = np.clip(
+            sh.line_locate_point(lines, midpoint) - half,
+            0,
+            np.maximum(sh.length(lines) - 2 * half, 0),
+        )
         frame["offset_m"] = offset
         frame["source_geometry"] = lines
         frame.geometry = parts

@@ -115,6 +115,14 @@ def exposure(
     return gp.GeoDataFrame(result), sources
 
 
+def _algorithm(selection: dict) -> str:
+    clipped = any(
+        selection.get(k)
+        for k in ("bbox", "polygon_digest", "cantons", "municipalities")
+    )
+    return VERSION + "-clip-2" if clipped else VERSION
+
+
 def network_manifest(path: Path) -> dict:
     info = json.loads((path / "network.json").read_text())
     if (
@@ -127,7 +135,8 @@ def network_manifest(path: Path) -> dict:
         )
     identity = {k: v for k, v in info.items() if k not in ("version", "checksums")}
     if (
-        info.get("algorithm") != VERSION
+        not isinstance(info.get("selection"), dict)
+        or info.get("algorithm") != _algorithm(info["selection"])
         or info.get("version") != path.name
         or hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         != path.name
@@ -157,7 +166,7 @@ def prepare(cfg: Geography, cache: Path) -> Path:
         sources[boundary.name] = checksum(boundary)
     metadata = {
         "schema": 1,
-        "algorithm": VERSION,
+        "algorithm": _algorithm(selection),
         "points": len(points),
         "selection": selection,
         "sources": sources,

@@ -57,7 +57,7 @@ class Projection:
 def _identity(request: Request, network: str) -> dict:
     # Bump this format if native grid selection or message interpretation changes.
     return dict(
-        version=1,
+        version=2,
         mapping="land-v1",
         network=network,
         model=request.model,

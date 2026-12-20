@@ -41,7 +41,7 @@ The [1.0.0 software release](release.md) uses the contracts below. Earlier devel
 | Component | Version 1.0.0 | Migration from older snapshots |
 |---|---|---|
 | Configuration | Integer schema_version 1, also the default | Check included plans separately. To request the former complete output set, choose profile = "full" in the output table. To retain downloaded GRIB files set cache = true in the weather table. |
-| Prepared network | Schema 1, algorithm lv95-rays-3-portals-2 | Run prepare in a fresh directory to rebuild exposure on the aligned LV95 pixel grid. Keep the original geometry with the original forecasts. |
+| Prepared network | Schema 1, algorithm lv95-rays-3-portals-2 with suffix -clip-2 for area selections | Run prepare in a fresh directory to rebuild exposure on the aligned LV95 pixel grid. Keep the original geometry with the original forecasts. |
 | Forecast and array layout | Forecast 1, schema 1, Zarr v3 | Open with Result and use the manifest to find available groups and variables. To add missing fields rerun with the selected output profile. |
 | Classification | 1 | Retain the versioned meanings of the original codes. A reader that does not recognize a classification refuses to interpret it. |
 | Physical model | column-2 | Partial freezing and melting of fresh water stay at exactly 0 °C. Recompute column-1 checkpoints to avoid changes at strict thresholds. |

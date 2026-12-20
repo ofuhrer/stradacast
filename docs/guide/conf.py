@@ -7,6 +7,7 @@ from stradacast.config import Config
 
 project = "StradaCast"
 extensions = ["myst_parser", "sphinx.ext.autodoc"]
+myst_heading_anchors = 3
 root_doc = "index"
 html_theme = "alabaster"
 autodoc_typehints = "description"

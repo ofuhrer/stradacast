@@ -35,3 +35,6 @@ jobs:
       - run: uv venv .work/wheel --python 3.12
       - run: uv pip install --python .work/wheel/bin/python dist/*.whl
       - run: sh tools/smoke.sh .work/wheel/bin
+      - run: uv venv .work/sdist --python 3.12
+      - run: uv pip install --python .work/sdist/bin/python dist/*.tar.gz
+      - run: sh tools/smoke.sh .work/sdist/bin
