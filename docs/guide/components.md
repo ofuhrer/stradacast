@@ -149,6 +149,19 @@ The cold-start experiment varies direct shadows and sky view while holding weath
 - `temperature_mean` and `subzero_fraction` reduce both member and position with equal weights. The latter is the fraction below 0 °C under a uniform discrete location assumption. It does not predict ice or represent a calibrated probability for a known spot.
 - `weather_variance` is the population variance of the member means over positions. `exposure_variance` is the mean within-member variance over positions. Their sum gives the total variance. Multiple positions share the same weather member and cannot be counted as independent forecasts.
 
+### Thermal sensitivity
+
+Pass `thermal_sensitivity=True` to `interval_forecast` above to run four columns per position. Two additional coordinates identify the assumptions.
+
+- `profile` includes the configured cold profile and `"air"`. The latter starts the entire dry column and skin at the first local air temperature. It tests how much the forecast depends on the initial ground temperature.
+- `mixing_speed` takes values 0 and 3 m/s. At each forcing knot the second alternative uses the square root of wind speed squared plus 9 m²/s² in the column exchange calculation. This imposed stirring affects both sensible heat and vapour transfer. The scale is a sensitivity assumption. It represents neither a measured wind nor a particular traffic level.
+
+For the example above, `trial.pavement_temperature.sel(profile="damped", mixing_speed=0)` recovers the original experiment when the option is enabled. Keep traffic scenarios separate. To inspect the effect of either assumption, compare slices at identical member, time and position.
+
+The summary uses equal discrete weights over members, profiles, mixing speeds and positions. Variance is partitioned in that order. Weather variance measures differences between member means. Within each member, profile variance compares averages over stirring and exposure. Mixing variance compares position averages within each member and profile. Exposure variance measures the remaining differences between positions. The four variance fields sum to total population variance in K². Changing the order can move interaction effects between components.
+
+The resulting subzero fraction describes sensitivity under those weights. It is uncalibrated. These additional trajectories do not increase the weather ensemble size. They may narrow or widen the distribution. The option is off by default and applies only to the experimental Python function.
+
 ```{automethod} stradacast.physics.ColumnModel.initial_state
 ```
 

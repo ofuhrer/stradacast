@@ -14,7 +14,7 @@ from .config import SCENARIOS, Physics, Scenario
 from .downscaling import downscale
 from .exposure import AZIMUTHS, RAY_VERSION, exposure
 from .geography import LV95
-from .physics import ColumnModel
+from .physics import ColumnModel, cold_start
 
 _COLUMNS = [f"horizon_{d:03}" for d in AZIMUTHS]
 
@@ -119,8 +119,16 @@ def interval_forecast(
     scenario: Scenario = "natural",
     minutes: int = 60,
     threads: int = 1,
+    thermal_sensitivity: bool = False,
 ) -> xr.Dataset:
-    """Cold-start pavement temperatures, keeping location distinct from weather."""
+    """Cold-start pavement temperatures, keeping location distinct from weather.
+
+    With thermal_sensitivity=True, cross the configured and air-based dry
+    starts with two exchange assumptions. Each combination uses the same
+    weather trajectories and scenario. Summary fields use equal weights.
+    """
+    if type(thermal_sensitivity) is not bool:
+        raise ValueError("thermal_sensitivity must be a boolean")
     _validate(points)
     n = horizons.sizes.get("position", 0)
     if (
@@ -150,6 +158,15 @@ def interval_forecast(
     # Keep the original weather, geography and material fixed. Copy the
     # pavement field so the full solver outputs can be released each iteration.
     angles_by_position = np.asarray(horizons.values)
+    metadata = {}
+
+    def solve(
+        x: xr.Dataset, local: gp.GeoDataFrame, initial: np.ndarray | None
+    ) -> xr.DataArray:
+        output, _ = model.simulate(x, local, scenario, initial, minutes, threads)
+        metadata.update(output.attrs)
+        return output.pavement_temperature.copy(deep=True)
+
     runs = []
     for j in range(n):
         local = points.copy()
@@ -157,28 +174,67 @@ def interval_forecast(
         local[_COLUMNS] = angles
         local["sky_view"] = np.mean(np.cos(np.radians(angles)) ** 2, axis=1)
         forcing = downscale(native, local, cells)
-        output, _ = model.simulate(forcing, local, scenario, None, minutes, threads)
-        runs.append(output.pavement_temperature.copy(deep=True))
+
+        if not thermal_sensitivity:
+            runs.append(solve(forcing, local, None))
+            continue
+
+        # Change only the speed used for turbulent transfer. Keep the
+        # atmospheric trajectory and the original wind components intact.
+        speeds = xr.IndexVariable("mixing_speed", [0.0, 3.0], attrs={"units": "m s-1"})
+        stirred = forcing.assign(wind_speed=np.hypot(forcing.wind_speed, 3.0))
+        air = cold_start(forcing.assign(ground_temperature=forcing.air_temperature))
+        profiles = xr.IndexVariable("profile", [physics.cold_profile, "air"])
+        runs.append(
+            xr.concat(
+                [
+                    xr.concat(
+                        [solve(forcing, local, state), solve(stirred, local, state)],
+                        dim=speeds,
+                        join="exact",
+                    )
+                    for state in (None, air)
+                ],
+                dim=profiles,
+                join="exact",
+            )
+        )
+    axes = ["member", "position"]
+    if thermal_sensitivity:
+        axes[1:1] = ["profile", "mixing_speed"]
     t = xr.concat(runs, dim=horizons["position"], join="exact").transpose(
-        "sample", "member", "time", "position"
+        "sample", "member", "time", *axes[1:]
     )
-    t.attrs["units"] = "degC"
-    axes = ("member", "position")
+    t.attrs = {"units": "degC"}
     ds = xr.Dataset(
         dict(
             pavement_temperature=t,
             temperature_mean=t.mean(axes),
             subzero_fraction=(t < 0).mean(axes),
-            weather_variance=t.mean("position").var("member"),
-            exposure_variance=t.var("position").mean("member"),
         )
     )
     ds.temperature_mean.attrs["units"] = "degC"
     ds.subzero_fraction.attrs["units"] = "1"
-    for field in ("weather_variance", "exposure_variance"):
-        ds[field].attrs["units"] = "K2"
+    # Total variance, conditioning first on weather, then (optionally)
+    # on start profile and stirring. Position is the innermost axis.
+    field = t
+    names = {
+        "member": "weather",
+        "profile": "profile",
+        "mixing_speed": "mixing",
+        "position": "exposure",
+    }
+    for j in reversed(range(len(axes))):
+        axis = axes[j]
+        variance = field.var(axis)
+        if j:
+            variance = variance.mean(axes[:j])
+        ds[names[axis] + "_variance"] = variance.assign_attrs(units="K2")
+        field = field.mean(axis)
+    if thermal_sensitivity:
+        ds.attrs["thermal_weighting"] = "uniform discrete profiles and mixing speeds"
     ds.attrs.update(
-        output.attrs,
+        metadata,
         cycle=native.attrs["cycle"],
         model=native.attrs["model"],
         physics=physics.model_dump_json(),

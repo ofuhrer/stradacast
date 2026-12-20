@@ -76,6 +76,51 @@ def test_weather_and_position_axes(segment, ridge, tmp_path, request_ch1, model,
     np.testing.assert_allclose(
         result.subzero_fraction, (t < 0).mean(("member", "position"))
     )
+    # Neither thermal assumption creates additional weather members.
+    original = native.copy(deep=True)
+    trial = experimental.interval_forecast(
+        native,
+        points,
+        cells,
+        horizons,
+        physics=Physics(cold_profile="damped"),
+        minutes=30,
+        thermal_sensitivity=True,
+    )
+    assert native.identical(original)
+    full = trial.pavement_temperature
+    assert full.dims == (
+        "sample",
+        "member",
+        "time",
+        "profile",
+        "mixing_speed",
+        "position",
+    )
+    assert full.shape == (1, width, 4, 2, 2, 3)
+    assert list(trial.profile.values) == ["damped", "air"]
+    assert list(trial.mixing_speed.values) == [0.0, 3.0]
+    assert trial.mixing_speed.attrs["units"] == "m s-1"
+    assert trial.attrs["horizon_sha256"] == result.attrs["horizon_sha256"]
+    assert "thermal_weighting" not in result.attrs
+    assert trial.attrs["scenario"] == "natural"
+    np.testing.assert_array_equal(full.sel(profile="damped", mixing_speed=0), t)
+    axes = ("member", "position", "profile", "mixing_speed")
+    np.testing.assert_allclose(full.mean(axes), trial.temperature_mean)
+    np.testing.assert_allclose((full < 0).mean(axes), trial.subzero_fraction)
+    np.testing.assert_allclose(
+        full.var(axes),
+        trial.weather_variance
+        + trial.profile_variance
+        + trial.mixing_variance
+        + trial.exposure_variance,
+    )
+    assert float(trial.mixing_variance.max()) > 0
+    assert float(trial.profile_variance.max()) > 0
+    with pytest.raises(ValueError, match="boolean"):
+        experimental.interval_forecast(
+            native, points, cells, horizons, physics=Physics(), thermal_sensitivity="no"
+        )  # ty: ignore[invalid-argument-type]
     same = horizons.copy()
     same.values[:] = 0
     np.testing.assert_allclose(run(same).exposure_variance, 0, atol=1e-20)
