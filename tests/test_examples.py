@@ -230,9 +230,40 @@ def test_component_guide(tmp_path):
     subprocess.run([sys.executable, "examples/synthetic.py"], check=True, cwd=tmp_path)
     guide = (EXAMPLES.parent / "docs/guide/components.md").read_text()
     blocks = re.findall(r"```python\n(.*?)```", guide, re.DOTALL)
-    assert len(blocks) == 2
+    assert len(blocks) == 3
+    # The third example requires a road interval. Supply a 3D line and
+    # synthetic raster profiles at the two data boundaries, without OGD.
+    road_fixture = """
+from unittest.mock import patch
+from shapely.geometry import LineString
+from stradacast.geography import sample
+from stradacast.exposure import AZIMUTHS
+
+x, y = sites.geometry.iloc[0].coords[0]
+line = LineString([(x-50, y, 480), (x+50, y, 480)])
+lines = gp.GeoDataFrame(
+    dict(road_id=["segment"], category=["road"], structure=["open"]),
+    geometry=[line], crs=2056,
+)
+sites = sample(lines).assign(supported=True, lat=47.1, lon=9.45)
+def exposure_fixture(locations, cache, mode):
+    angles = {f"horizon_{k:03}": np.linspace(0, 60, len(locations)) for k in AZIMUTHS}
+    return locations.assign(**angles, terrain_incomplete=False, local_incomplete=False), {}
+patch("stradacast.geography.select_roads", return_value=lines).start()
+patch("stradacast.experimental.exposure", side_effect=exposure_fixture).start()
+"""
     script = tmp_path / "guide.py"
-    script.write_text("\n".join(blocks))
+    script.write_text(
+        "\n".join(
+            [
+                *blocks[:2],
+                road_fixture,
+                blocks[2],
+                "assert trial.pavement_temperature.shape == (1, 11, 2, 21)",
+                "assert float(trial.exposure_variance.max()) > 0",
+            ]
+        )
+    )
     subprocess.run([sys.executable, str(script)], check=True, cwd=tmp_path)
 
 
