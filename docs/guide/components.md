@@ -162,6 +162,14 @@ The summary uses equal discrete weights over members, profiles, mixing speeds an
 
 The resulting subzero fraction describes sensitivity under those weights. It is uncalibrated. These additional trajectories do not increase the weather ensemble size. They may narrow or widen the distribution. The option is off by default and applies only to the experimental Python function.
 
+### Previous-day thermal background
+
+A pavement can retain heat below the surface when air temperature changes rapidly. To explore that memory, prepare a second normalized ICON dataset named `previous` for the same model, grid, selected cells and ordered members. Set its cycle exactly 24 hours before the target in UTC. Include every hourly lead through +24. Longer forecasts are truncated at the target issue time. Both ensemble and control-only runs are supported.
+
+Pass `prior_day=previous` and `background="daily"` to the example above, keeping `cold_profile="damped"`. The result includes `prior_air_mean` in °C by sample and the `prior_cycle` attribute. The calculation averages the prior forecast's local air temperatures over members and leads +1 through +24. It excludes the repeated initial value at lead zero. This proxy replaces the instantaneous air background for the three deeper layers, using the original material-dependent attenuation. The skin and top layer retain the new run's initial temperature. With thermal sensitivity enabled, both the ground-based and air-based starts use that same daily background. The road starts dry. No previous member is paired to a current member.
+
+Use `background="both"` with the same inputs to compare the instantaneous and daily assumptions. The temperature array gains a `background` coordinate with values `"instant"` and `"daily"`. The summaries weight them equally. The variance partition now includes `background_variance` immediately after weather variance. This doubles the column integrations and provides an uncalibrated sensitivity distribution. For the existing behavior, omit both arguments. The component does not acquire earlier forecasts automatically.
+
 ```{automethod} stradacast.physics.ColumnModel.initial_state
 ```
 

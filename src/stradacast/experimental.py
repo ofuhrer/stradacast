@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -14,7 +15,7 @@ from .config import SCENARIOS, Physics, Scenario
 from .downscaling import downscale
 from .exposure import AZIMUTHS, RAY_VERSION, exposure
 from .geography import LV95
-from .physics import ColumnModel, cold_start
+from .physics import ColumnModel, _damp_layers, cold_start
 
 _COLUMNS = [f"horizon_{d:03}" for d in AZIMUTHS]
 
@@ -109,6 +110,40 @@ def interval_horizons(
     )
 
 
+def _daily_air(
+    prior: xr.Dataset, native: xr.Dataset, local: gp.GeoDataFrame, cells: np.ndarray
+) -> np.ndarray:
+    """Average adjusted air across prior members and leads +1 through +24."""
+    if any(
+        key not in run.attrs
+        for run in (prior, native)
+        for key in ("cycle", "grid", "model")
+    ):
+        raise ValueError("Require cycle, grid and model metadata on both forecasts")
+    start = datetime.fromisoformat(prior.attrs["cycle"])
+    end = datetime.fromisoformat(native.attrs["cycle"])
+    if (
+        start.utcoffset() != timedelta(0)
+        or end.utcoffset() != timedelta(0)
+        or end - start != timedelta(days=1)
+        or prior.attrs["model"] != native.attrs["model"]
+        or prior.attrs["grid"] != native.attrs["grid"]
+        or "hour" not in prior.coords
+        or "member" not in prior.coords
+        or not np.array_equal(prior.hour.values[:25], np.arange(25))
+        or not np.array_equal(prior.member.values, native.member.values)
+    ):
+        raise ValueError(
+            "Require a matching ICON run from 24 h earlier with hourly leads through +24"
+        )
+    # Altitude correction depends on the midpoint but not the horizon.
+    previous = downscale(prior.isel(hour=slice(0, 25)), local, cells)
+    air = previous.air_temperature.values[:, :, 1:]
+    if not np.isfinite(air).all():
+        raise ValueError("Nonfinite prior air temperature")
+    return air.mean(axis=(1, 2))
+
+
 def interval_forecast(
     native: xr.Dataset,
     points: gp.GeoDataFrame,
@@ -120,15 +155,27 @@ def interval_forecast(
     minutes: int = 60,
     threads: int = 1,
     thermal_sensitivity: bool = False,
+    prior_day: xr.Dataset | None = None,
+    background: Literal["instant", "daily", "both"] = "instant",
 ) -> xr.Dataset:
     """Cold-start pavement temperatures, keeping location distinct from weather.
 
     With thermal_sensitivity=True, cross the configured and air-based dry
     starts with two exchange assumptions. Each combination uses the same
     weather trajectories and scenario. Summary fields use equal weights.
+
+    With damped physics, background="daily" uses the preceding forecast's
+    24-hour air mean below the top layer. Pass that normalized run as
+    prior_day. Use "both" to retain the original and daily backgrounds.
     """
     if type(thermal_sensitivity) is not bool:
         raise ValueError("thermal_sensitivity must be a boolean")
+    if background not in ("instant", "daily", "both") or (background == "instant") != (
+        prior_day is None
+    ):
+        raise ValueError("Use prior_day with background set to daily or both")
+    if prior_day is not None and physics.cold_profile != "damped":
+        raise ValueError("A prior forecast requires the damped cold profile")
     _validate(points)
     n = horizons.sizes.get("position", 0)
     if (
@@ -167,6 +214,35 @@ def interval_forecast(
         metadata.update(output.attrs)
         return output.pavement_temperature.copy(deep=True)
 
+    def branches(
+        forcing: xr.Dataset, local: gp.GeoDataFrame, anchor: np.ndarray | None
+    ) -> xr.DataArray:
+        initial = model.initial_state(forcing, local)
+        if anchor is not None:
+            _damp_layers(initial, local, physics, anchor[:, None])
+        if not thermal_sensitivity:
+            return solve(forcing, local, initial)
+        # Only the exchange calculation uses the additional stirring.
+        speeds = xr.IndexVariable("mixing_speed", [0.0, 3.0], attrs={"units": "m s-1"})
+        stirred = forcing.assign(wind_speed=np.hypot(forcing.wind_speed, 3.0))
+        air = cold_start(forcing.assign(ground_temperature=forcing.air_temperature))
+        if anchor is not None:
+            _damp_layers(air, local, physics, anchor[:, None])
+        profiles = xr.IndexVariable("profile", [physics.cold_profile, "air"])
+        return xr.concat(
+            [
+                xr.concat(
+                    [solve(forcing, local, state), solve(stirred, local, state)],
+                    dim=speeds,
+                    join="exact",
+                )
+                for state in (initial, air)
+            ],
+            dim=profiles,
+            join="exact",
+        )
+
+    daily = None
     runs = []
     for j in range(n):
         local = points.copy()
@@ -174,34 +250,21 @@ def interval_forecast(
         local[_COLUMNS] = angles
         local["sky_view"] = np.mean(np.cos(np.radians(angles)) ** 2, axis=1)
         forcing = downscale(native, local, cells)
-
-        if not thermal_sensitivity:
-            runs.append(solve(forcing, local, None))
-            continue
-
-        # Change only the speed used for turbulent transfer. Keep the
-        # atmospheric trajectory and the original wind components intact.
-        speeds = xr.IndexVariable("mixing_speed", [0.0, 3.0], attrs={"units": "m s-1"})
-        stirred = forcing.assign(wind_speed=np.hypot(forcing.wind_speed, 3.0))
-        air = cold_start(forcing.assign(ground_temperature=forcing.air_temperature))
-        profiles = xr.IndexVariable("profile", [physics.cold_profile, "air"])
-        runs.append(
-            xr.concat(
-                [
-                    xr.concat(
-                        [solve(forcing, local, state), solve(stirred, local, state)],
-                        dim=speeds,
-                        join="exact",
-                    )
-                    for state in (None, air)
-                ],
-                dim=profiles,
+        if prior_day is not None and daily is None:
+            daily = _daily_air(prior_day, native, local, cells)
+        run = branches(forcing, local, daily)
+        if background == "both":
+            run = xr.concat(
+                [branches(forcing, local, None), run],
+                dim=xr.IndexVariable("background", ["instant", "daily"]),
                 join="exact",
             )
-        )
+        runs.append(run)
     axes = ["member", "position"]
     if thermal_sensitivity:
         axes[1:1] = ["profile", "mixing_speed"]
+    if background == "both":
+        axes.insert(1, "background")
     t = xr.concat(runs, dim=horizons["position"], join="exact").transpose(
         "sample", "member", "time", *axes[1:]
     )
@@ -215,11 +278,11 @@ def interval_forecast(
     )
     ds.temperature_mean.attrs["units"] = "degC"
     ds.subzero_fraction.attrs["units"] = "1"
-    # Total variance, conditioning first on weather, then (optionally)
-    # on start profile and stirring. Position is the innermost axis.
+    # Partition variance in axis order, with position innermost.
     field = t
     names = {
         "member": "weather",
+        "background": "background",
         "profile": "profile",
         "mixing_speed": "mixing",
         "position": "exposure",
@@ -231,6 +294,11 @@ def interval_forecast(
             variance = variance.mean(axes[:j])
         ds[names[axis] + "_variance"] = variance.assign_attrs(units="K2")
         field = field.mean(axis)
+    if daily is not None and prior_day is not None:
+        ds["prior_air_mean"] = ("sample", daily, {"units": "degC"})
+        ds.attrs.update(background=background, prior_cycle=prior_day.attrs["cycle"])
+        if background == "both":
+            ds.attrs["background_weighting"] = "uniform discrete"
     if thermal_sensitivity:
         ds.attrs["thermal_weighting"] = "uniform discrete profiles and mixing speeds"
     ds.attrs.update(

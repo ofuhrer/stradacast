@@ -1,6 +1,7 @@
 """Tests with synthetic centrelines, profiles and weather, no network."""
 
 from dataclasses import replace
+from datetime import timedelta
 
 import geopandas as gp
 import numpy as np
@@ -169,3 +170,95 @@ def test_missing_or_inconsistent_lines(segment, tmp_path, monkeypatch):
     )
     with pytest.raises(ValueError, match="Incomplete"):
         fit()
+
+
+@pytest.mark.parametrize(
+    "model,control", [("ch1", False), ("ch2", False), ("ch1", True)]
+)
+def test_prior_day_background(segment, ridge, tmp_path, request_ch1, model, control):
+    points, roads = segment
+    horizons = experimental.interval_horizons(points, roads, tmp_path, positions=3)
+    req = replace(request_ch1, model=model, control=control)
+    path = tmp_path / "prior.grib"
+    path.write_bytes(b"".join(v for _, v in fixture_messages(req)))
+    cells = np.array([0])
+    native = normalized(req, index(req, [path]), cells)
+    prior = native.isel(hour=np.minimum(np.arange(26), 2)).assign_coords(
+        hour=np.arange(26)
+    )
+    prior.attrs["cycle"] = (req.cycle - timedelta(days=1)).isoformat()
+    # Distinguish members, the repeated lead at zero and the unused future.
+    prior["T_2M"] = 273.15 + prior.hour.broadcast_like(prior.T_2M) + 0.1 * prior.member
+    prior.T_2M.values[:, :, [0, 25]] = 300.0
+    cfg = Physics(cold_profile="damped")
+
+    def run(source=prior, mode="both", thermal=True, physics=cfg):
+        return experimental.interval_forecast(
+            native,
+            points,
+            cells,
+            horizons,
+            physics=physics,
+            thermal_sensitivity=thermal,
+            prior_day=source,
+            background=mode,
+        )
+
+    original = prior.copy(deep=True)
+    paired = run()
+    assert original.identical(prior)
+    assert paired.attrs["prior_cycle"] == prior.attrs["cycle"]
+    assert paired.prior_air_mean.dims == ("sample",)
+    # Mean lead 12.5 h, altitude correction from 480 m to 505 m.
+    np.testing.assert_allclose(
+        paired.prior_air_mean, 12.5 + 0.1 * prior.member.values.mean() - 25 * 0.0065
+    )
+    daily = run(mode="daily")
+    base = run(None, "instant")
+    assert "prior_air_mean" not in base
+    for key, result in [("instant", base), ("daily", daily)]:
+        np.testing.assert_array_equal(
+            paired.pavement_temperature.sel(background=key), result.pavement_temperature
+        )
+    assert float(paired.background_variance.max()) > 0
+    np.testing.assert_allclose(
+        paired.temperature_mean, (daily.temperature_mean + base.temperature_mean) / 2
+    )
+    np.testing.assert_allclose(
+        paired.subzero_fraction, (daily.subzero_fraction + base.subzero_fraction) / 2
+    )
+    np.testing.assert_allclose(
+        paired.pavement_temperature.var(
+            ("member", "background", "profile", "mixing_speed", "position")
+        ),
+        paired.weather_variance
+        + paired.background_variance
+        + paired.profile_variance
+        + paired.mixing_variance
+        + paired.exposure_variance,
+    )
+    fixed = run(mode="daily", thermal=False)
+    np.testing.assert_array_equal(
+        fixed.pavement_temperature,
+        daily.pavement_temperature.sel(profile="damped", mixing_speed=0),
+    )
+    for bad in (
+        prior.isel(hour=slice(0, 24)),
+        prior.assign_attrs(cycle=req.cycle.isoformat()),
+        prior.assign_attrs(grid="wrong"),
+        prior.assign_attrs(model="other"),
+        prior.assign_coords(member=prior.member.values + 1),
+        prior.assign_coords(hour=np.arange(26) + 1),
+    ):
+        with pytest.raises(ValueError, match="matching ICON"):
+            run(bad)
+    with pytest.raises(ValueError, match="metadata"):
+        run(prior.drop_attrs())
+    with pytest.raises(ValueError, match="damped"):
+        run(physics=Physics())
+    with pytest.raises(ValueError, match="prior_day"):
+        run(None)
+    with pytest.raises(ValueError, match="prior_day"):
+        run(mode="instant")
+    with pytest.raises(ValueError, match="Nonfinite"):
+        run(prior.assign(T_2M=prior.T_2M.where(prior.hour != 12)))

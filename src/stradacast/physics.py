@@ -132,6 +132,20 @@ def _attenuation(material: Material) -> np.ndarray:
     return np.exp(-np.cumsum(0.5 * (scaled[:-1] + scaled[1:])))
 
 
+def _damp_layers(
+    state: np.ndarray, points: gp.GeoDataFrame, cfg: Physics, background: np.ndarray
+) -> None:
+    """Set only layers 2–4, using a background per sample and optionally per member."""
+    deck = points.structure.to_numpy() == "bridge"
+    weights = np.where(
+        deck[:, None],
+        _attenuation(cfg.deck),
+        _attenuation(getattr(cfg, cfg.material)),
+    )
+    air = background[..., None]
+    state[..., 1:4] = air + (state[..., :1] - air) * weights[:, None, :]
+
+
 class ColumnModel:
     version = _core.MODEL_VERSION
 
@@ -146,14 +160,9 @@ class ColumnModel:
         if self.cfg.cold_profile == "damped":
             # Air is a proxy for the background, not an observed deep temperature.
             # Keep the skin, upper pavement and all stores exactly as initialized.
-            deck = points.structure.to_numpy() == "bridge"
-            weights = np.where(
-                deck[:, None],
-                _attenuation(self.cfg.deck),
-                _attenuation(getattr(self.cfg, self.cfg.material)),
+            _damp_layers(
+                state, points, self.cfg, forcing.air_temperature.values[..., 0]
             )
-            air = forcing.air_temperature.values[..., 0, None]
-            state[..., 1:4] = air + (state[..., :1] - air) * weights[:, None, :]
         return state
 
     def simulate(
