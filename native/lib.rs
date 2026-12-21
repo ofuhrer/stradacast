@@ -13,8 +13,28 @@ use processes::{Active, Processes};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use rayon::prelude::*;
 
+/// A bounded worker pool owned by one ensemble block. No global thread
+/// count or lifetime is shared between forecast requests.
+#[pyclass(frozen)]
+struct Workers(rayon::ThreadPool);
+
+#[pymethods]
+impl Workers {
+    #[new]
+    fn new(threads: usize) -> PyResult<Self> {
+        if threads == 0 {
+            return Err(PyValueError::new_err("Expected positive worker count"));
+        }
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .map(Self)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+}
+
 #[pyfunction]
-#[pyo3(signature = (state, forcing, sun, materials, actions, output, dt, stride, threads, reuse=None))]
+#[pyo3(signature = (state, forcing, sun, materials, actions, output, dt, stride, threads, reuse=None, fields=None, workers=None))]
 #[allow(clippy::too_many_arguments)]
 fn advance_fields(
     py: Python<'_>,
@@ -28,6 +48,8 @@ fn advance_fields(
     stride: usize,
     threads: usize,
     reuse: Option<PyReadonlyArray1<'_, bool>>,
+    fields: Option<Vec<usize>>,
+    workers: Option<&Workers>,
 ) -> PyResult<bool> {
     let n = state.shape()[0];
     let hours = forcing.shape()[1].saturating_sub(1);
@@ -35,6 +57,7 @@ fn advance_fields(
     // Flattened trajectories are sample-major, member-minor. Sky visibility
     // and pavement properties are common to every member at a sample.
     let samples = materials.shape()[0];
+    let width = fields.as_ref().map_or(OUTPUT, Vec::len);
     if n == 0
         || samples == 0
         || !n.is_multiple_of(samples)
@@ -50,7 +73,15 @@ fn advance_fields(
         || sun.shape() != [samples, hours * 12]
         || actions.shape() != [count, 2]
         || materials.shape() != [samples, MATERIAL]
-        || output.shape() != [n, OUTPUT, count / stride]
+        || output.shape() != [n, width, count / stride]
+        || workers.is_some_and(|pool| pool.0.current_num_threads() != threads)
+        || fields.as_ref().is_some_and(|selection| {
+            // Reuse reads the complete leading state from an earlier output.
+            reuse.is_some()
+                || selection.is_empty()
+                || selection.len() > OUTPUT
+                || selection.iter().any(|&k| k >= OUTPUT)
+        })
         || !state.is_c_contiguous()
         || !forcing.is_c_contiguous()
         || !sun.is_c_contiguous()
@@ -77,16 +108,21 @@ fn advance_fields(
         stride,
         schedule: actions.as_slice()?,
         untreated: actions.as_slice()?.iter().all(|x| x.to_bits() == 0),
+        fields: fields.as_deref(),
     };
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let local;
+    let pool = match workers {
+        Some(workers) => &workers.0,
+        None => {
+            local = Workers::new(threads)?;
+            &local.0
+        }
+    };
     Ok(py.detach(|| {
         pool.install(|| {
             x.par_chunks_exact_mut(STATE)
                 .zip(weather.par_chunks_exact((hours + 1) * MET))
-                .zip(result.par_chunks_exact_mut(count / stride * OUTPUT))
+                .zip(result.par_chunks_exact_mut(count / stride * width))
                 .enumerate()
                 .all(|(index, ((state, met), out))| {
                     // The executor has verified the previous trajectory is
@@ -142,6 +178,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("PACKAGE_VERSION", env!("CARGO_PKG_VERSION"))?;
     m.add("MODEL_VERSION", Active::VERSION)?;
     m.add("STATE_VERSION", 1)?;
+    m.add_class::<Workers>()?;
     m.add_function(wrap_pyfunction!(advance_fields, m)?)?;
     Ok(())
 }

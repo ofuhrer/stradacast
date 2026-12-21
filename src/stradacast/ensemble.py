@@ -12,11 +12,12 @@ import geopandas as gp
 import numpy as np
 import xarray as xr
 
+from . import _core
 from .config import Material, Physics, Scenario, utc
 from .downscaling import _solar, downscale, sunshine
 from .exposure import AZIMUTHS
 from .grib import GRID, INSTANT, INTERVAL
-from .physics import STATE, ColumnModel
+from .physics import STATE, ColumnModel, _ColumnBatch
 from .products import classify
 
 HOUR = timedelta(hours=1)
@@ -245,15 +246,17 @@ class _Driver:
     def _inputs(self, native, points, cells, start, history):
         raise NotImplementedError
 
-    def _trajectories(self, native, points, cells, start, history, minutes, initial):
+    def _trajectories(
+        self, native, points, cells, start, history, minutes, initial, keep=None
+    ):
+        workers = _core.Workers(self.threads)
         inputs = self._inputs(native, points, cells, start, history)
         for i, (label, (model, local, weather)) in enumerate(
             zip(self.draws, inputs, strict=True)
         ):
             state = None if initial is None else initial[:, i]
-            ds, end = model.simulate(
-                weather, local, self.scenario, state, minutes, self.threads
-            )
+            batch = _ColumnBatch(model, weather, local, minutes, self.threads)
+            ds, end = batch.run(self.scenario, state, keep=keep, workers=workers)
             yield label, ds, end
 
     def _validate_state(self, state, points, start):
@@ -509,7 +512,9 @@ class Balanced(_Driver):
             else state.reshape(len(points), len(self.draws), members, len(STATE))
         )
         for i, (_, road, end) in enumerate(
-            self._trajectories(native, points, cells, start, False, minutes, initial)
+            self._trajectories(
+                native, points, cells, start, False, minutes, initial, keep
+            )
         ):
             final[:, i * members : (i + 1) * members] = end
             if i == 0:

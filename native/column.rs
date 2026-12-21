@@ -35,6 +35,7 @@ pub struct Run<'a> {
     pub stride: usize,
     pub schedule: &'a [f64],
     pub untreated: bool,
+    pub fields: Option<&'a [usize]>,
 }
 
 impl Run<'_> {
@@ -65,7 +66,7 @@ impl Run<'_> {
         out: &mut [f64],
     ) -> bool {
         let nominal = if STANDARD { 60 } else { self.dt };
-        let times = out.len() / OUTPUT;
+        let times = out.len() / self.fields.map_or(OUTPUT, <[usize]>::len);
         let [
             mut t,
             mut a,
@@ -386,8 +387,14 @@ impl Run<'_> {
                     return false;
                 }
                 let pos = k / self.stride;
-                for (field, value) in acc.iter().enumerate() {
-                    out[field * times + pos] = *value;
+                if let Some(fields) = self.fields {
+                    for (field, &source) in fields.iter().enumerate() {
+                        out[field * times + pos] = acc[source];
+                    }
+                } else {
+                    for (field, value) in acc.iter().enumerate() {
+                        out[field * times + pos] = *value;
+                    }
                 }
                 acc.fill(0.);
             }
