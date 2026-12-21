@@ -64,7 +64,7 @@ For a single open-sky point, replace the configuration with `examples/point.toml
 ## Source checkout guide
 
 - [User guide](docs/guide/usage.md), [output dictionary](docs/guide/data.md) and [developer guide](docs/guide/development.md)
-- [Scientific assumptions](docs/decisions/003-physics.md), [input audits](docs/decisions/002-forcing.md) and [comparison with RoadSurf](docs/comparison.md)
+- [Balanced science](docs/guide/science.md), [surface processes](docs/guide/materials.md), [input audits](docs/decisions/002-forcing.md) and [comparison with RoadSurf](docs/comparison.md)
 - [Requirements](SPECIFICATION.md), [architecture](ARCHITECTURE.md), [2.0 release evidence](docs/release-2.md) and [changes](CHANGELOG.md)
 
 Original software is under BSD-3-Clause. Inputs are obtained separately. Credit MeteoSwiss for ICON-CH forecasts and the Federal Office of Topography swisstopo for swissTLM3D, swissBOUNDARIES3D, swissALTI3D and swissSURFACE3D Raster where used. Retain dataset versions and attribution in downstream products. No restricted measurements ship with StradaCast.
