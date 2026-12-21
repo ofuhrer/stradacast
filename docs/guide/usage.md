@@ -77,7 +77,7 @@ Use `spatial_workers = 1` to measure the same job with a single section and reta
 
 See [product presets](data.md#choosing-products) for lightweight map fields and ensemble statistics. Use [continuous initialization](history.md) for a shared, independently advancing history.
 
-The default `output.profile = "road"` writes `pavement_temperature`, `surface_temperature`, `state`, `conditions`, `water`, `snow`, `ice` and `freezing_temperature` plus spatial quality fields. Snow is water equivalent. This profile preserves all selected members and scenarios at storage precision. The weather group is absent unless selected. Use the versioned network to join samples back to road features.
+The default `output.profile = "road"` writes `pavement_temperature`, `surface_temperature`, `state`, `conditions`, `water`, `snow`, `ice` and `freezing_temperature` plus spatial quality fields. Snow is water equivalent. This profile preserves all selected members and scenarios at storage precision (float32 for the six continuous fields and uint8 for both codes). The weather group is absent unless selected. Use the versioned network to join samples back to road features.
 
 - Set `output.profile = "full"` for all standard road and atmospheric fields. Enabling `output.diagnostics` requests the full set plus diagnostic fields.
 - An explicit `output.variables` list takes precedence over either preset. Enable diagnostics when requesting diagnostic variables. Event predicates may reference fields excluded from export.
