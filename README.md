@@ -2,7 +2,9 @@
 
 Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCast runs a Rust pavement model for each ICON-CH1-EPS or ICON-CH2-EPS trajectory. The Python package prepares road geometry, reads one explicit forecast cycle, applies local exposure and elevation corrections and writes arrays for downstream applications.
 
-**Version 1.0.0 · public source · experimental forecasts.** The [1.x software contract](docs/guide/release.md) covers the documented Python interface, command line and file readers. See the [compatibility guide](docs/guide/development.md#compatibility) and [scientific assessment](docs/assessment.md). Independent forecast skill remains unverified. Both national forecasts met their runtime targets once after warm-up. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
+**Version 1.1.0 · public source · experimental forecasts.** The [1.x software contract](docs/guide/release.md) covers the documented Python interface, command line and file readers. See the [compatibility guide](docs/guide/development.md#compatibility) and [scientific assessment](docs/assessment.md). Independent forecast skill remains unverified. Both national forecasts met their runtime targets once after warm-up. Do not use these outputs to direct traffic, maintenance or public warnings. The four scenarios describe assumptions about traffic, salt and ploughing. They have no assigned probabilities. Observations are confined to separate offline verification.
+
+**New in 1.1** · [Winter physics, physical ensembles and continuous road state](docs/guide/science.md). Existing plans retain column-2. Choose column-3 for untreated winter roads or use the Python Balanced driver to cross 16 physical draws with each forecast member. The national timings below apply to the earlier model.
 
 ## What a frontend receives
 
@@ -22,10 +24,10 @@ If your reader supports Zstandard, set `output.compression = "zstd"`. In [tests 
 
 ## Run a forecast offline
 
-Start with the [tagged source](https://github.com/ofuhrer/stradacast/releases/tag/v1.0.0). There is no PyPI release. In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required. If macOS reports a LINKEDIT error, use the [Apple Silicon build instructions](docs/guide/development.md#apple-silicon-builds).
+Start with the [tagged source](https://github.com/ofuhrer/stradacast/releases/tag/v1.1.0). There is no PyPI release. In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required. If macOS reports a LINKEDIT error, use the [Apple Silicon build instructions](docs/guide/development.md#apple-silicon-builds).
 
 ```sh
-git clone --branch v1.0.0 --depth 1 https://github.com/ofuhrer/stradacast.git
+git clone --branch v1.1.0 --depth 1 https://github.com/ofuhrer/stradacast.git
 cd stradacast
 uv sync --locked
 uv run --locked stradacast --version

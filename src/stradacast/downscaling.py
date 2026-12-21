@@ -19,10 +19,7 @@ def vapour_pressure(t: np.ndarray) -> np.ndarray:
     return 611.2 * np.exp(17.67 * t / (t + 243.5))
 
 
-def sunshine(
-    points: gp.GeoDataFrame, start: datetime, hours: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """Five-minute solar midpoints. 0 dark, 1 screened, 2 direct sun."""
+def _solar(points: gp.GeoDataFrame, start: datetime, hours: int):
     times = np.arange(hours * 12) / 12 + start.hour + 1 / 24
     gamma = 2 * np.pi / 365 * (start.timetuple().tm_yday - 1 + (times - 12) / 24)
     correction = 229.18 * (
@@ -46,6 +43,14 @@ def sunshine(
     )
     lat = np.radians(points.lat.to_numpy()[:, None])
     sine = np.sin(lat) * np.sin(dec) + np.cos(lat) * np.cos(dec) * np.cos(angle)
+    return gamma, angle, lat, dec, sine
+
+
+def sunshine(
+    points: gp.GeoDataFrame, start: datetime, hours: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Five-minute solar midpoints. 0 dark, 1 screened, 2 direct sun."""
+    _, angle, lat, dec, sine = _solar(points, start, hours)
     azimuth = (
         180
         + np.degrees(

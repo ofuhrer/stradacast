@@ -55,12 +55,15 @@ pub(crate) trait Processes {
 
     /// Turbulent heat transfer coefficient (W/m²/K).
     fn exchange(air: f64, skin: f64, p: f64, wind: f64, rough: f64) -> f64 {
+        Self::exchange_lengths(air, skin, p, wind, rough, rough)
+    }
+    fn exchange_lengths(air: f64, skin: f64, p: f64, wind: f64, rough: f64, heat: f64) -> f64 {
         let speed = wind.max(0.5);
         let ri = 19.62 * (air - skin) / ((air + 273.15) * speed * speed);
         let stability =
             (1. / (1. + 5. * ri.max(0.)) + (1. - 12. * ri.min(0.)).sqrt() - 1.).clamp(0.2, 2.);
         let density_air = p / (287.05 * (air + 273.15));
-        let bulk = 0.16 / ((10. / rough).ln() * (2. / rough).ln());
+        let bulk = 0.16 / ((10. / rough).ln() * (2. / heat).ln());
         (density_air * CP * bulk * speed * stability).clamp(3., 90.)
     }
 

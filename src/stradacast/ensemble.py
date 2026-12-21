@@ -1,0 +1,429 @@
+"""Balanced v1. Explicit physical draws crossed with weather members."""
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from hashlib import sha256
+from itertools import product
+from math import prod
+from typing import ClassVar
+
+import geopandas as gp
+import numpy as np
+import xarray as xr
+
+from .config import Material, Physics, Scenario, utc
+from .downscaling import _solar, downscale, sunshine
+from .exposure import AZIMUTHS
+from .physics import STATE, ColumnModel
+from .products import classify
+
+HOUR = timedelta(hours=1)
+RAYS = [f"horizon_{d:03}" for d in AZIMUTHS]
+DESIGN = {
+    "".join("H" if x > 0 else "L" for x in signs) + str(stir): (*signs, stir)
+    for signs in product((-1, 1), repeat=4)
+    if prod(signs) == 1
+    for stir in (0, 3)
+}
+VERSION = "column-3/balanced-1"
+
+
+def _column(traffic, pavement):
+    # Upper two layers change effusivity while preserving diffusivity.
+    k = 2.0 + 0.5 * pavement
+    c = 1.2e6 + 0.5 * (2e6 + 4e5 * pavement)
+    target = (np.sqrt(3e6) + np.sqrt(6e6)) / 2 + pavement * 600.0
+    scale = target / np.sqrt(k * c)
+    asphalt = Material(
+        conductivity=(k * scale, k * scale, 2.0, 1.6),
+        heat_capacity=(c * scale, c * scale, 2.2e6, 2e6),
+    )
+    return ColumnModel(
+        Physics(engine="column-3", cold_profile="damped", asphalt=asphalt),
+        traffic_scale=1 + 0.75 * traffic,
+    )
+
+
+def _signal(stir, rows, offset, count, first):
+    """Six-hour telegraph process. Absolute row and UTC hour fix every sign.
+
+    Each 1440-hour window has a separate stream. The final sign carries
+    forward. Iterate windows so memory does not grow with the epoch age.
+    """
+    width = 1440
+    flip = (1 - np.exp(-1 / 6)) / 2
+    out = np.empty((rows, 1, count), dtype=np.int8)
+    last = np.ones((rows, 1), dtype=np.int8)
+    end = offset + count + 1
+    for block in range((end - 1) // width + 1):
+        stream = np.random.PCG64([20261220, stir, block])
+        stream.advance(first * width)
+        rng = np.random.Generator(stream)
+        u = rng.random((rows, width))
+        if block == 0:
+            u[:, 0] = 1
+        z = np.cumprod(np.where(u < flip, -1, 1), axis=1, dtype=np.int8) * last
+        last = z[:, -1:]
+        origin = block * width
+        left = max(origin, offset + 1)
+        right = min(origin + width, end)
+        if left < right:
+            out[:, 0, left - offset - 1 : right - offset - 1] = z[
+                :, left - origin : right - origin
+            ]
+    return out
+
+
+def _skyline(points, sign):
+    """Both limits of the existing half-filled azimuthal gaps."""
+    if sign not in (-1, 1):
+        raise ValueError("Invalid shelter sign")
+    p = points.copy()
+    h = p[RAYS].to_numpy(float)
+    if not np.isfinite(h).all() or (h < 0).any() or (h > 90).any():
+        raise ValueError("Invalid skyline")
+    if sign > 0:
+        h = np.maximum.reduce([h, np.roll(h, 1, 1), np.roll(h, -1, 1)])
+    p[RAYS] = h
+    p["sky_view"] = np.mean(np.cos(np.radians(h)) ** 2, axis=1)
+    return p
+
+
+def _clear_limit(points, start, hours):
+    g, _, _, _, sine = _solar(points, start, hours)
+    limit = 0.8 * 1361 * (1 + 0.033 * np.cos(g)) * np.maximum(sine, 0)
+    # Quantize well below GRIB precision so a restart cannot change the last bit.
+    return limit.reshape(len(points), 1, hours, 12).mean(-1).round(6)
+
+
+def _balance(d, b, c, limit, sign):
+    g = d + b
+    sun = np.clip((g - 5) / 95, 0, 1) * np.clip(limit / 100, 0, 1)
+    weight = sun * (0.22 + 0.32 * 4 * c * (1 - c))
+    amplitude = np.minimum(weight * g, 0.85 * np.maximum(limit - g, 0))
+    w = np.divide(amplitude, g, out=np.zeros_like(amplitude), where=g > 0)
+    beam = np.minimum(1.6 * w * d, amplitude + 0.65 * b)
+    dc = sign * w * np.minimum(c, 1 - c)
+    direct = d - sign * beam
+    diffuse = b + sign * (beam - amplitude)
+    if (direct < 0).any() or (diffuse < 0).any() or not np.isfinite(w + dc).all():
+        raise ValueError("Invalid centred radiation")
+    return direct, diffuse, c + dc, 55 * dc
+
+
+def _hourly_sun(f, points, start, count):
+    """Anchor geometry to each UTC hour, including across leap years."""
+    for i in range(count):
+        flag, factor = sunshine(points, start + i * HOUR, 1)
+        f.sun.values[:, i * 12 : (i + 1) * 12] = flag
+        f.beam_factor.values[:, i * 12 : (i + 1) * 12] = factor
+
+
+def _weather(native, points, cells, start, offset, first, draw, history):
+    traffic, _, exchange, initial, stir = draw
+    f = downscale(native, points, cells)
+    count = native.sizes["hour"] - 1
+    if history:
+        _hourly_sun(f, points, start, count)
+    if stir:
+        f["wind_speed"] = np.hypot(f.wind_speed, stir)
+    f["wind_speed"] = f.wind_speed * (1 + 0.4 * exchange)
+    ix = native.indexes["cell"].get_indexer(cells)
+    sky = points.sky_view.to_numpy()[:, None, None]
+    lw = native.ATHD_S.values[ix]
+    weight = np.clip(1 - native.ASOD_S.values[ix] / 50, 0, 1)
+    changed = lw * (1 + initial * (0.05 + 0.04 * weight))
+    f.longwave.values[:] += sky * (changed - lw)
+    sign = traffic * exchange * _signal(stir, len(points), offset, count, first)
+    limit = _clear_limit(points, start, count)
+    if history and start.year != (start + (count - 1) * HOUR).year:
+        limit = np.concatenate(
+            [_clear_limit(points, start + i * HOUR, 1) for i in range(count)], axis=-1
+        )
+    unit = native.CLCT.attrs.get("units")
+    if unit not in ("%", "1"):
+        raise ValueError("Specify CLCT units as % or 1")
+    cloud = f.cloud_cover.values[:, :, 1:]
+    if unit == "%":
+        cloud = cloud / 100.0
+    if np.any((cloud < 0) | (cloud > 1)):
+        raise ValueError("Cloud cover outside physical bounds")
+    d, b, c, delta = _balance(
+        f.direct.values[:, :, 1:],
+        native.ASWDIFD_S.values[ix, :, 1:],
+        cloud,
+        limit,
+        sign,
+    )
+    f.direct.values[:, :, 1:] = d
+    f.diffuse.values[:, :, 1:] = b * sky
+    f.reflected.values[:, :, 1:] = 0.2 * (1 - sky) * (d + b)
+    f.cloud_cover.values[:, :, 1:] = c * 100.0 if unit == "%" else c
+    f.longwave.values[:, :, 1:] += sky * delta
+    return f
+
+
+def _hour(value):
+    t = utc(value)
+    if t.minute or t.second or t.microsecond:
+        raise ValueError("Expected integral UTC hour")
+    return t
+
+
+def _identity(points, settings):
+    columns = [
+        "sky_view",
+        "sample_id",
+        "structure",
+        "category",
+        "lon",
+        "lat",
+        "elevation",
+        *RAYS,
+    ]
+    return sha256(
+        json.dumps(
+            [settings, points[columns].to_dict("list")],
+            allow_nan=False,
+        ).encode()
+    ).hexdigest()
+
+
+def _digest(state):
+    h = sha256(
+        json.dumps(
+            [
+                state.attrs["identity"],
+                state.attrs["valid"],
+                state.physical.values.tolist(),
+                state["sample"].values.tolist(),
+            ]
+        ).encode()
+    )
+    h.update(np.ascontiguousarray(state.values, dtype="<f8").tobytes())
+    return h.hexdigest()
+
+
+@dataclass(frozen=True)
+class _Driver:
+    design: ClassVar[str]
+    scenario: Scenario = field(default="representative", init=False)
+    threads: int = field(default=1, kw_only=True)
+    draws: tuple[str, ...] = field(default=("base",), init=False)
+
+    def _settings(self):
+        raise NotImplementedError
+
+    def _prepare(self, native, points, cells, start, label, history):
+        raise NotImplementedError
+
+    def checkpoint(self, history: xr.Dataset, valid: datetime) -> xr.DataArray:
+        """Take all eleven float64 stores and temperatures from a deterministic history."""
+        if (
+            history.attrs.get("kind") != "history"
+            or history.attrs.get("design") != self.design
+            or tuple(history.physical.values) != self.draws
+            or history.sizes["member"] != 1
+        ):
+            raise ValueError("Require deterministic road history")
+        t = _hour(valid)
+        selected = history.sel(time=np.datetime64(t.replace(tzinfo=None), "ns")).isel(
+            member=0, drop=True
+        )
+        state = (
+            selected[list(STATE)]
+            .to_dataarray("field")
+            .transpose("sample", "physical", "field")
+            .drop_vars("time")
+        )
+        state.attrs = dict(identity=history.attrs["identity"], valid=t.isoformat())
+        state.attrs["digest"] = _digest(state)
+        return state
+
+    def history(
+        self,
+        native: xr.Dataset,
+        points: gp.GeoDataFrame,
+        cells: np.ndarray,
+        state: xr.DataArray | None = None,
+    ) -> xr.Dataset:
+        """Advance one deterministic normalized weather series, returning all hourly endpoints."""
+        return self._run(native, points, cells, state, True, 60)
+
+    def advance(
+        self,
+        native: xr.Dataset,
+        points: gp.GeoDataFrame,
+        cells: np.ndarray,
+        state: xr.DataArray | None = None,
+    ) -> xr.DataArray:
+        """Return only the next checkpoint. Adjacent chunks share one weather endpoint."""
+        result = self.history(native, points, cells, state)
+        end = (
+            datetime.fromisoformat(native.attrs["cycle"])
+            + (native.sizes["hour"] - 1) * HOUR
+        )
+        return self.checkpoint(result, end)
+
+    def forecast(
+        self,
+        native: xr.Dataset,
+        points: gp.GeoDataFrame,
+        cells: np.ndarray,
+        state: xr.DataArray | None = None,
+        *,
+        minutes: int = 60,
+    ) -> xr.Dataset:
+        """Fork a history to all weather members. Without state, use the configured dry start."""
+        return self._run(native, points, cells, state, False, minutes)
+
+    def _run(self, native, points, cells, state, history, minutes):
+        start = _hour(datetime.fromisoformat(native.attrs["cycle"]))
+        native = native.assign_attrs(cycle=start.isoformat())
+        if native.sizes["hour"] < 2 or not np.array_equal(
+            native.hour, np.arange(native.sizes["hour"])
+        ):
+            raise ValueError(
+                "Require contiguous hourly forcing from or after the epoch"
+            )
+        if history and native.sizes["member"] != 1:
+            raise ValueError("History requires one deterministic member")
+        if not native.indexes["member"].is_unique or not native.sizes["member"]:
+            raise ValueError("Invalid weather members")
+        if (
+            len(points) != len(cells)
+            or not len(points)
+            or not points.sample_id.astype(str).is_unique
+            or not points.supported.all()
+        ):
+            raise ValueError("Require distinct supported samples and one cell per row")
+        settings = self._settings()
+        identity = _identity(points, settings)
+        if state is not None and (
+            state.dims != ("sample", "physical", "field")
+            or tuple(state.field.values) != STATE
+            or tuple(state.physical.values) != self.draws
+            or not np.array_equal(state["sample"], points.sample_id.astype(str))
+            or state.attrs.get("valid") != start.isoformat()
+            or state.attrs.get("identity") != identity
+            or state.attrs.get("digest") != _digest(state)
+        ):
+            raise ValueError("Incompatible, damaged or mistimed checkpoint")
+        pieces = []
+        for i, label in enumerate(self.draws):
+            model, local, weather = self._prepare(
+                native, points, cells, start, label, history
+            )
+            initial = (
+                None
+                if state is None
+                else np.repeat(
+                    state.values[:, i : i + 1], native.sizes["member"], axis=1
+                )
+            )
+            ds, _ = model.simulate(
+                weather, local, self.scenario, initial, minutes, self.threads
+            )
+            if not history:
+                ds.update(
+                    classify(
+                        ds,
+                        points.supported.to_numpy(),
+                        frozenset(("state", "conditions")),
+                    )
+                )
+            pieces.append(ds.expand_dims(physical=[label]))
+        result = xr.concat(pieces, "physical", join="exact").transpose(
+            "sample", "physical", "member", "time"
+        )
+        result.attrs.update(
+            identity=identity,
+            **settings,
+            cycle=start.isoformat(),
+            kind="history" if history else "forecast",
+        )
+        return result
+
+
+@dataclass(frozen=True)
+class RoadDriver(_Driver):
+    """Single physical configuration with a deterministic history and ensemble forks."""
+
+    physics: Physics = Physics()
+    scenario: Scenario = field(default="representative", kw_only=True)
+    design = "single-1"
+
+    def __post_init__(self):
+        if (
+            self.scenario not in ("natural", "representative")
+            or self.physics.actions
+            or self.threads < 1
+        ):
+            raise ValueError("Select an untreated scenario and positive threads")
+
+    def _settings(self):
+        return dict(
+            design=self.design,
+            scenario=self.scenario,
+            physics=self.physics.model_dump_json(),
+        )
+
+    def _prepare(self, native, points, cells, start, label, history):
+        f = downscale(native, points, cells)
+        if history:
+            _hourly_sun(f, points, start, native.sizes["hour"] - 1)
+        return ColumnModel(self.physics), points, f
+
+
+@dataclass(frozen=True)
+class Balanced(_Driver):
+    """Untreated representative traffic. Epoch and row order define the draw streams."""
+
+    design = VERSION
+    epoch: datetime
+    draws: tuple[str, ...] = field(default=tuple(DESIGN), kw_only=True)
+    first_row: int = 0
+
+    def __post_init__(self):
+        _hour(self.epoch)
+        if (
+            not isinstance(self.draws, tuple)
+            or not self.draws
+            or len(set(self.draws)) != len(self.draws)
+            or set(self.draws) - DESIGN.keys()
+        ):
+            raise ValueError("Select distinct Balanced physical draws")
+        if (
+            type(self.first_row) is not int
+            or type(self.threads) is not int
+            or self.first_row < 0
+            or self.threads < 1
+        ):
+            raise ValueError("Invalid row offset or thread count")
+
+    def _settings(self):
+        return dict(
+            design=self.design,
+            epoch=_hour(self.epoch).isoformat(),
+            first_row=self.first_row,
+        )
+
+    def _prepare(self, native, points, cells, start, label, history):
+        epoch = _hour(self.epoch)
+        if start < epoch:
+            raise ValueError("Forcing precedes the draw epoch")
+        draw = DESIGN[label]
+        traffic, pavement = draw[:2]
+        local = _skyline(points, traffic * pavement)
+        weather = _weather(
+            native,
+            local,
+            cells,
+            start,
+            (start - epoch) // HOUR,
+            self.first_row,
+            draw,
+            history,
+        )
+        return _column(traffic, pavement), local, weather

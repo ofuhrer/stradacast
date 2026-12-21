@@ -66,7 +66,7 @@ class Resources:
         # Include hourly weather, optional 80-level profile temporaries, model
         # state, emitted weather/road arrays, classification and reduction copies.
         hourly = 80 + (1200 if requests[-1].advanced else 0)
-        trajectory = 180
+        trajectory = 197 if config.physics.engine == "column-3" else 180
         statistics = max(
             len(item.statistics) + len(item.quantiles)
             for item in (output, *output.by_variable)

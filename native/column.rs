@@ -7,7 +7,7 @@ pub const OUTPUT: usize = 32;
 
 /// Heat entering each control volume through the two faces, W/m².
 /// Top and bottom boundary fluxes are positive into the pavement.
-fn conduction<const N: usize>(
+pub(crate) fn conduction<const N: usize>(
     temperature: [f64; N],
     conductances: &[f64],
     upper: f64,
@@ -25,7 +25,7 @@ fn conduction<const N: usize>(
     gain
 }
 
-fn remove(store: &mut f64, amount: f64) -> f64 {
+pub(crate) fn remove(store: &mut f64, amount: f64) -> f64 {
     let used = amount.max(0.).min(*store);
     *store -= used;
     used

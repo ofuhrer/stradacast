@@ -53,4 +53,12 @@ with full.open("natural/members") as members, control.open("natural/members") as
         if "member" in members[name].dims:
             np.testing.assert_array_equal(members[name].sel(member=0), single[name].sel(member=0))
 print("Installed CH2 ensemble and control agree")
+from stradacast import Balanced
+(offset,points,weather,cells),=ensemble.forcing_blocks("ch2",cycle)
+driver=Balanced(cycle,first_row=offset)
+winter=driver.forecast(weather,points,cells)
+assert winter.pavement_temperature.shape==(1,16,21,2)
+assert np.isfinite(winter.pavement_temperature.values).all()
+assert winter.energy_error.max()<1e-5
+print("Installed Balanced CH2 forecast OK")
 PY

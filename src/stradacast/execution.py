@@ -167,6 +167,8 @@ def _cycles(req: Request, config: Config) -> list[Request]:
 
 def _compatibility(cfg: Config, last: Cycle, network: str, model: Model) -> dict:
     physics = cfg.physics.model_dump(mode="json")
+    if cfg.physics.engine == "column-2":
+        physics.pop("engine")
     # Preserve the exact restart contract of existing isothermal cold starts.
     if cfg.physics.cold_profile == "ground":
         physics.pop("cold_profile")
@@ -641,6 +643,35 @@ class Forecast:
                 native_selection=[c.selection() for c in cycles],
                 contract=key,
             )
+
+    def forcing_blocks(
+        self, model: str, init_time: datetime, *, block_points: int = 32
+    ) -> Generator[tuple[int, gp.GeoDataFrame, xr.Dataset, np.ndarray]]:
+        """Yield ordered offset, road rows, normalized weather and cell IDs.
+
+        Uses only the weather and road preparation path. Consumers control
+        integration, initial state and output. Each block owns its weather.
+        """
+        cfg = self.config
+        if block_points < 1 or cfg.execution.initialization != "cold":
+            raise ValueError(
+                "Supply positive block_points and manage history outside the loader"
+            )
+        request = cfg.plan(model, init_time)
+        with (
+            self._validated(request) as (points, cycles, _, _),
+            TemporaryDirectory() as scratch,
+        ):
+            (cycle,) = cycles
+            cycle.decode(
+                cfg.execution.forcing_memory_mib * 1024**2, Path(scratch) / "forcing"
+            )
+            for offset in range(0, len(points), block_points):
+                sl = slice(offset, offset + block_points)
+                cells = cycle.mapping[sl].copy()
+                native = cycle.read(sl).sel(cell=np.unique(cells)).copy(deep=True)
+                native.CLCT.attrs["units"] = "%"
+                yield offset, points.iloc[sl].copy(), native, cells
 
     def benchmark_compute(self, model: str, init_time: datetime) -> dict:
         """Hash selected fields without publishing a forecast or restart file."""

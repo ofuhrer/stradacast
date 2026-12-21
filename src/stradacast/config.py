@@ -116,6 +116,7 @@ class Material(Settings):
 
 
 class Physics(Settings):
+    engine: Literal["column-2", "column-3"] = "column-2"
     asphalt: Material = Material()
     heavy_asphalt: Material = Material(
         thickness_m=(0.03, 0.09, 0.2, 0.45), conductivity=(1.7, 1.7, 1.6, 1.6)
@@ -292,6 +293,12 @@ class Config(Settings):
     @model_validator(mode="after")
     def consistent(self) -> Self:
         e, o = self.execution, self.output
+        if self.physics.engine == "column-3" and (
+            self.physics.actions or set(e.scenarios) - {"natural", "representative"}
+        ):
+            raise ValueError(
+                "column-3 only supports untreated natural and representative scenarios"
+            )
         if not e.scenarios or len(set(e.scenarios)) != len(e.scenarios):
             raise ValueError("Supply distinct scenarios")
         if e.control and (o.products != "members" or o.reductions):

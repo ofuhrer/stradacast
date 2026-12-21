@@ -1,6 +1,6 @@
 # Software contract and migration
 
-Version 1.0.0 distributes source on GitHub. The software contract lets applications build against stable interfaces. Road temperature, road state, hazard probabilities and treatment responses remain experimental. No independent evaluation supports safety decisions. Use meteorological predictions and static inputs for forecasts. Keep observations in separate verification workflows.
+Version 1.1.0 distributes source on GitHub. The software contract lets applications build against stable interfaces. Road temperature, road state, hazard probabilities and treatment responses remain experimental. No independent evaluation supports safety decisions. Use meteorological predictions and static inputs for forecasts. Keep observations in separate verification workflows.
 
 ## Supported surface
 
@@ -12,6 +12,10 @@ Version 1.0.0 distributes source on GitHub. The software contract lets applicati
 | Files | Use versioned manifests, the [output dictionary](data.md) and the [compatibility matrix](development.md#compatibility). Ignore additional unrecognized metadata fields. Unsupported schema versions are rejected. |
 
 Internal modules, the Rust ABI, research interfaces under stradacast.experimental, verification scripts, benchmark timings and byte-for-byte floating point identity across platforms are outside the stability commitment. Configuration defaults and scientific behaviour can evolve with documented changes. Pin the exact release, network, weather inventory, settings and checkpoint for reproducibility. A deprecated public interface keeps working for at least one minor release with a runtime warning identifying its replacement and earliest removal in a later major version.
+
+## Upgrade from 1.0
+
+Existing configurations retain the column-2 model. They can resume matching column-2 checkpoints. To try column-3, start a new lineage and select untreated scenarios explicitly. See [scientific options](science.md). The new Python science drivers, block interface, diagnostic arrays and evaluation helpers are experimental. Pin the software and design version. These in-memory checkpoints are separate from published Result directories.
 
 ## Read an immutable forecast
 
@@ -33,7 +37,7 @@ Use verify once on ingestion, especially after copying a run. It reads all paylo
 
 ## Upgrade from source previews
 
-1. Install the tagged source in a fresh checkout with the locked dependencies. Rebuild Python and Rust together. Confirm stradacast --version reports 1.0.0. If an Apple Silicon build fails at import, follow the [linker instructions](development.md#apple-silicon-builds).
+1. Install the tagged source in a fresh checkout with the locked dependencies. Rebuild Python and Rust together. Confirm stradacast --version reports 1.1.0. If an Apple Silicon build fails at import, follow the [linker instructions](development.md#apple-silicon-builds).
 2. Identify old checkouts by commit. Several snapshots report 0.1.0rc1. Public revision 2c19a34 already uses aligned LV95 exposure and the optional damped profile. Rebuild bounding-box, administrative and polygon selections in a fresh directory for the corrected clipping of closed roads. Rebuild earlier networks with another exposure algorithm too. Refresh old projected cell caches from the original weather before relying on offline replay. Preserve old runs with their matching network.
 3. Keep schema 1 plans and original profiles. Use integer member IDs. Remove the synthetic weather marker when replacing the tutorial inputs with real data. Check model, parameter, initialization, member, scenario and network compatibility before resuming. Regenerate incompatible checkpoints from original inputs. Do not rename a network or edit a manifest to force a restart.
 4. Compare a short known cycle before switching consumers. Verify summaries against members where both are exported. Probabilities are conditional on a scenario. Keep scenarios and systems separate.

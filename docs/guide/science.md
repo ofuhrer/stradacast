@@ -1,0 +1,107 @@
+# Winter physics and physical ensembles
+
+Version 1.1 adds two ways to run the winter physics. Both are experimental. Existing plans still use column-2, with the original maintenance scenarios, file layout and restart checks.
+
+## Choose the model
+
+For the normal command line, Python Forecast client, Zarr products and restart files, put these settings into the corresponding plan tables.
+
+```toml
+[physics]
+engine = "column-3"
+
+[execution]
+scenarios = ["natural", "representative"]
+```
+
+Start a new lineage when changing engines. Column-3 accepts untreated roads only. Salted states, action schedules and maintenance scenarios are rejected. Selecting this engine alone leaves the configured materials, cold profile and native meteorological ensemble in place. Select **Balanced** in Python to also reproduce the research ensemble.
+
+Column-3 shares the four-volume solver, weather interpolation and conservation tests with [column-2](materials.md). It changes the surface exchange and handling of frozen stores.
+
+- Snow or incoming snowfall shortens the internal step to at most five seconds. Warm bare pavement first pays the sensible heat of new snowfall, then exchanges latent heat with the available water and snow. Only remaining sensible energy can support extra evaporation from fresh melt.
+- The snow-covered fraction depends on mass, density and texture. The solver integrates the retreat of that fraction within a step. It restores exposed pavement albedo over the snow-free portion of the interval. A fully melted inventory clears all frozen stores.
+- Exposed liquid can evaporate. Snow, frost and ice can sublimate on their own exposed areas. Unsatisfied demand on a dry patch cannot consume a neighbouring store.
+- A 1 mm thermal roughness length controls heat exchange. Vehicle heat has a nighttime floor and separate bare, snow and ice contributions. Wheel wear exports solids and packs some snow into ice. Only the exported part leaves the mass budget. Bridge underside exchange is unchanged.
+
+## Run an ensemble offline
+
+After generating and preparing the [offline example](usage.md), run this from the checkout root.
+
+```python
+from datetime import UTC, datetime
+
+from stradacast import Balanced, Forecast
+
+source = Forecast.from_config("examples/offline.toml")
+issue = datetime(2026, 1, 1, tzinfo=UTC)
+for first, points, weather, cells in source.forcing_blocks("ch1", issue):
+    driver = Balanced(epoch=issue, first_row=first)
+    forecast = driver.forecast(weather, points, cells, minutes=15)
+    pavement = forecast.pavement_temperature
+    assert pavement.dims == ("sample", "physical", "member", "time")
+    probability = (pavement < 0).mean(("physical", "member"))
+    print(probability.values)
+```
+
+The example uses a dry, damped cold start. The quantity is the fraction of draws with upper pavement below 0 °C. The snow skin can have a different temperature. Ice presence is a separate event. Do not pool forecast systems or traffic scenarios. A control-only weather request still crosses all physical draws.
+
+`Forecast.forcing_blocks` supports the configured OGD and GRIB directory loaders. It uses the ordinary prepared geometry, inventory, member selection, horizon and downscaling inputs. Set initialization to cold at the loader. The caller manages driver history and output. The helper yields a zero-based global row offset, ordered roads, a normalized cell dataset and the corresponding cell IDs. Supply contiguous supported roads, keeping their order fixed. Split around unsupported samples and account for the original row offsets. Results are in-memory xarray objects. Size blocks and history chunks to fit memory. Use the same block boundaries when resuming. The regular Forecast writer and its memory planner do not manage these arrays.
+
+## Continuous state
+
+Use `RoadDriver()` for one column-2 configuration or `RoadDriver(Physics(engine="column-3"))` with Physics from stradacast.config. Use `Balanced(epoch=origin, first_row=first)` for one independent road history per physical draw. These drivers accept the same normalized hourly interface. They have no scheduler or analysis-provider dependencies.
+
+```python
+# Each chunk includes its starting instant and all subsequent hourly endpoints.
+state = None
+for hourly_weather, history_cells in deterministic_chunks:
+    state = driver.advance(hourly_weather, points, history_cells, state)
+
+# Both cycles start at state.attrs["valid"]. Grid mappings may differ.
+ch1 = driver.forecast(weather_ch1, points, cells_ch1, state)
+ch2 = driver.forecast(weather_ch2, points, cells_ch2, state)
+```
+
+A missing forecast requires no special handling. Keep advancing the deterministic history. Never use a forecast fork as the next deterministic state. To extract multiple issue times from one integration, call `history = driver.history(weather, points, cells, state)` and `driver.checkpoint(history, issue)` for each included endpoint. A checkpoint contains all eleven float64 state variables, including snow age and skin temperature. Preserve coordinates, attributes and precision when storing it. The driver checks the timestamp, road identity, settings, field order, draw labels and content digest. The workflow owns forcing provenance, grid mapping, persistence and verification of the shared weather boundary.
+
+For external producers, follow the dataset returned by forcing_blocks. Provide a timezone-aware ISO cycle attribute and leads 0 through N in hours. Use one deterministic member for history. Amounts and mean fluxes at lead h describe the preceding hour. Instantaneous values include both endpoints. Adjacent chunks overlap at exactly one endpoint. Air and ground temperatures are kelvin. Supply cloud cover with CLCT units explicitly set to `%` or `1`. The driver applies the appropriate conversion. An analysis provider must do its own normalization outside the package. No road observations enter this interface.
+
+## Balanced v1
+
+The design crosses eight sign combinations of positive parity with wind stirring of 0 or 3 m/s. Each of the four letters in a label such as LHLH3 selects a low or high factor, followed by the stirring speed.
+
+| Factor | Effect |
+|---|---|
+| Traffic | Scale category-specific traffic by 0.25 or 1.75 |
+| Pavement | Change top two asphalt layers to a common central effusivity plus or minus 600 J m⁻² K⁻¹ s⁻½, retaining each profile's diffusivity. Deck material stays fixed |
+| Exchange | Multiply the quadrature combination of wind and stirring by 0.6 or 1.4 |
+| Sky longwave | Perturb atmospheric longwave by ±5% in daylight, increasing to ±9% as global solar flux drops below 50 W m⁻² |
+
+The traffic and pavement signs select either the original skyline or the maximum of adjacent rays. A paired sign process couples cloud, beam, diffuse and longwave anomalies with a six-hour correlation scale. Shortwave changes taper in darkness and near the clear-sky limit. Pair centring applies before nonlinear surface response. Each draw uses the same physics through history and forecast. Balanced fixes representative traffic, damped cold profiles and a nominal 60 s step.
+
+Keep the epoch and global row positions constant. The PCG64 sign process uses consecutive 1,440-hour windows and carries the last sign forward. Passing `draws=("LLLL0",)` is useful for debugging or streaming. A subset can lose the centring of the full design. These draws describe sensitivity assumptions and are neither independent observations nor calibrated probability samples.
+
+The drivers return raw solver variables with endpoint times in UTC. Forecasts include the [state and conditions codes](data.md). Column-3 also returns interval totals in kg m⁻² for solid_export, snow_to_ice, skin_melt, evaporation, snow_sublimation, ice_sublimation, frost_sublimation, condensation, frost_deposition, warm_snow_input, contact_melt, contact_freeze and mobile_evaporation. Mobile evaporation is included in evaporation. Traffic fluxes traffic_bare, traffic_snow, traffic_ice and traffic_untapped are interval means in W m⁻². The last is potential energy flux that did not enter the road. Only the standard fields pass through the normal Forecast writer.
+
+## Evaluate paired forecasts
+
+The independent module `stradacast.evaluation` accepts caller-supplied aligned arrays. It has no access to an observation archive. Use one row per matched case and one column per equally weighted trajectory. Arrange the physical axis before the weather axis before flattening. Keep systems separate.
+
+```python
+from stradacast import evaluation as ev
+
+trial = ev.losses(members, observed)
+control = ev.losses(reference_members, observed)
+delta = (trial[list(ev.PRIMARY)] - control[list(ev.PRIMARY)]).to_numpy()
+weekly = ev.contrast(delta, site, week)
+storms = ev.contrast(delta, site, episode)
+effects = ev.axis_effects(members, observed, {"physical": 16, "member": 11})
+```
+
+The primary losses are absolute error of the ensemble mean, empirical CRPS and Brier loss for strictly negative temperature. Negative differences favour the trial. Use aggregate for spread, RMSE and interval performance, and ranks for fractional ties. The crossed bootstrap uses common site and time-block weights across metrics and returns percentile intervals, equally weighted summaries and omission sensitivity. Fewer than two clusters on either axis yields no interval. Check alignment, exclusions and event frequencies before interpretation. Variance partitions describe this finite design and cannot establish causality.
+
+## Numerical evidence
+
+The pre-port reference and 1.1 were run separately on the same development inputs. Each of 16 draws advanced 40 roads for 1,326 hourly steps. At 16 issue times the deterministic state initialized both an 11-member CH1 and a 21-member CH2 forecast for 24 hours. This produced 256 issue-state comparisons and 7,864,320 hourly forecast temperatures. Each run matched the archived pavement temperatures and state fingerprints. All 49 double-precision solver fields and output times matched by per-array digest across the 16 histories and 512 forecast integrations on the same Apple Silicon machine.
+
+The private development archive is excluded from this distribution. Run `python -m pytest tests/test_consolidation.py` for public synthetic reference values, budgets, ensemble pairing, split-history checks, restart rejection and statistical checks. Run `cargo test --locked` with the project Python environment active for individual process tests. Cross-platform tests use tolerances. Reproducing a reference implementation establishes numerical continuity. It does not measure independent skill, calibration, operational safety or national performance for this model.

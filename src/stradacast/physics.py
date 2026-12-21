@@ -58,6 +58,26 @@ MET = (
     "wet_bulb",
 )
 DIMS = ("sample", "member", "time")
+WINTER_OUTPUT = (
+    *OUTPUT,
+    "solid_export",
+    "snow_to_ice",
+    "traffic_bare",
+    "traffic_snow",
+    "traffic_ice",
+    "traffic_untapped",
+    "skin_melt",
+    "evaporation",
+    "snow_sublimation",
+    "ice_sublimation",
+    "frost_sublimation",
+    "condensation",
+    "frost_deposition",
+    "warm_snow_input",
+    "contact_melt",
+    "contact_freeze",
+    "mobile_evaporation",
+)
 MAINTENANCE = frozenset(("preventive_salting", "winter_maintenance"))
 
 
@@ -149,7 +169,15 @@ def _damp_layers(
 class ColumnModel:
     version = _core.MODEL_VERSION
 
-    def __init__(self, physics: Physics):
+    def __init__(self, physics: Physics, *, traffic_scale: float = 1.0):
+        if (
+            not np.isfinite(traffic_scale)
+            or traffic_scale < 0
+            or 300 % physics.step_seconds
+        ):
+            raise ValueError("Invalid traffic or time step")
+        self.traffic_scale = traffic_scale
+        self.version = physics.engine
         self.cfg = physics
 
     def initial_state(self, forcing: xr.Dataset, points: gp.GeoDataFrame) -> np.ndarray:
@@ -330,10 +358,14 @@ class _ColumnBatch:
             or np.any(state[..., 4:10] < 0)
         ):
             raise ValueError("Invalid initial road state")
+        winter = cfg.engine == "column-3"
+        if winter and (scenario in MAINTENANCE or cfg.actions):
+            raise ValueError("column-3 requires untreated roads")
+        fields = WINTER_OUTPUT if winter else OUTPUT
         actions = schedule(cfg, scenario, self.start, h - 1)
         materials = self.materials.copy()
         if _traffic(scenario):
-            materials[:, -1] = np.where(
+            materials[:, -1] = self.model.traffic_scale * np.where(
                 self.points.category.isin(
                     ["Autobahn", "Autostrasse", "10m Strasse", "8m Strasse"]
                 ),
@@ -357,7 +389,7 @@ class _ColumnBatch:
                 )
         else:
             self.prior = None
-            results = np.empty((n * m, len(OUTPUT), kt))
+            results = np.empty((n * m, len(fields), kt))
         valid = _core.advance_fields(
             state.reshape(n * m, -1),
             self.met,
@@ -369,6 +401,7 @@ class _ColumnBatch:
             stride,
             self.threads,
             reuse,
+            **({"winter": True} if winter else {}),
         )
         if not valid:
             raise SimulationError(
@@ -376,9 +409,9 @@ class _ColumnBatch:
             )
         if self.recycle_output and maintenance:
             self.prior = initial, actions, results
-        raw = results.reshape(n, m, len(OUTPUT), kt)
+        raw = results.reshape(n, m, len(fields), kt)
         ds = xr.Dataset(
-            {k: (DIMS, raw[:, :, j, :]) for j, k in enumerate(OUTPUT)},
+            {k: (DIMS, raw[:, :, j, :]) for j, k in enumerate(fields)},
             coords={
                 "sample": forcing["sample"],
                 "member": forcing.member,

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 · Scientific consolidation
+
+- Select column-3 for untreated roads. Keep the 1.0 engine and restart contract by default.
+- Use Forecast.forcing_blocks with RoadDriver or Balanced. Advance a deterministic road history and branch it into weather ensembles. Balanced v1 provides separate physical and meteorological axes.
+- Compute per-case scores, tie-aware ranks, paired cluster intervals and factorial variance diagnostics in stradacast.evaluation.
+- See the [replay evidence and restrictions](docs/guide/science.md). This release establishes numerical equivalence on a development panel. Independent skill and national throughput for the new options remain unverified.
+
 ## 1.0.0 · 21 December 2026
 
 First stable [software interface](docs/guide/release.md). Forecasts remain experimental. This GitHub release distributes source only. No new physical model, calibration or scientific validation claim.

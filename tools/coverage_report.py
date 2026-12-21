@@ -17,6 +17,13 @@ science = {
     "column.rs",
     "processes.rs",
     "lib.rs",
+    "contact.rs",
+    "depletion.rs",
+    "snowcontact.rs",
+    "winter.rs",
+    "melt.rs",
+    "ensemble.py",
+    "evaluation.py",
 }
 data = {}
 for name, v in json.loads((work / "python.json").read_text())["files"].items():
