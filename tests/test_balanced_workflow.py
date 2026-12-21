@@ -204,3 +204,45 @@ def test_repartition_deterministic_history(tmp_path, request_ch1):
     ((_, state),) = again.blocks(p, t)
     xr.testing.assert_identical(state, end)
     assert (saved.path / "SHA256").read_bytes() == (again.path / "SHA256").read_bytes()
+
+
+@pytest.mark.parametrize(
+    "profile", ["compact", "probabilistic", "members", "research", "diagnostic"]
+)
+def test_viewport_and_size(tmp_path, request_ch1, profile):
+    file, _ = default_plan(tmp_path, request_ch1)
+    file.write_text(file.read_text().split("[output]")[0])
+    fc = Forecast.from_config(file, output=dict(profile=profile))
+    fc.prepare()
+    args = (request_ch1.model, request_ch1.cycle)
+    estimate = fc.validate(*args)["disk"]["estimated_uncompressed_product_bytes"]
+    res = fc.run(*args)
+    total = 0
+    for name in res.metadata["groups"]:
+        if name.startswith("quality"):
+            continue
+        with res.open(name) as ds:
+            total += sum(a.nbytes for a in ds.data_vars.values())
+    assert total == estimate
+    if profile in ("compact", "probabilistic"):
+        assert not (res.path / "state.npy").exists()
+        events = res.window(
+            "representative/events",
+            ["subzero", "wet_subzero", "subzero_count"],
+            samples=[1, 0],
+            times=slice(0, 1),
+        )
+        assert events.sizes["time"] == 1
+        assert events.subzero_count.values[:, 0].tolist() == [0, 16]
+        assert events.wet_subzero.values[1, 0] <= events.subzero.values[1, 0]
+        with pytest.raises(ValueError):
+            res.window("representative/events", [], samples=[0])
+    else:
+        road = res.window(
+            "representative/members", ["pavement_temperature"], samples=[0]
+        )
+        assert road.sizes["physical"] == 16
+        if profile in ("diagnostic", "research"):
+            assert "native_air_temperature" in res.window(
+                "weather/members", ["native_air_temperature"], samples=[0]
+            )

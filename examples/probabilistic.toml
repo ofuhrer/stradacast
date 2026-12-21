@@ -1,0 +1,5 @@
+include = ["point.toml"]
+[output]
+profile = "probabilistic"
+products = "summaries"
+path = "data/probabilities"

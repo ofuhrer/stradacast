@@ -15,7 +15,7 @@ from .metadata import (
     STANDARD_NAMES,
     time_support,
 )
-from .physics import DIAGNOSTICS, DIMS, PRODUCT_FIELDS
+from .physics import DIAGNOSTICS, DIMS, EXTRA_DIAGNOSTICS, OUTPUT, THERMAL_FLUX
 
 STATES = (
     "unknown",
@@ -48,6 +48,7 @@ INTERVAL = {
     "gust",
     "process",
     *DIAGNOSTICS,
+    *EXTRA_DIAGNOSTICS,
 }
 OPS = {
     "lt": operator.lt,
@@ -95,7 +96,7 @@ WEATHER_FIELDS = frozenset(
 )
 ROAD_FIELDS = frozenset(
     (
-        *PRODUCT_FIELDS,
+        *OUTPUT,
         "state",
         "conditions",
         "retained_water",
@@ -115,7 +116,7 @@ def validate_output(options: Output) -> None:
     if unknown:
         raise ValueError(f"Unknown variables {sorted(unknown)}")
     if not options.diagnostics and (selected | overrides).intersection(
-        DIAGNOSTICS + MET_DIAGNOSTICS
+        DIAGNOSTICS + EXTRA_DIAGNOSTICS + MET_DIAGNOSTICS
     ):
         raise ValueError("Enable output.diagnostics for requested diagnostic fields")
     if selected and not overrides.issubset(selected):
@@ -127,7 +128,7 @@ def validate_output(options: Output) -> None:
     if predicate_fields.intersection(CODES):
         raise ValueError("Threshold predicates require continuous variables")
     if any(
-        rule.name in {"sample", "time", "member", "class_id"}
+        rule.name in {"sample", "time", "physical", "member", "class_id"}
         for rule in options.reductions
     ):
         raise ValueError("Event name conflicts with an array dimension")
@@ -138,7 +139,9 @@ def road_fields(options: Output) -> frozenset[str]:
     names = options.export_variables
     if names is None:
         fields = (
-            ROAD_FIELDS if options.diagnostics else ROAD_FIELDS.difference(DIAGNOSTICS)
+            ROAD_FIELDS
+            if options.diagnostics
+            else ROAD_FIELDS.difference(DIAGNOSTICS, EXTRA_DIAGNOSTICS)
         )
     else:
         fields = ROAD_FIELDS.intersection(names)
@@ -302,6 +305,7 @@ def units(name: str) -> str:
         "reflected",
         "longwave",
         *DIAGNOSTICS[:7],
+        *THERMAL_FLUX,
     ):
         return "W m-2"
     return {
@@ -555,7 +559,10 @@ def select(
         k
         for k in data.data_vars
         if isinstance(k, str)
-        and (k not in DIAGNOSTICS + MET_DIAGNOSTICS or options.diagnostics)
+        and (
+            k not in DIAGNOSTICS + EXTRA_DIAGNOSTICS + MET_DIAGNOSTICS
+            or options.diagnostics
+        )
         and (options.export_variables is None or k in options.export_variables)
     ]
     if not names:
@@ -571,3 +578,37 @@ def select(
     if options.products != "members":
         result["summaries"] = summarize(subset, options, supported, policy=policy)
     return result
+
+
+def product_bytes(
+    options: Output, samples: int, steps: int, members: int, draws: int, scenarios: int
+) -> int:
+    """Estimate logical time-varying payload before compression, excluding coordinates."""
+    names = set(options.export_variables or (ROAD_FIELDS | WEATHER_FIELDS))
+    if not options.diagnostics:
+        names.difference_update(DIAGNOSTICS, EXTRA_DIAGNOSTICS, MET_DIAGNOSTICS)
+    weather = len(options.members) if options.members else members
+    # One float32 probability, uint16 count and byte coverage per joint event.
+    total = 7 * len(options.reductions) * scenarios
+    prefs = {item.variable: item for item in options.by_variable}
+    code_bytes = {
+        "state": 4 * len(STATES) + 1,
+        "process": 4 * len(PROCESSES),
+        "conditions": 4 * len(FLAGS),
+        "phase": 20,
+        "sun": 12,
+        "snowfall_limit_flag": 16,
+        "wind_direction": 0,
+    }
+    for name in names:
+        road = name in ROAD_FIELDS
+        per = 0
+        if options.products != "summaries":
+            per += weather * (draws if road else 1) * (1 if name in CODES else 4)
+        if options.products != "members":
+            spec = prefs.get(name, options)
+            per += 3 + code_bytes.get(
+                name, 4 * (len(spec.statistics) + len(spec.quantiles))
+            )
+        total += per * (scenarios if road else 1)
+    return total * samples * steps

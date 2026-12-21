@@ -42,6 +42,8 @@ Balanced road summaries and events weight all physical and weather combinations 
 
 With diagnostics enabled, net_flux, net_radiation, sensible_heat, latent_heat, precipitation_heat, traffic_heat and deck_heat are interval-mean W/m² with positive input to the column. Precipitation_input, vapour_transfer, runoff, spray, ploughed and melt_net (lowercase keys) are amounts in mm water equivalent. Salt_added and salt_removed use g/m². Energy_error is in J/m² and water_error and salt_error in kg/m². These report numerical balances, separate from forecast errors against observations.
 
+Additional diagnostic fields include interval means in W/m² for traffic_bare, traffic_snow, traffic_ice and traffic_untapped. Interval totals in mm water equivalent include solid_export, snow_to_ice, skin_melt, evaporation, snow_sublimation, ice_sublimation, frost_sublimation, condensation, frost_deposition, warm_snow_input, contact_melt, contact_freeze and mobile_evaporation. The contact and mobile components are already included in the budgets. Count solid_export as a mass loss independently of ploughed.
+
 ## Interpreting metadata
 
 Member arrays carry units and sampling support, with [CF standard names](https://cfconventions.org/Data/cf-standard-names/current/build/cf-standard-name-table.html) for matching quantities. Precipitation_intensity (lowercase key) is the mean rate in mm/h. The manifest records the first and last output times, interval, spatial bounds, grid mapping and initialization history. The quality group gives source_cell (zero based), coverage_reason, missing_bearing, deck status and layer_depth in metres below the pavement top at each layer centre. Read the field list on layer_depth to distinguish the first pavement volume from the exposed skin.
@@ -55,3 +57,29 @@ Each summary references its denominator and coverage arrays. Named events also i
 Each flag array in quality uses 0 for false and 1 for true. Read supported before interpreting any field. For coverage_reason use 0 for supported, 1 for a tunnel and 2 for a covered section. Mapping_uncertain marks an absolute altitude difference over 300 m or an ICON land fraction below 0.5. Terrain_incomplete and local_incomplete indicate missing or omitted horizon coverage. Missing_bearing means crosswind is undefined. Near_portal identifies an exposed interval next to a tunnel endpoint. Assumed_construction marks the use of a material assumption and deck_profile marks an active finite deck. All keys use lowercase.
 
 Preserve the run manifest, SHA256SUMS, matching network version and its network.json for audit. Use source_cell only with the exact grid identity in the run. Carry the recorded upstream attribution through to downstream views and preserve the source and version of any separately supplied geometry. Attribute the meteorological source to MeteoSwiss and the Swiss topographic products to the Federal Office of Topography swisstopo. Review each input provider's applicable terms for the intended redistribution. The project's software licence covers the source code.
+
+## Choosing products
+
+Set `output.profile` in TOML. These are defaults. Explicit settings, including inherited settings in a composed file, take precedence.
+
+| Profile | Default contents |
+|---|---|
+| road or members | All road members for the core field list |
+| compact | Mean pavement temperature and two event probabilities, no checkpoint |
+| probabilistic | Compact events, temperatures with median, standard deviation and six quantiles from 5% to 95%, state and condition probabilities, no checkpoint |
+| research | Members and summaries for road fields, frost, selected weather and native temperature comparators |
+| full | Members for all standard road and weather fields |
+| diagnostic | Member fields including process budgets, numerical residuals and weather diagnostics |
+
+The compact events are `subzero` (pavement temperature strictly below 0 °C) and `wet_subzero` (also at least 0.1 mm of liquid water). Neither is an observation of ice. The compact payload is 21 bytes per sample and time before compression. `Forecast.validate` reports `disk.estimated_uncompressed_product_bytes` for the requested time-varying data variables. Allow additional space for coordinates, quality flags, geometry, metadata, checkpoints, staging and inputs. A member subset affects stored members only.
+
+A map client can filter the geometry table to a bounding box and reuse its zero-based sample positions. Read only the necessary fields and time steps. For example, given a compact result:
+
+```python
+tile = result.window(
+    "representative/events", ["subzero", "subzero_count"],
+    samples=[0, 4, 6], times=slice(0, 3),
+)
+```
+
+The result is an in-memory xarray dataset. Disk reads include whole intersecting chunks. Preserve sample order across joins and cache by run ID. For sparse access tune block_points and block_times. Use `open` for lazy bulk analysis.

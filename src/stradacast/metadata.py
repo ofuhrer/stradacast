@@ -5,7 +5,7 @@ import numpy as np
 import xarray as xr
 
 from .config import Physics
-from .physics import DIAGNOSTICS
+from .physics import DIAGNOSTICS, EXTRA_DIAGNOSTICS, THERMAL_FLUX
 
 MET_DIAGNOSTICS = (
     "native_air_temperature",
@@ -32,6 +32,7 @@ ACCUMULATIONS = {
     "precipitation_residual",
     "unresolved",
     *DIAGNOSTICS[7:15],
+    *(set(EXTRA_DIAGNOSTICS) - set(THERMAL_FLUX)),
 }
 MEANS = {
     "direct",
@@ -40,6 +41,7 @@ MEANS = {
     "reflected",
     "precipitation_intensity",
     *DIAGNOSTICS[:7],
+    *THERMAL_FLUX,
 }
 LAYER_FIELDS = (
     "pavement_temperature",

@@ -157,6 +157,23 @@ class Result:
             self.path / group, consolidated=False, mask_and_scale=False, chunks={}
         )
 
+    def window(
+        self,
+        group: str,
+        variables: list[str],
+        *,
+        samples: slice | list[int],
+        times: slice = slice(None),
+    ) -> xr.Dataset:
+        """Load a bounded viewport by zero-based row and time positions, retaining every member."""
+        if not variables or not isinstance(samples, (list, slice)):
+            raise ValueError("Select variables and sample rows")
+        with self.open(group) as data:
+            subset = data[variables]
+            if "sample" not in subset.dims or "time" not in subset.dims:
+                raise ValueError("Select a time-varying product")
+            return subset.isel(sample=samples, time=times).load()
+
 
 def _inventory(root: Path) -> set[str]:
     """Store one relative name per payload file, never the array contents."""

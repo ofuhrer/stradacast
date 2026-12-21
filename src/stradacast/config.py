@@ -191,7 +191,66 @@ ROAD_EXPORT = (
 
 
 class Output(Settings):
-    profile: Literal["road", "full"] = "road"
+    profile: Literal[
+        "road", "full", "compact", "probabilistic", "members", "research", "diagnostic"
+    ] = "road"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _preset(cls, values: Any) -> Any:
+        if not isinstance(values, dict):
+            return values
+        profile = values.get("profile")
+        defaults: dict[str, Any] = {}
+        if profile in ("compact", "probabilistic"):
+            freezing = dict(
+                variable="pavement_temperature", operator="lt", threshold=0.0
+            )
+            wet = dict(variable="water", operator="ge", threshold=0.1)
+            defaults.update(
+                products="summaries",
+                checkpoint=False,
+                statistics=["mean"],
+                quantiles=[],
+                variables=["pavement_temperature"],
+                reductions=[
+                    dict(name="subzero", all_of=[freezing]),
+                    dict(name="wet_subzero", all_of=[freezing, wet]),
+                ],
+            )
+            if profile == "probabilistic":
+                defaults.update(
+                    statistics=["mean", "median", "std"],
+                    quantiles=[0.05, 0.1, 0.25, 0.75, 0.9, 0.95],
+                    variables=[
+                        "pavement_temperature",
+                        "surface_temperature",
+                        "state",
+                        "conditions",
+                    ],
+                )
+        if profile == "research":
+            defaults.update(
+                products="both",
+                diagnostics=True,
+                variables=[
+                    "native_air_temperature",
+                    "native_ground_temperature",
+                    *ROAD_EXPORT,
+                    "frost",
+                    "air_temperature",
+                    "ground_temperature",
+                    "precipitation",
+                    "wind_speed",
+                    "direct",
+                    "diffuse",
+                    "longwave",
+                ],
+            )
+        if profile == "diagnostic":
+            defaults["diagnostics"] = True
+        return {**defaults, **values}
+
     compression: Literal["gzip", "zstd"] = "gzip"
     checkpoint: bool = True
     reductions: tuple[Reduction, ...] = ()

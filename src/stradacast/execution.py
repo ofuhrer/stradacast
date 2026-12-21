@@ -45,6 +45,7 @@ from .products import (
     WEATHER_FIELDS,
     classify,
     event_products,
+    product_bytes,
     road_fields,
     select,
     validate_output,
@@ -568,6 +569,16 @@ def _disk_plan(
     return dict(
         available_bytes=available,
         checkpoint_bytes=state,
+        estimated_uncompressed_product_bytes=0
+        if compute_only
+        else product_bytes(
+            cfg.output,
+            count,
+            cycles[-1].request.hours * (60 // cfg.output.interval_minutes),
+            len(cycles[-1].request.members),
+            len(DESIGN) if cfg.execution.ensemble == "balanced" else 1,
+            len(cfg.execution.scenarios),
+        ),
         estimated_spill_bytes=spill,
         staging_reserve_bytes=1024**2,
     )
@@ -863,6 +874,7 @@ class Forecast:
                         if stream is not None
                         else None
                     )
+                    started_batches = perf_counter()
                     for i in range(0, len(points), size):
                         LOG.info(
                             "processing samples %d through %d",
@@ -886,6 +898,14 @@ class Forecast:
                             rows = min(size, len(points) - i)
                             stream.write(memoryview(final[:rows]).cast("B"))
                             times["serialization"] += perf_counter() - mark
+                        completed = min(i + size, len(points))
+                        elapsed = perf_counter() - started_batches
+                        LOG.info(
+                            "completed %d/%d samples, estimated %.1f s of batch work remaining",
+                            completed,
+                            len(points),
+                            elapsed * (len(points) - completed) / completed,
+                        )
                 if isinstance(writer, BufferedWriter):
                     mark = perf_counter()
                     writer.wait()

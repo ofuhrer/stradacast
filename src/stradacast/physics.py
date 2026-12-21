@@ -84,6 +84,8 @@ OUTPUT = (
     "contact_freeze",
     "mobile_evaporation",
 )
+EXTRA_DIAGNOSTICS = OUTPUT[len(PRODUCT_FIELDS) :]
+THERMAL_FLUX = EXTRA_DIAGNOSTICS[2:6]
 MAINTENANCE = frozenset(("preventive_salting", "winter_maintenance"))
 
 
