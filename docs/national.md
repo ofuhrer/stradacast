@@ -35,6 +35,8 @@ All four runs used the damped cold start, the same epoch as the short trials and
 | Rhine Valley | CH1 | 33 × 176 | 2 min 8 s | 6.27 GiB | 1.54 GB | 0.54 GB | 2.40 s |
 | Rhine Valley | CH2 | 120 × 336 | 7 min 11 s | 10.46 GiB | 10.67 GB | 4.15 GB | 0.46 s |
 
+All six publications passed a separate full integrity read. This added 6 min 2 s for the national CH1 member run and 2 h 16 min 41 s for CH2 on shared storage. The [measurement records](evidence/balanced-2.json) include readback times, native cell counts, variable size estimates, batch sizes and the six matched windows.
+
 **Both national runtime targets were missed.** CH1 took 4.9 times the 10-minute target and CH2 took 17.5 times the 30-minute target. Both stayed below 128 GiB. The national blocks held up to 6,481 or 934 samples, respectively. Of the 128 worker slots, 111 went to computation, 16 to compression and one to coordination. Averaging across concurrent sections and summing over batches, simulation accounted for 2,488 s and 27,868 s. These are elapsed stage estimates with overlapping output. They differ from CPU time. At the measured simulation cost, even eliminating serialization entirely would still miss both targets.
 
 For a national map the compact profile projects 1.30 GB for CH1 and 4.73 GB for CH2 before compression, excluding fixed data. These are estimates from 21 bytes per sample and time. The short compact trials above do not establish full-horizon compact timings. All sites still require the full ensemble simulation.
