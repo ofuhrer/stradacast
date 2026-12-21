@@ -93,6 +93,46 @@ def compare(label, case, ref, threads, repeats):
     print(label, len(x), round(t0, 4), round(t1, 4), f"{t0 / t1:.3f}x", flush=True)
 
 
+def check_restart(label, case, ref, threads, dt):
+    """Check sub-hourly output across an hourly restart on both clock paths."""
+    state, met, sun, mats, actions, _, _ = case
+    n, hours = 32, met.shape[1] - 1
+    mid = hours // 2
+    count = 3600 // dt
+    schedule = np.zeros((hours * count, 2))
+    schedule[::count] = actions[::60]
+
+    def advance(module, x, first, stop):
+        out = np.empty((n, 49, (stop - first) * 4))
+        ok = module.advance_fields(
+            x,
+            met[:n, first : stop + 1].copy(),
+            sun[:n, first * 12 : stop * 12].copy(),
+            mats[:n],
+            schedule[first * count : stop * count],
+            out,
+            dt,
+            count // 4,
+            threads,
+        )
+        if not ok:
+            raise ValueError(label, dt, first)
+        return out.view("u8")
+
+    uninterrupted = state[:n].copy()
+    expected = advance(ref, uninterrupted, 0, hours)
+    for before, after in ((ref, _core), (_core, ref)):
+        x = state[:n].copy()
+        left = advance(before, x, 0, mid)
+        right = advance(after, x, mid, hours)
+        np.testing.assert_array_equal(
+            np.concatenate((left, right), axis=2), expected, err_msg=label
+        )
+        np.testing.assert_array_equal(
+            x.view("u8"), uninterrupted.view("u8"), err_msg=label
+        )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -109,3 +149,6 @@ if __name__ == "__main__":
     print("case columns baseline_s candidate_s speedup")
     for label, case in cases():
         compare(label, case, ref, args.threads, args.repeats)
+        for dt in (60, 25):
+            check_restart(label, case, ref, args.threads, dt)
+    print("All full-field and cross-version restart checks passed")
