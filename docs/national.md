@@ -2,7 +2,29 @@
 
 These engineering trials measure the cost of publishing forecasts. They contain no comparison with observations. An open-sky run omits terrain and building shadows and cannot establish performance or skill for the terrain-aware configuration.
 
-## National results at a glance
+## Balanced 2.0 measurements
+
+The 2.0 workload uses one representative untreated scenario crossed with 16 physical draws and every native weather member. The cycle is 18 December 2026 at 06 UTC. Both systems use the same open-sky selection of 1,877,618 samples at nominal 100 m along roads, with unsupported rows retained. Geographic version `1322d4d4f346518f56379a98e2dacf085f6b3bc15f4292f35043b85bd5a56818`. A single Linux node has two AMD EPYC 7713 processors, 128 physical cores in total and simultaneous multithreading. Each run uses 128 worker slots, four spatial sections, a 96 GiB working budget and 16 GiB forcing allowance. Inputs are staged GRIB files on shared storage. Cache state is uncontrolled.
+
+### Numerical and performance comparison
+
+Three non-overlapping windows at the start, middle and end of the network were run on the full horizons before and after downscaling reuse and selected-field buffering. Every group matched by SHA-256 at storage precision. Median times cover each window from mapped weather through road member hashes, excluding national validation and decoding. Peak RSS includes preceding windows in the same process. No files were published by this comparison.
+
+| System | Samples per window | Median before | Median after | Peak RSS before | Peak RSS after |
+|---|---:|---:|---:|---:|---:|
+| CH1 | 4,096 | 8.78 s | 5.41 s | 20.06 GiB | 7.19 GiB |
+| CH2 | 768 | 12.78 s | 9.64 s | 26.24 GiB | 9.61 GiB |
+
+The measured short national trials published compact hourly data, Zstandard compression and no restart file. Cold starts used the standard mode and a fixed draw epoch of 1 January 2026 UTC. Both results passed payload verification. The reader loaded two fields for the first 1,000 samples and first time and found a maximum count of 176 or 336, respectively. The payload includes spatial quality, coordinates and metadata. Timings run from the Python run method through publication. Subsequent viewport and integrity reads are separate.
+
+| System | Selected native cells | Horizon | Elapsed | Size | Peak RSS | First viewport |
+|---|---:|---:|---:|---:|---:|---:|
+| CH1 | 25,300 of 1,147,980 | 2 h | 499 s | 44.2 MB | 4.29 GiB | 2.71 s |
+| CH2 | 7,690 of 283,876 | 1 h | 484 s | 35.7 MB | 4.24 GiB | 2.36 s |
+
+Short runs do not establish full horizon throughput. All measurements below this section use the earlier model.
+
+## Historical national results at a glance
 
 The [terrain-aware runs](#terrain-aware-first-and-repeat-runs) cover the complete paved road selection in Switzerland and Liechtenstein. The model calculates one forecast per sample along a road vector. The map can join the sample number to the static road network and retrieve only the chunks visible in a viewport.
 
