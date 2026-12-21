@@ -450,7 +450,7 @@ class Balanced(_Driver):
             weather = _weather(native, local, cells, draw, base, signals[stir], limit)
             yield _column(traffic, pavement), local, weather
 
-    def _batch(self, native, points, cells, state, minutes):
+    def _batch(self, native, points, cells, state, minutes, fields):
         """Continue one state per physical × weather path, including across spin-up."""
         start = _hour(datetime.fromisoformat(native.attrs["cycle"]))
         members = native.sizes["member"]
@@ -460,7 +460,18 @@ class Balanced(_Driver):
             or np.any(state[..., 8] != 0)
         ):
             raise ValueError("Invalid untreated Balanced state")
-        paths = []
+        # Retain only selected products and the raw inputs needed for classification.
+        # Copy into field-major buffers so the other solver diagnostics can be freed
+        # after each draw. Spin-up cycles need only the continuation state.
+        keep = set(fields) | {"water"}
+        if keep.intersection(("conditions", "state")):
+            keep.update(("snow", "ice", "frost"))
+        if "snow_depth" in keep:
+            keep.update(("snow", "snow_density"))
+        if "salt_fraction" in keep:
+            keep.add("salt")
+        buffers = {}
+        result = xr.Dataset()
         final = np.empty((len(points), count, len(STATE)))
         initial = (
             None
@@ -471,11 +482,26 @@ class Balanced(_Driver):
             self._trajectories(native, points, cells, start, False, minutes, initial)
         ):
             final[:, i * members : (i + 1) * members] = end
-            paths.append(road)
-        # Keep the sample-only retention capacity. All draws use the same retention law.
-        result = xr.concat(
-            paths, dim="member", data_vars="minimal", join="exact", compat="equals"
-        ).assign_coords(member=np.arange(count))
+            if i == 0:
+                result = xr.Dataset(
+                    coords={
+                        "sample": road["sample"],
+                        "member": np.arange(count),
+                        "time": road.time,
+                    },
+                    attrs=road.attrs,
+                )
+                result["retention_capacity"] = road.retention_capacity
+                for name in road.data_vars:
+                    if name in keep:
+                        buf = np.empty(
+                            (len(points), count, road.sizes["time"]),
+                            dtype=road[name].dtype,
+                        )
+                        buffers[name] = buf
+                        result[name] = (("sample", "member", "time"), buf)
+            for name, buf in buffers.items():
+                buf[:, i * members : (i + 1) * members] = road[name].values
         result.attrs.update(
             model_version=self.design, epoch=_hour(self.epoch).isoformat()
         )

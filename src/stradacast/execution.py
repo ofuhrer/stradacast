@@ -486,7 +486,12 @@ def _groups(
                     config.execution.epoch, first_row=start, threads=workers
                 )
                 road, end_state = driver._batch(
-                    native, points, cells, states[j], output.interval_minutes
+                    native,
+                    points,
+                    cells,
+                    states[j],
+                    output.interval_minutes,
+                    needed if c is cycles[-1] else frozenset(),
                 )
             else:
                 road, end_state = simulate(scenarios[j], states[j])
