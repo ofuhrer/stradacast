@@ -280,13 +280,18 @@ class _Driver:
         raise NotImplementedError
 
     def _trajectories(
-        self, inputs, minutes, initial, keep=None, *, overlap=False, shared=None
+        self, native, points, cells, start, history, minutes, initial, keep=None
     ):
-        if shared is None:
-            threads = self.threads - int(overlap)
-            workers = _core.Workers(threads)
-        else:
-            threads, workers = shared
+        # Release one worker from a large pool to prepare the next draw while
+        # the GIL is released by the solver. At most two packed draws are live.
+        overlap = (
+            keep is not None
+            and self.threads >= 8
+            and len(points) * native.sizes["member"] * native.sizes["hour"] >= 32768
+        )
+        threads = self.threads - int(overlap)
+        workers = _core.Workers(threads)
+        inputs = self._inputs(native, points, cells, start, history)
         batches = (
             _ColumnBatch(model, weather, local, minutes, threads)
             for model, local, weather in inputs
@@ -402,7 +407,7 @@ class _Driver:
             )
         pieces = []
         for label, ds, _ in self._trajectories(
-            self._inputs(native, points, cells, start, history), minutes, initial
+            native, points, cells, start, history, minutes, initial
         ):
             if not history:
                 ds.update(
@@ -488,7 +493,7 @@ class Balanced(_Driver):
             first_row=self.first_row,
         )
 
-    def _inputs(self, native, points, cells, start, history, localized=None):
+    def _inputs(self, native, points, cells, start, history):
         epoch = _hour(self.epoch)
         if start < epoch:
             raise ValueError("Forcing precedes the draw epoch")
@@ -510,17 +515,7 @@ class Balanced(_Driver):
             shelter = traffic * pavement
             if shelter not in bases:
                 local = _skyline(points, shelter)
-                # Reuse the executor's localization only if the skyline and
-                # sky view are unchanged, including precision at the horizon.
-                if (
-                    localized is not None
-                    and not history
-                    and local[RAYS].equals(points[RAYS])
-                    and local.sky_view.equals(points.sky_view)
-                ):
-                    base = localized
-                else:
-                    base = downscale(native, local, cells)
+                base = downscale(native, local, cells)
                 if history:
                     _hourly_sun(base, local, start, count)
                 bases[shelter] = local, base
@@ -532,18 +527,7 @@ class Balanced(_Driver):
             weather = terms.apply(local, draw, base, signals[stir])
             yield _column(traffic, pavement), local, weather
 
-    def _batch(
-        self,
-        native,
-        points,
-        cells,
-        state,
-        minutes,
-        fields,
-        *,
-        localized=None,
-        shared=None,
-    ):
+    def _batch(self, native, points, cells, state, minutes, fields):
         """Continue one state per physical × weather path, including across spin-up."""
         start = _hour(datetime.fromisoformat(native.attrs["cycle"]))
         members = native.sizes["member"]
@@ -571,14 +555,9 @@ class Balanced(_Driver):
             if state is None
             else state.reshape(len(points), len(self.draws), members, len(STATE))
         )
-        # Reserve one CPU for ordered preparation only on substantial sections.
-        overlap = (
-            self.threads >= 8 and len(points) * members * native.sizes["hour"] >= 32768
-        )
-        inputs = self._inputs(native, points, cells, start, False, localized)
         for i, (_, road, end) in enumerate(
             self._trajectories(
-                inputs, minutes, initial, keep, overlap=overlap, shared=shared
+                native, points, cells, start, False, minutes, initial, keep
             )
         ):
             final[:, i * members : (i + 1) * members] = end
