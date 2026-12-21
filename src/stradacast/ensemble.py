@@ -122,43 +122,66 @@ def _hourly_sun(f, points, start, count):
         f.beam_factor.values[:, i * 12 : (i + 1) * 12] = factor
 
 
-def _weather(native, points, cells, draw, base, signal, limit):
-    traffic, _, exchange, initial, stir = draw
-    # Own every array mutated below. All other localized fields are read-only.
-    f = base.copy(deep=False)
-    for name in ("longwave", "direct", "diffuse", "reflected", "cloud_cover"):
-        f[name] = base[name].copy(deep=True)
-    if stir:
-        f["wind_speed"] = np.hypot(f.wind_speed, stir)
-    f["wind_speed"] = f.wind_speed * (1 + 0.4 * exchange)
-    ix = native.indexes["cell"].get_indexer(cells)
-    sky = points.sky_view.to_numpy()[:, None, None]
-    lw = native.ATHD_S.values[ix]
-    weight = np.clip(1 - native.ASOD_S.values[ix] / 50, 0, 1)
-    changed = lw * (1 + initial * (0.05 + 0.04 * weight))
-    f.longwave.values[:] += sky * (changed - lw)
-    sign = traffic * exchange * signal
-    unit = native.CLCT.attrs.get("units")
-    if unit not in ("%", "1"):
-        raise ValueError("Specify CLCT units as % or 1")
-    cloud = f.cloud_cover.values[:, :, 1:]
-    if unit == "%":
-        cloud = cloud / 100.0
-    if np.any((cloud < 0) | (cloud > 1)):
-        raise ValueError("Cloud cover outside physical bounds")
-    d, b, c, delta = _balance(
-        f.direct.values[:, :, 1:],
-        native.ASWDIFD_S.values[ix, :, 1:],
-        cloud,
-        limit,
-        sign,
-    )
-    f.direct.values[:, :, 1:] = d
-    f.diffuse.values[:, :, 1:] = b * sky
-    f.reflected.values[:, :, 1:] = 0.2 * (1 - sky) * (d + b)
-    f.cloud_cover.values[:, :, 1:] = c * 100.0 if unit == "%" else c
-    f.longwave.values[:, :, 1:] += sky * delta
-    return f
+class _DrawWeather:
+    """Block-local terms shared by draws, before applying the local skyline."""
+
+    def __init__(self, native, cells, limit):
+        ix = native.indexes["cell"].get_indexer(cells)
+        if (ix < 0).any():
+            raise ValueError("Missing native cell")
+        self.limit = limit
+        self.diffuse = native.ASWDIFD_S.values[ix, :, 1:]
+        self.lw = native.ATHD_S.values[ix]
+        weight = np.clip(1 - native.ASOD_S.values[ix] / 50, 0, 1)
+        self.amplitude = 0.05 + 0.04 * weight
+        self.unit = native.CLCT.attrs.get("units")
+        if self.unit not in ("%", "1"):
+            raise ValueError("Specify CLCT units as % or 1")
+        self.radiation = {}
+        self.wind = {}
+        self.longwave = {}
+
+    def apply(self, points, draw, base, signal):
+        traffic, _, exchange, initial, stir = draw
+        # Direct beam, native cloud and unshaded diffuse flux do not depend
+        # on the horizon. The signal for each stir is fixed within the block.
+        key = (traffic * exchange, stir)
+        if key not in self.radiation:
+            cloud = base.cloud_cover.values[:, :, 1:]
+            if self.unit == "%":
+                cloud = cloud / 100.0
+            if np.any((cloud < 0) | (cloud > 1)):
+                raise ValueError("Cloud cover outside physical bounds")
+            self.radiation[key] = _balance(
+                base.direct.values[:, :, 1:],
+                self.diffuse,
+                cloud,
+                self.limit,
+                traffic * exchange * signal,
+            )
+        d, b, c, delta = self.radiation[key]
+        if (stir, exchange) not in self.wind:
+            speed = base.wind_speed.values
+            if stir:
+                speed = np.hypot(speed, stir)
+            self.wind[stir, exchange] = speed * (1 + 0.4 * exchange)
+        if initial not in self.longwave:
+            changed = self.lw * (1 + initial * self.amplitude)
+            self.longwave[initial] = changed - self.lw
+        sky = points.sky_view.to_numpy()[:, None, None]
+        # xarray shallow copies own their Variable objects but share the data.
+        # Detach only arrays updated in-place, keeping their original dtype.
+        f = base.copy(deep=False)
+        f.wind_speed.data = self.wind[stir, exchange]
+        for name in ("longwave", "direct", "diffuse", "reflected", "cloud_cover"):
+            f[name].data = base[name].values.copy()
+        f.longwave.values[:] += sky * self.longwave[initial]
+        f.direct.values[:, :, 1:] = d
+        f.diffuse.values[:, :, 1:] = b * sky
+        f.reflected.values[:, :, 1:] = 0.2 * (1 - sky) * (d + b)
+        f.cloud_cover.values[:, :, 1:] = c * 100.0 if self.unit == "%" else c
+        f.longwave.values[:, :, 1:] += sky * delta
+        return f
 
 
 def _hour(value):
@@ -463,6 +486,7 @@ class Balanced(_Driver):
             )
         # Two skyline geometries and two radiation streams serve all 16 draws.
         # Cache only inside this block, never across issues or forecast products.
+        terms = _DrawWeather(native, cells, limit)
         bases = {}
         signals = {}
         for label in self.draws:
@@ -480,7 +504,7 @@ class Balanced(_Driver):
                     stir, len(points), (start - epoch) // HOUR, count, self.first_row
                 )
             local, base = bases[shelter]
-            weather = _weather(native, local, cells, draw, base, signals[stir], limit)
+            weather = terms.apply(local, draw, base, signals[stir])
             yield _column(traffic, pavement), local, weather
 
     def _batch(self, native, points, cells, state, minutes, fields):
