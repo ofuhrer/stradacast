@@ -20,6 +20,7 @@ import geopandas as gp
 import numpy as np
 import xarray as xr
 
+from . import _core
 from .config import Config, utc
 from .downscaling import downscale
 from .ensemble import DESIGN, Balanced, member_axes
@@ -303,6 +304,12 @@ def _write_batch(
     clocks: list[dict[str, float]] = [defaultdict(float) for _ in range(count)]
     sections = []
     per_section, extra = divmod(workers, count)
+    # A snowy section may use twelve times as many steps as its neighbours.
+    # Let idle solver workers take its columns. Keep one CPU per section for
+    # draw preparation, independently of the compression allowance.
+    shared = None
+    if config.execution.ensemble == "balanced" and per_section >= 8:
+        shared = (workers - count, _core.Workers(workers - count))
     bounds = [i * len(points) // count for i in range(count + 1)]
     for i in range(count):
         left, right = bounds[i : i + 2]
@@ -318,6 +325,7 @@ def _write_batch(
                 per_section + int(i < extra),
                 clocks[i],
                 buffered,
+                shared,
             )
         )
     writing = 0.0
@@ -373,6 +381,7 @@ def _groups(
     workers: int,
     times: dict[str, float],
     buffered: BufferedWriter | None = None,
+    shared: tuple[int, _core.Workers] | None = None,
 ) -> Generator[tuple[str, xr.Dataset]]:
     output = config.output
     balanced = config.execution.ensemble == "balanced"
@@ -493,6 +502,8 @@ def _groups(
                     states[j],
                     output.interval_minutes,
                     needed if c is cycles[-1] else frozenset(),
+                    localized=forcing,
+                    shared=shared,
                 )
             else:
                 road, end_state = simulate(scenarios[j], states[j])
