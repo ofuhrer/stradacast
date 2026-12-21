@@ -370,3 +370,13 @@ def test_national_benchmark_plans(tmp_path):
             assert overlap.model_dump(exclude=settings) == second.model_dump(
                 exclude=settings
             )
+
+
+def test_skipped_delivery(tmp_path):
+    from examples.continuous import demo
+
+    assert demo(tmp_path) == [
+        (START.replace(hour=h), model, n)
+        for h in (1, 3)
+        for model, n in (("ch1", 176), ("ch2", 336))
+    ]

@@ -6,7 +6,7 @@ Version 2.0 is under development. The software contract lets applications build 
 
 | Area | Commitment for 2.x |
 |---|---|
-| Python | Import Forecast, Result, StorageError and __version__ from stradacast. Use Forecast.from_config, prepare, download, validate, run and benchmark_compute. Result accepts a concrete run directory as a pathlib.Path. It exposes path, metadata, latest, verify and open. Existing stradacast.storage imports remain available. |
+| Python | Import Forecast, Result, AnalysisState, Balanced, RoadDriver, StorageError and __version__ from stradacast. Use Forecast.from_config, prepare, download, validate, run and benchmark_compute. Result accepts a concrete run directory as a pathlib.Path. It exposes path, metadata, latest, verify, open and window. Use the documented driver methods and [analysis checkpoints](history.md). Existing stradacast.storage imports remain available. |
 | Command line | Use the [documented subcommands and overrides](usage.md). Parse standard output as JSON for successful subcommands. Errors use a nonzero exit status and structured diagnostics. Help and version are plain text. |
 | Configuration | Use schema_version = 1. Relative paths resolve from the file declaring each setting. Preserve included files when moving a plan. |
 | Files | Use versioned manifests, the [output dictionary](data.md) and the [compatibility matrix](development.md#compatibility). Ignore additional unrecognized metadata fields. Unsupported schema versions are rejected. |
