@@ -1,6 +1,6 @@
 # Software contract and migration
 
-Version 2.0 is under development. The software contract lets applications build against stable interfaces. Road temperature, road state, hazard probabilities and treatment responses remain experimental. No independent evaluation supports safety decisions. Use meteorological predictions and static inputs for forecasts. Keep observations in separate verification workflows.
+Version 2.0 defines a stable interface for developers building forecast applications. Road temperature, road state, hazard probabilities and treatment responses remain experimental. No independent evaluation supports safety decisions. Use meteorological predictions and static inputs for forecasts. Keep observations in separate verification workflows.
 
 ## Supported surface
 

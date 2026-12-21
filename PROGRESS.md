@@ -1,5 +1,9 @@
 # StradaCast implementation evidence
 
+See the [2.0 release record](docs/release-2.md) for the Balanced default, continuous state, product profiles, verification and national trials.
+
+## Historical baseline
+
 The [acceptance ledger](docs/acceptance.md) links requirements to evidence and outstanding work. The [roadmap](ROADMAP.md) assigns the 105 requirements to phases. Green tests apply only to the recorded cases. As of 19 December 2026, 96 requirements were checked, seven were partial, one was pending and one was deferred.
 
 | Phase | State | Evidence and remaining checks |

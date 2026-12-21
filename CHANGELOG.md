@@ -1,12 +1,16 @@
 # Changelog
 
-## 2.0.0 · Unreleased
+## 2.0.0 · Balanced by default
 
 - Balanced v1 is the default in Forecast and the CLI. The representative road product crosses all 16 physical draws with each requested weather member. The road profile includes pavement temperature.
 - Remove the column-2 implementation and selector. Rebuild the extension and start a fresh checkpoint lineage. Existing schema 1 arrays remain readable.
 - Schema 2 road members have a physical axis in Balanced mode. Road statistics and events use all physical and weather paths before member selection. Counts are unsigned 16-bit integers. Weather groups retain their native member axis.
 - Set `execution.ensemble = "single"` to run one column-3 configuration, use a custom model or specify scenarios and treatments. Cold starts default to the damped profile. Maintenance is experimental. Fresh snowfall exchanges heat with warm pavement before the brine equilibrium calculation.
-- See [migration](docs/guide/release.md) and [model details](docs/guide/science.md). Existing national runtime and storage measurements do not cover Balanced.
+- Advance a deterministic, [continuous analysis history](docs/guide/history.md) outside the forecast schedule. Use AnalysisState to publish verified checkpoints and fork either forecast system from the same valid time.
+- Use the [product profiles](docs/guide/data.md) to publish compact map summaries, probabilities, members, research variables or diagnostic budgets. Validate storage estimates before launching a large forecast. Load selected variables and intervals with Result.window.
+- Reuse downscaled forcing and allocate only requested output buffers. See [Balanced trials](docs/national.md#balanced-20-measurements) for timing, storage and limitations.
+- Normalize labelled weather axes in the driver. Extend offline replay and verification to both ensemble axes, paired comparisons, reliability and quantile scores.
+- See [migration](docs/guide/release.md) and [model details](docs/guide/science.md). Source only. Forecasts remain experimental.
 
 
 ## 1.1.0 · Scientific consolidation

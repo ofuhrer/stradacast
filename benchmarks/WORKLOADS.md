@@ -1,5 +1,7 @@
 # Acceptance and prototype workloads
 
+For 2.0 use the [Balanced workload and measurements](../docs/national.md#balanced-20-measurements). The original four-scenario trial below is historical. Its seed files and checkpoints are incompatible with 2.0.
+
 Specification baseline 1. Freeze the fixture definitions before comparing candidates. The prototype uses synthetic arrays openly reproducible without measurements. Its throughput is a lower-complexity sizing input only.
 
 | Case | Inputs | Checks |

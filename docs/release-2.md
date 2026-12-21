@@ -1,6 +1,6 @@
-# 2.0 release plan and acceptance record
+# 2.0 release record
 
-This is the controlling addendum to the [interview baseline](../SPECIFICATION.md) and [historical acceptance ledger](acceptance.md). It separates software stability from forecast skill. The intended release is a stable developer interface with experimental scientific status. Public source only on GitHub. No package registry upload, scheduling, operational warnings, internal data or provider wiring.
+This is the controlling addendum to the [interview baseline](../SPECIFICATION.md) and [historical acceptance ledger](acceptance.md). It separates software stability from forecast skill. Version 2.0 provides a stable developer interface. Forecasts remain experimental. Public source only on GitHub. No package registry upload, scheduling, operational warnings, internal data or provider wiring.
 
 ## Acceptance criteria
 
@@ -24,3 +24,16 @@ This is the controlling addendum to the [interview baseline](../SPECIFICATION.md
 * INIT-03 distinguishes deterministic physical histories that can fork to either system from full trajectory restarts bound to one system. Inputs must come from a model or analysis, never road observations.
 * PERF-01 and PERF-02 retain 10 and 30 minutes as stretch targets on local inputs. Use 33 h × 11 and 120 h × 21, respectively, each crossed with 16 draws. Keep hourly full road member results distinct from compact products and compute-only trials. Aim for peak resident memory below 128 GiB on one multicore Linux server. Report hardware, initialization, cache state and output scope. The earlier four-scenario numbers cannot establish Balanced throughput.
 * VER-01 through VER-08 and REL-01 remain scientific evidence requirements. Availability, rights, sample size and installation metadata limit claims. A seasonal sample is not verification over complete seasons. Unknown treatment cannot establish untreated skill. Calibration, retuning, new physics and distributed execution are outside this release.
+
+## Evidence by phase
+
+1. The changes above supersede the matching parts of the original specification. The historical acceptance ledger records checks on earlier software.
+2. Both forecast entry points use the same Balanced v1 integration and draw order. See the [interface and migration contract](guide/release.md), [model description](guide/science.md) and [version matrix](guide/development.md#compatibility).
+3. The [continuous history example](../examples/continuous.py) advances every analysis even when forecasts are skipped. [AnalysisState](guide/history.md) separates checkpoint publication and restoration from retrieval and scheduling.
+4. The [benchmark record](national.md#balanced-20-measurements) distinguishes cold-start road products, window comparisons and earlier four-scenario runs. Times and output sizes are specific to the measured workload.
+5. The [frontend contract](guide/data.md) covers uncertainty axes, masks, units, thresholds, denominator counts and bounded reads. [Workflow tests](../tests/test_balanced_workflow.py) compare product selections and storage estimates against the arrays.
+6. [Offline verification](../verification/README.md) and the [scoring examples](guide/science.md) cover native comparators, aligned cases, quantile and probability diagnostics and paired uncertainty. Use public synthetic cases to check calculations.
+7. The [continuity comparison](guide/science.md#numerical-evidence) includes sampled winter and summer issues on development dates. Identical results relative to 1.1 Balanced establish numerical continuity on those inputs.
+8. The [frozen source](https://github.com/ofuhrer/stradacast/tree/37496ab830df6073224582169241ff2627ac69c6) and predeclared comparison rules preceded the separate temporal evaluation. Subsequent documentation and release work preserve that model. Observation-based scores and provider-specific workflows are outside the public distribution. These dates have been used and cannot serve as a fresh test.
+9. Independent review identified an input dimension-order assumption. The driver now validates coordinates and normalizes named dimensions before indexing. The release documents the inherited solar calendar approximation, including its leap-year limitation. No scientific parameters changed after evaluation.
+10. [Build and migration checks](guide/development.md) cover the source distribution, wheel, isolated installs, coverage and synthetic comparison to the 1.1 driver. The [CI workflow](../.github/workflows/test.yml) repeats build, test and install checks on Linux and macOS. Only source is distributed.

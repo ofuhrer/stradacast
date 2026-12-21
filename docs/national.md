@@ -22,7 +22,20 @@ The measured short national trials published compact hourly data, Zstandard comp
 | CH1 | 25,300 of 1,147,980 | 2 h | 499 s | 44.2 MB | 4.29 GiB | 2.71 s |
 | CH2 | 7,690 of 283,876 | 1 h | 484 s | 35.7 MB | 4.24 GiB | 2.36 s |
 
-Short runs do not establish full horizon throughput. All measurements below this section use the earlier model.
+### Reproducing the Balanced workload
+
+Use [scale.toml](../examples/scale.toml) on a large volume. Put one complete raw cycle, including grid constants, in the weather directory. Use separate directories for each system. Configure those paths before running. For the regional trial replace the geography section with the one in [regional.toml](../examples/regional.toml) and explicitly set `exposure = "surface"`. Keep the execution and output sections from scale.toml so both systems run their full horizons. Preparation and downloads are separate.
+
+```sh
+plan=examples/scale.toml
+uv run --locked stradacast prepare --config "$plan"
+uv run --locked stradacast benchmark --config "$plan" --model ch1 --init-time 2026-12-18T06:00Z
+uv run --locked stradacast inspect --config "$plan" --verify
+```
+
+Repeat for ch2 with its own path. The recorded timings use `Forecast.run` inside Python. The CLI benchmark additionally reports disk allocation, which can differ from the sum of file lengths. The run manifest contains local input paths and hashes. Keep a copy with the exact inputs for replay. For the short compact trials, select only the corresponding lead files, set `execution.hours` to 2 or 1 and `output.profile` to compact.
+
+All measurements and reproduction plans below this section use earlier software. Check out the original revision before using those plans.
 
 ## Historical national results at a glance
 

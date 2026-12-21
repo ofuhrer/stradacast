@@ -2,9 +2,9 @@
 
 Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCast runs a Rust pavement model for each ICON-CH1-EPS or ICON-CH2-EPS trajectory. The Python package prepares road geometry, reads one explicit forecast cycle, applies local exposure and elevation corrections and writes arrays for downstream applications.
 
-**2.0 development · experimental forecasts.** [Balanced](docs/guide/science.md) now runs by default in the CLI and Python Forecast client. Each weather member drives 16 physical draws under untreated representative traffic. CH1 produces 176 road trajectories, CH2 produces 336 and control-only runs produce 16. Observations remain confined to separate offline verification.
+**2.0.0 · experimental forecasts.** [Balanced](docs/guide/science.md) now runs by default in the CLI and Python Forecast client. Each weather member drives 16 physical draws under untreated representative traffic. CH1 produces 176 road trajectories, CH2 produces 336 and control-only runs produce 16. Observations remain confined to separate offline verification.
 
-The [migration guide](docs/guide/release.md) covers the new array layout, single-configuration experiments and restart requirements. Earlier national timings apply only to the earlier model. Do not use these experimental forecasts to direct traffic, maintenance or public warnings.
+The [migration guide](docs/guide/release.md) covers the new array layout, single-configuration experiments and restart requirements. Do not use these experimental forecasts to direct traffic, maintenance or public warnings.
 
 ## What a frontend receives
 
@@ -12,22 +12,20 @@ The default forecast publishes pavement and surface temperatures, road state, co
 
 Set `output.profile = "full"` for the previous comprehensive fields and `weather.cache = true` to retain full-domain OGD assets. The default OGD forecast downloads one asset at a time and keeps only the required ICON cells temporarily. To repeat a run offline for the same network and cycle, set `weather.cache = "cells"` before validation or forecasting. See [measured cell counts and storage](docs/storage.md).
 
-## Historical national benchmarks
+## Choosing a workload
 
-[Measured national benchmarks](docs/national.md) cover 1,877,618 road samples, including 15,342 masked samples. On a 128-core server the [warmed CH1 forecast](docs/national.md#national-runs-on-128-cores) published in **9 min 19 s** and the [warmed CH2 forecast](docs/national.md#national-ch2-with-overlapping-writes) in **29 min 50 s**. Both included full hourly member output and restart files. Including the separate validation passes brings the totals to 11 min 44 s and 35 min. These are single runs of different builds on one winter cycle.
+For maps, start with `output.profile = "compact"` to publish mean pavement temperature, subzero and wet-subzero probabilities and valid counts. Use [probabilistic output](examples/probabilistic.toml) for quantiles and road-state probabilities. A frontend can [read a window](docs/guide/data.md) of a published run without loading the full domain.
 
-The prepared terrain-aware network occupies 721 MB and can be [copied to another machine](docs/storage.md#moving-a-prepared-network-to-a-laptop). Its 513 GB of source rasters are only needed for preparation. Use the [motorway example](examples/motorways.toml) to start with a smaller road selection.
+For continuous initialization, [advance a deterministic analysis history](docs/guide/history.md) independently of forecast delivery. Each checkpoint can start both forecast systems. The caller supplies the analyses and chooses when to launch a forecast.
 
-For a map that only needs state and condition flags, set `output.variables = ["state", "conditions"]` and `output.checkpoint = false`. The [national open-sky CH1 example](docs/national.md#a-national-map-of-state-and-condition-codes) used 770 MB for all 33 hours, 11 members and four scenarios. This selection omits continuous variables such as pavement temperature.
-
-If your reader supports Zstandard, set `output.compression = "zstd"`. In [tests on national forecast blocks](docs/national.md#compression-comparison), this reduced write time while preserving every field. Gzip remains the default.
+Use the [motorway example](examples/motorways.toml) to start with a smaller network. The [national Balanced trials](docs/national.md#balanced-20-measurements) cover 1,877,618 samples on road vectors. Full hourly member output is expensive. Use `validate` to estimate storage before running the [open-sky workload](examples/scale.toml). Zstandard compression is available with `output.compression = "zstd"`.
 
 ## Run a forecast offline
 
-Use the main branch for the Balanced default. There is no PyPI release. In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required. If macOS reports a LINKEDIT error, use the [Apple Silicon build instructions](docs/guide/development.md#apple-silicon-builds).
+Use the v2.0.0 tag for this release. There is no PyPI release. In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required. If macOS reports a LINKEDIT error, use the [Apple Silicon build instructions](docs/guide/development.md#apple-silicon-builds).
 
 ```sh
-git clone --branch main --depth 1 https://github.com/ofuhrer/stradacast.git
+git clone --branch v2.0.0 --depth 1 https://github.com/ofuhrer/stradacast.git
 cd stradacast
 uv sync --locked
 uv run --locked stradacast --version
@@ -67,6 +65,6 @@ For a single open-sky point, replace the configuration with `examples/point.toml
 
 - [User guide](docs/guide/usage.md), [output dictionary](docs/guide/data.md) and [developer guide](docs/guide/development.md)
 - [Scientific assumptions](docs/decisions/003-physics.md), [input audits](docs/decisions/002-forcing.md) and [comparison with RoadSurf](docs/comparison.md)
-- [Requirements](SPECIFICATION.md), [architecture](ARCHITECTURE.md), [phase evidence](PROGRESS.md) and [changes](CHANGELOG.md)
+- [Requirements](SPECIFICATION.md), [architecture](ARCHITECTURE.md), [2.0 release evidence](docs/release-2.md) and [changes](CHANGELOG.md)
 
 Original software is under BSD-3-Clause. Inputs are obtained separately. Credit MeteoSwiss for ICON-CH forecasts and the Federal Office of Topography swisstopo for swissTLM3D, swissBOUNDARIES3D, swissALTI3D and swissSURFACE3D Raster where used. Retain dataset versions and attribution in downstream products. No restricted measurements ship with StradaCast.

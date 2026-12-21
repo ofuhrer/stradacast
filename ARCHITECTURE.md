@@ -2,6 +2,8 @@
 
 [Requirements](SPECIFICATION.md) · [Implementation roadmap](ROADMAP.md) · [Scientific background](docs/road-weather-review.md)
 
+For 2.0 use the [programmatic interfaces](docs/guide/components.md), [continuous state contract](docs/guide/history.md) and [version matrix](docs/guide/development.md#compatibility). The release uses a Rust column model with Python orchestration, GeoParquet geometry and Zarr v3 forecast groups.
+
 **Design baseline · 17 December 2026.** StradaCast is a Python library and CLI for one explicitly requested ICON cycle per run. The program produces files for a separate frontend. It uses a single CPU server and local storage. This document describes the proposed implementation. The numerical backend and the dynamic file format depend on prototype results.
 
 ## One forecast from request to map

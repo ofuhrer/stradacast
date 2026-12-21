@@ -32,11 +32,11 @@ sh tools/build.sh
 
 The four finite volumes exchange heat through neighbouring thermal resistances. The exposed surface exchanges shortwave, longwave, turbulent and precipitation heat with the atmosphere. Decks also exchange heat at the lower face. Track water, ice, frost, snow and salt through phase changes and losses. The dry cold start is especially uncertain during the first hours. Traffic and treatment schedules are hypothetical. No probabilistic calibration is applied.
 
-From the repository root run `uv run --locked python -m verification.report .work/demo` for a synthetic report. Review the protocol in verification/PROTOCOL.md before handling independent observations. Solver conservation, numerical convergence and comparison with another model cannot establish skill against actual road sensors. No measured forecast skill is available for this build.
+From the repository root run `uv run --locked python -m verification.report .work/demo` for a synthetic report. Review the protocol in verification/PROTOCOL.md before handling independent observations. Solver conservation, numerical convergence and comparison with another model cannot establish skill against actual road sensors. This distribution includes no road observations or associated skill scores. See the [numerical comparison](science.md#numerical-evidence) for the scope of the release checks.
 
 ## Compatibility
 
-The [2.0 development version](release.md) uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
+The [2.0 release](release.md) uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
 
 | Component | Version 2.0 | Migration from older snapshots |
 |---|---|---|
@@ -47,7 +47,8 @@ The [2.0 development version](release.md) uses the contracts below. Earlier deve
 | Physical model | Balanced v1 with column-3 | Start a new lineage. Use single mode for custom parameters and treatment experiments. |
 | Forcing | 2 | Use positive forecast leads. Rebuild older trajectories from the original cycles. |
 | Parameter set | 3 | Check the resolved material in the old manifest. For an experiment reproducing an older material, supply its complete profile explicitly and start a new run. |
-| Restart | State 1 and contract 1 | Match the checkpoint time, network, grid mapping, system, member order, scenarios, engine, physics and state fields. Regenerate the checkpoint when any of these or the forcing or parameter versions differ. |
+| Deterministic analysis | Analysis schema 1, Balanced v1 | Preserve the epoch, draw order, complete ordered road geometry, supported mask, state fields and exact UTC issue. The same directory can seed both systems. |
+| Forecast restart | State 1 and contract 1 | Match the checkpoint time, network, grid mapping, system, member order, scenarios, engine, physics and state fields. Regenerate the checkpoint when any of these or the forcing or parameter versions differ. |
 
 Opening existing arrays for display does not require restarting the original simulation. If the reader rejects a format, use the originating source revision to open the data or replay the original inputs with the new software. Preserve the original manifests and checksums.
 
