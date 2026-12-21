@@ -100,6 +100,17 @@ def test_balanced(tmp_path, request_ch1):
     with pytest.raises(ValueError, match="CLCT units"):
         d.history(ctrl.assign(CLCT=ctrl.CLCT.assign_attrs(units="unknown")), p, cells)
     history = d.history(ctrl, p, cells)
+    transposed = ctrl.transpose("hour", "member", "cell")
+    xr.testing.assert_identical(history, d.history(transposed, p, cells))
+    for invalid in (
+        ctrl.drop_indexes("member"),
+        ctrl.assign_coords(member=[np.nan]),
+        ctrl.isel(member=[0, 0]),
+    ):
+        with pytest.raises(ValueError, match="member labels"):
+            d.forecast(invalid, p, cells)
+    with pytest.raises(ValueError, match="T_2M"):
+        d.history(ctrl.assign(T_2M=ctrl.T_2M.isel(member=0, drop=True)), p, cells)
     fractional = ctrl.assign(CLCT=(ctrl.CLCT / 100).assign_attrs(units="1"))
     xr.testing.assert_identical(history, d.history(fractional, p, cells))
     # Exercise the conversion when the solar envelope is positive.

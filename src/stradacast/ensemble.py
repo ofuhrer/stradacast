@@ -15,6 +15,7 @@ import xarray as xr
 from .config import Material, Physics, Scenario, utc
 from .downscaling import _solar, downscale, sunshine
 from .exposure import AZIMUTHS
+from .grib import GRID, INSTANT, INTERVAL
 from .physics import STATE, ColumnModel
 from .products import classify
 
@@ -166,6 +167,37 @@ def _hour(value):
     return t
 
 
+def _ordered(native: xr.Dataset) -> xr.Dataset:
+    """Normalize named axes before any positional numpy indexing."""
+    dims = ("cell", "member", "hour")
+    for axis in dims:
+        index = native.indexes.get(axis)
+        if index is None or not len(index) or not index.is_unique or index.hasnans:
+            raise ValueError(f"Missing or duplicate {axis} labels")
+    result = native.transpose(*dims, "level", "interface", ..., missing_dims="ignore")
+    expected: dict[str, tuple[str, ...]] = {name: ("cell",) for name in GRID}
+    dynamic = (
+        *INSTANT,
+        *INTERVAL,
+        "direct_adjustment",
+        "unresolved",
+        "precipitation_residual",
+    )
+    expected.update({name: dims for name in dynamic})
+    if any(k in native for k in ("HHL", "T", "QV", "P")):
+        expected["HHL"] = ("cell", "interface")
+        expected.update({name: (*dims, "level") for name in ("T", "QV", "P")})
+        n = native.sizes.get("level", 0)
+        if n < 5 or native.sizes.get("interface") != n + 1:
+            raise ValueError("Invalid vertical profile dimensions")
+    for name, axes in expected.items():
+        if name not in result or result[name].dims != axes:
+            raise ValueError(
+                f"Invalid or missing {name} field, expected dimensions {axes}"
+            )
+    return result
+
+
 def _identity(points, settings):
     columns = [
         "sky_view",
@@ -302,7 +334,7 @@ class _Driver:
 
     def _run(self, native, points, cells, state, history, minutes):
         start = _hour(datetime.fromisoformat(native.attrs["cycle"]))
-        native = native.assign_attrs(cycle=start.isoformat())
+        native = _ordered(native).assign_attrs(cycle=start.isoformat())
         if native.sizes["hour"] < 2 or not np.array_equal(
             native.hour, np.arange(native.sizes["hour"])
         ):
@@ -311,8 +343,6 @@ class _Driver:
             )
         if history and native.sizes["member"] != 1:
             raise ValueError("History requires one deterministic member")
-        if not native.indexes["member"].is_unique or not native.sizes["member"]:
-            raise ValueError("Invalid weather members")
         if (
             len(points) != len(cells)
             or not len(points)
