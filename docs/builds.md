@@ -1,8 +1,16 @@
 # Build and installation checks
 
+## 2.0.0 source release
+
+A clean Apple Silicon checkout with CPython 3.12.12 passed 216 Python tests and 19 Rust tests. Combined line coverage was 92.38% overall and 95.56% in the scientific core. Formatting, type checks, Clippy, the requirements mapping, dependency declarations, third-party notices and the documentation build passed. The lockfile advisory check found no listed advisories in the 174 registry versions at the time of the check. Registry results change over time.
+
+The wheel and source archives passed the distribution checks and each installed into its own environment. The [smoke tests](../tools/smoke.sh) exercised both forecast systems outside the checkout. The [1.1 migration comparison](guide/development.md#check-migration-from-11) passed for both systems. The [continuous example](guide/history.md) restored deterministic checkpoints across a skipped issuance. These archives are local test artifacts. Only source is published.
+
+For repeatable checks, see the [build instructions](guide/development.md), [CI configuration](../.github/workflows/test.yml) and [release record](release-2.md). The sections below describe historical versions.
+
 ## Experimental 0.1.0rc1 · 19 December 2026
 
-The [reviewed source](https://github.com/ofuhrer/stradacast/commit/a94e047c3be20e0e9a20bf55f7d66cc65c41b815) is available on GitHub. The checks below concern local and CI builds. No release tag, binaries or registry package have been published. See the [scientific assessment](assessment.md), [changelog](../CHANGELOG.md) and [compatibility matrix](guide/development.md#compatibility).
+The [reviewed source](https://github.com/ofuhrer/stradacast/commit/a94e047c3be20e0e9a20bf55f7d66cc65c41b815) is available on GitHub. The checks below concern local and CI builds. That preview had no release tag, binaries or registry package. See the [scientific assessment](assessment.md), [changelog](../CHANGELOG.md) and [compatibility matrix](guide/development.md#compatibility).
 
 ### Installation
 

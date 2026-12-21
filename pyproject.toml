@@ -32,8 +32,8 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/ofuhrer/stradacast"
-Documentation = "https://github.com/ofuhrer/stradacast/tree/main/docs/guide"
-Changelog = "https://github.com/ofuhrer/stradacast/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/ofuhrer/stradacast/tree/v2.0.0/docs/guide"
+Changelog = "https://github.com/ofuhrer/stradacast/blob/v2.0.0/CHANGELOG.md"
 
 [project.scripts]
 stradacast = "stradacast.cli:main"

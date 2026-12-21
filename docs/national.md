@@ -22,6 +22,23 @@ The measured short national trials published compact hourly data, Zstandard comp
 | CH1 | 25,300 of 1,147,980 | 2 h | 499 s | 44.2 MB | 4.29 GiB | 2.71 s |
 | CH2 | 7,690 of 283,876 | 1 h | 484 s | 35.7 MB | 4.24 GiB | 2.36 s |
 
+### Full hourly road member output
+
+The measured implementation is [114ee26](https://github.com/ofuhrer/stradacast/tree/114ee26ea495b4b48d66a41f724ee8c8fa963b42). Subsequent package changes concern the external labelled driver and evaluation. The national runs used open sky. A fresh preparation with national terrain and local obstructions did not finish within the trial allocation. The separate Rhine Valley runs include terrain and local obstructions on 10,175 samples, network `35567a79a30dc046c544a999c41e901747aecee9eb0cf6227e01150aa81e6712`.
+
+All four runs used the damped cold start, the same epoch as the short trials and Zstandard. They stored eight road fields for each path plus quality, coordinates and metadata. No restart, weather groups or diagnostics were exported. Publication includes validation of the local files, decoding, simulation and writing. The first viewport loaded pavement temperature for the first hour, all paths and the first 1,000 samples. The projected column counts uncompressed dynamic variables only. The stored column sums actual file lengths in decimal GB. Peak resident memory was sampled through publication.
+
+| Network | System | Hours × paths | Publication | Peak RSS | Projected | Stored | First viewport |
+|---|---|---:|---:|---:|---:|---:|---:|
+| National | CH1 | 33 × 176 | 48 min 43 s | 21.41 GiB | 283.54 GB | 116.22 GB | 3.91 s |
+| National | CH2 | 120 × 336 | 8 h 45 min 41 s | 20.15 GiB | 1,968.34 GB | 855.77 GB | 7.55 s |
+| Rhine Valley | CH1 | 33 × 176 | 2 min 8 s | 6.27 GiB | 1.54 GB | 0.54 GB | 2.40 s |
+| Rhine Valley | CH2 | 120 × 336 | 7 min 11 s | 10.46 GiB | 10.67 GB | 4.15 GB | 0.46 s |
+
+**Both national runtime targets were missed.** CH1 took 4.9 times the 10-minute target and CH2 took 17.5 times the 30-minute target. Both stayed below 128 GiB. The national blocks held up to 6,481 or 934 samples, respectively. Of the 128 worker slots, 111 went to computation, 16 to compression and one to coordination. Averaging across concurrent sections and summing over batches, simulation accounted for 2,488 s and 27,868 s. These are elapsed stage estimates with overlapping output, not CPU seconds. Exporting fewer variables alone cannot meet the time targets.
+
+For a national map the compact profile projects 1.30 GB for CH1 and 4.73 GB for CH2 before compression, excluding fixed data. These are estimates from 21 bytes per sample and time. The short compact trials above do not establish full-horizon compact timings. All sites still require the full ensemble simulation.
+
 ### Reproducing the Balanced workload
 
 Use [scale.toml](../examples/scale.toml) on a large volume. Put one complete raw cycle, including grid constants, in the weather directory. Use separate directories for each system. Configure those paths before running. For the regional trial replace the geography section with the one in [regional.toml](../examples/regional.toml) and explicitly set `exposure = "surface"`. Keep the execution and output sections from scale.toml so both systems run their full horizons. Preparation and downloads are separate.
