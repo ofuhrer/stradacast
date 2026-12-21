@@ -22,6 +22,7 @@ from .physics import STATE, ColumnModel, _ColumnBatch
 from .products import classify
 
 HOUR = timedelta(hours=1)
+_PREFETCH_VALUES = 32768
 RAYS = [f"horizon_{d:03}" for d in AZIMUTHS]
 DESIGN = {
     "".join("H" if x > 0 else "L" for x in signs) + str(stir): (*signs, stir)
@@ -287,7 +288,8 @@ class _Driver:
         overlap = (
             keep is not None
             and self.threads >= 8
-            and len(points) * native.sizes["member"] * native.sizes["hour"] >= 32768
+            and len(points) * native.sizes["member"] * native.sizes["hour"]
+            >= _PREFETCH_VALUES
         )
         threads = self.threads - int(overlap)
         workers = _core.Workers(threads)
