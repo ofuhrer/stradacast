@@ -176,3 +176,74 @@ def axis_effects(members: np.ndarray, truth: np.ndarray, axes: dict[str, int]) -
             k: [v.min() / len(y), v.max() / len(y)] for k, v in omissions.items()
         },
     )
+
+
+def distribution(members: np.ndarray, truth: np.ndarray) -> dict:
+    """Quantile scores, fractional ranks and subzero calibration on complete cases."""
+    y = np.asarray(truth, float)
+    d = losses(members, y)
+    p = d.pneg.to_numpy()
+    bins = np.minimum((10 * p).astype(int), 9)
+    reliability = []
+    for i in range(10):
+        mask = bins == i
+        n = int(mask.sum())
+        reliability.append(
+            dict(
+                lower=i / 10,
+                upper=(i + 1) / 10,
+                cases=n,
+                predicted=float(p[mask].mean()) if n else None,
+                observed=float((y[mask] < 0).mean()) if n else None,
+            )
+        )
+    levels = np.array([0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95])
+    total = np.zeros(len(levels))
+    for i in range(0, len(y), 256):
+        error = y[i : i + 256] - np.quantile(members[i : i + 256], levels, axis=1)
+        total += np.sum(error * (levels[:, None] - (error < 0)), axis=1)
+    return dict(
+        cases=len(y),
+        events=int((y < 0).sum()),
+        scores=aggregate(d),
+        pinball={str(k): float(v) for k, v in zip(levels, total / len(y), strict=True)},
+        reliability=reliability,
+        rank_histogram=ranks(d, members.shape[1]),
+    )
+
+
+def paired(
+    members: np.ndarray,
+    reference: np.ndarray,
+    truth: np.ndarray,
+    lineages: np.ndarray,
+    blocks: np.ndarray,
+    *,
+    repeats: int = 2000,
+    seed: int = 20261217,
+) -> dict:
+    """Compare aligned cases with a possibly different number of reference members."""
+
+    def matrix(values):
+        x = np.asarray(values)
+        if x.ndim not in (2, 3) or not x.size:
+            raise ValueError(
+                "Require case by path or case by physical draw by weather member"
+            )
+        return x.reshape(len(x), -1)
+
+    trial, baseline = map(matrix, (members, reference))
+    metrics = list(PRIMARY)
+    diff = losses(trial, truth)[metrics] - losses(baseline, truth)[metrics]
+    result = contrast(diff.to_numpy(), lineages, blocks, repeats, seed)
+    return dict(
+        cases=len(diff),
+        members=trial.shape[1],
+        reference_members=baseline.shape[1],
+        metrics=metrics,
+        seed=seed,
+        **{
+            name: v.tolist() if isinstance(v, np.ndarray) else v
+            for name, v in result.items()
+        },
+    )

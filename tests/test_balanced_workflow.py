@@ -246,3 +246,46 @@ def test_viewport_and_size(tmp_path, request_ch1, profile):
             assert "native_air_temperature" in res.window(
                 "weather/members", ["native_air_temperature"], samples=[0]
             )
+
+
+@pytest.mark.parametrize(
+    "system,control", [("ch1", True), ("ch1", False), ("ch2", False)]
+)
+def test_joint_replay(tmp_path, request_ch1, system, control):
+    import pandas as pd
+
+    from verification.replay import replay
+    from verification.report import _reference_columns
+
+    req = replace(request_ch1, model=system, control=control, hours=1)
+    file, _ = default_plan(tmp_path, req)
+    file.write_text(file.read_text().split("[output]")[0])
+    fc = Forecast.from_config(file, output=dict(profile="research", products="members"))
+    network = fc.prepare()
+    run = fc.run(system, req.cycle)
+    register = tmp_path / "register.parquet"
+    pd.DataFrame(
+        [
+            dict(
+                site="site",
+                lineage="A",
+                network_version=network.name,
+                sample_id="test1",
+                reviewed=True,
+            )
+        ]
+    ).to_parquet(register)
+    replay([run.path], network, register, tmp_path / "export", None, 1, conditions=True)
+    f = pd.read_parquet(tmp_path / "export" / "forecast.parquet")
+    n = len(req.members)
+    cols = [f"m{i}" for i in range(n * 16)]
+    assert len(f) == 1 and f.physical_count.iloc[0] == 16
+    assert len(_reference_columns(f, cols)) == n
+    with run.open("representative/members") as ds:
+        np.testing.assert_array_equal(
+            f[cols].values[0], ds.pavement_temperature.values[0].ravel()
+        )
+    with pytest.raises(ValueError, match="axes"):
+        _reference_columns(f, cols[:-1])
+    with pytest.raises(ValueError, match="baseline"):
+        _reference_columns(f.drop(columns="baseline_m0"), cols)

@@ -88,7 +88,7 @@ The traffic and pavement signs select either the original skyline or the maximum
 
 Keep the epoch and global row positions constant. The PCG64 sign process uses consecutive 1,440-hour windows and carries the last sign forward. Passing `draws=("LLLL0",)` is useful for debugging or streaming. A subset can lose the centring of the full design. These draws describe sensitivity assumptions and are neither independent observations nor calibrated probability samples.
 
-The drivers return raw solver variables with endpoint times in UTC. Forecasts include the [state and conditions codes](data.md). Column-3 also returns interval totals in kg m⁻² for solid_export, snow_to_ice, skin_melt, evaporation, snow_sublimation, ice_sublimation, frost_sublimation, condensation, frost_deposition, warm_snow_input, contact_melt, contact_freeze and mobile_evaporation. Mobile evaporation is included in evaporation. Traffic fluxes traffic_bare, traffic_snow, traffic_ice and traffic_untapped are interval means in W m⁻². The last is potential energy flux that did not enter the road. Only the standard fields pass through the normal Forecast writer.
+The drivers return raw solver variables with endpoint times in UTC. Forecasts include the [state and conditions codes](data.md). Column-3 also returns interval totals in kg m⁻² for solid_export, snow_to_ice, skin_melt, evaporation, snow_sublimation, ice_sublimation, frost_sublimation, condensation, frost_deposition, warm_snow_input, contact_melt, contact_freeze and mobile_evaporation. Mobile evaporation is included in evaporation. Traffic fluxes traffic_bare, traffic_snow, traffic_ice and traffic_untapped are interval means in W m⁻². The last is potential energy flux that did not enter the road. Select the diagnostic profile to include these fields in Forecast exports.
 
 ## Evaluate paired forecasts
 
@@ -97,6 +97,8 @@ The independent module `stradacast.evaluation` accepts caller-supplied aligned a
 ```python
 from stradacast import evaluation as ev
 
+calibration = ev.distribution(members, observed)
+comparison = ev.paired(members, reference_members, observed, site, issue)
 trial = ev.losses(members, observed)
 control = ev.losses(reference_members, observed)
 delta = (trial[list(ev.PRIMARY)] - control[list(ev.PRIMARY)]).to_numpy()
@@ -104,6 +106,8 @@ weekly = ev.contrast(delta, site, week)
 storms = ev.contrast(delta, site, episode)
 effects = ev.axis_effects(members, observed, {"physical": 16, "member": 11})
 ```
+
+The distribution report includes pinball loss at seven quantiles and ten equal-width subzero probability bins. Lower bounds are inclusive and the last bin includes 1. Empty bins have null rates. The paired function also accepts three-dimensional case × physical × weather inputs and allows unequal comparator widths. Confirm site, installation, issue and valid-time alignment before passing arrays.
 
 The primary losses are absolute error of the ensemble mean, empirical CRPS and Brier loss for strictly negative temperature. Negative differences favour the trial. Use aggregate for spread, RMSE and interval performance, and ranks for fractional ties. The crossed bootstrap uses common site and time-block weights across metrics and returns percentile intervals, equally weighted summaries and omission sensitivity. Fewer than two clusters on either axis yields no interval. Check alignment, exclusions and event frequencies before interpretation. Variance partitions describe this finite design and cannot establish causality.
 

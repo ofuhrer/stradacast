@@ -8,7 +8,9 @@ import numpy as np
 import pandas as pd
 
 from stradacast.config import Config
+from stradacast.ensemble import DESIGN, VERSION
 from stradacast.exposure import network_manifest
+from stradacast.grib import MODELS
 from stradacast.ogd import checksum
 from stradacast.storage import Result, StorageError
 
@@ -53,8 +55,21 @@ def extract(
     meta = run.metadata
     if lead < 1 or scenario not in meta["config"]["execution"]["scenarios"]:
         raise ValueError("Expected a positive hourly lead and a simulated scenario")
+    balanced = meta["mode"] == "balanced"
+    native = len(meta["expected_members"])
+    if balanced and (
+        meta.get("physical_draws") != list(DESIGN)
+        or meta["restart_contract"]["engine"] != VERSION
+        or meta.get("road_trajectories") != native * len(DESIGN)
+    ):
+        raise ValueError("Unexpected physical ensemble design")
     if (
-        meta["mode"] != "raw_ensemble"
+        (not balanced and meta["mode"] != "raw_ensemble")
+        or native
+        not in (
+            (1, MODELS[meta["model"]][1]) if balanced else (MODELS[meta["model"]][1],)
+        )
+        or meta["expected_members"] != list(range(native))
         or meta["exported_members"] != meta["expected_members"]
     ):
         raise ValueError("Require all native ensemble members in canonical order")
@@ -138,11 +153,13 @@ def extract(
                     field.attrs.get("flag_masks", [])
                 ) != [1, 2, 4, 8, 16, 32, 64]:
                     raise ValueError("Unrecognized condition flags")
-            return (
-                field.sel(time=instants)
-                .isel(sample=indices)
-                .transpose("time", "sample", "member")
-                .values.reshape(-1, len(meta["expected_members"]))
+            axes = ["time", "sample"]
+            if balanced and group != "weather":
+                np.testing.assert_array_equal(ds.physical.values, list(DESIGN))
+                axes.append("physical")
+            selected = field.sel(time=instants).isel(sample=indices)
+            return selected.transpose(*axes, "member").values.reshape(
+                len(when) * len(indices), -1
             )
 
     if target not in UNITS:
@@ -162,7 +179,9 @@ def extract(
         )
     else:
         if baseline is None:
-            baseline = "ground_temperature"
+            baseline = (
+                "native_air_temperature_ensemble" if balanced else "ground_temperature"
+            )
         if baseline not in BASELINES:
             raise ValueError("Unknown temperature baseline")
         ensemble = baseline.endswith("_ensemble")
@@ -189,13 +208,18 @@ def extract(
         elif baseline == "road_control":
             if meta["expected_members"][0] != 0:
                 raise ValueError("Require member zero as control")
-            reference = road[:, :1]
+            reference = road[:, ::native].mean(1, keepdims=True, dtype=float)
         else:
             reference = values("weather", baseline.removesuffix("_ensemble"))
         out["complete"] &= np.isfinite(reference).all(axis=1)
         out["baseline"] = reference.mean(axis=1, dtype=float)
-        out["baseline_name"] = BASELINES[baseline]
+        out["baseline_name"] = (
+            "mean of weather-control road draws"
+            if balanced and baseline == "road_control"
+            else BASELINES[baseline]
+        )
         out["baseline_members"] = reference.shape[1] if ensemble else 1
+        out["baseline_is_ensemble"] = ensemble
         if ensemble:
             for member, column in enumerate(reference.T):
                 out[f"baseline_m{member}"] = column
@@ -231,8 +255,12 @@ def extract(
         rain = values("weather", "precipitation")
         out["p_wet_subzero"] = ((rain >= 0.1) & (ground < 0)).mean(1)
         out.loc[~np.isfinite(ground + rain).all(1), "p_wet_subzero"] = np.nan
-    for member, column in enumerate(road.T):
-        out[f"m{member}"] = column
+    out["weather_members"] = native
+    out["physical_count"] = road.shape[1] // native
+    out = pd.concat(
+        [out, pd.DataFrame(road, columns=[f"m{i}" for i in range(road.shape[1])])],
+        axis=1,
+    )
     if "installation_id" in out:
         out = out.loc[in_service(out, out.time)].reset_index(drop=True)
     return out
@@ -243,7 +271,7 @@ def replay(
     network: Path,
     register: Path,
     destination: Path,
-    scenario: str,
+    scenario: str | None,
     lead: int,
     baseline: str | None = None,
     conditions: bool = False,
@@ -270,6 +298,8 @@ def replay(
             meta = run.verify()
         except StorageError as exc:
             raise ValueError("Run checksum or manifest mismatch") from exc
+        if scenario is None:
+            scenario = "representative" if meta["mode"] == "balanced" else "natural"
         key = (
             meta["model"],
             meta["config"]["execution"]["initialization"],
@@ -325,7 +355,11 @@ def replay(
         comparator_config_sha256=checksum(config) if config else None,
         comparator_driver_sha256=checksum(binary) if binary else None,
         model=meta["model"],
-        members=len(meta["expected_members"]),
+        members=int(
+            forecasts.weather_members.iloc[0] * forecasts.physical_count.iloc[0]
+        ),
+        weather_members=meta["expected_members"],
+        physical_draws=meta.get("physical_draws", []),
         scenario=scenario,
         lead_hours=lead,
         through_hours=end,
@@ -344,7 +378,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--network", type=Path, required=True)
     parser.add_argument("--register", type=Path, required=True)
-    parser.add_argument("--scenario", default="natural")
+    parser.add_argument("--scenario")
     parser.add_argument("--lead", type=int, required=True)
     parser.add_argument("--target", choices=tuple(UNITS), default=PRIMARY)
     parser.add_argument("--baseline", choices=tuple(BASELINES))

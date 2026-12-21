@@ -226,3 +226,28 @@ def test_reference_winter_transition():
     }
     for name, values in expected.items():
         np.testing.assert_allclose(ds[name].values[0, 0], values, rtol=0, atol=1e-8)
+
+
+def test_distribution_and_paired_uncertainty():
+    x = np.array([[-1.0, 1.0], [-2.0, -1.0], [0.0, 1.0], [1.0, 2.0]])
+    y = np.array([0.0, -1, 0, 2])
+    dist = evaluation.distribution(x, y)
+    assert dist["events"] == 1
+    assert sum(v["cases"] for v in dist["reliability"]) == 4
+    assert dist["reliability"][-1]["observed"] == 1
+    assert dist["reliability"][5]["observed"] == 0
+    assert dist["pinball"]["0.5"] == np.abs(y - np.median(x, axis=1)).mean() / 2
+    paired = evaluation.paired(
+        x.reshape(4, 2, 1),
+        y[:, None],
+        y,
+        np.array([0, 1, 0, 1]),
+        np.array([1, 1, 2, 2]),
+    )
+    assert paired["members"] == 2 and paired["reference_members"] == 1
+    np.testing.assert_allclose(
+        paired["mean"], [dist["scores"][k] for k in evaluation.PRIMARY]
+    )
+    assert paired["draws"] == 2000
+    with pytest.raises(ValueError):
+        evaluation.paired(x[:, 0], x, y, np.arange(4), np.arange(4))

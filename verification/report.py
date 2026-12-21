@@ -8,6 +8,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from stradacast import evaluation
+
 from .analysis import breakdown, cases, compare
 from .cohort import FOLDS, validate_cutoff, validate_fold
 from .hazards import conditions, episodes
@@ -51,13 +53,29 @@ def demo() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 def _reference_columns(f: pd.DataFrame, columns: list[str]) -> list[str]:
     """An old replay supplies a scalar. A member replay must retain its full axis."""
-    members = ["baseline_" + name for name in columns]
+    native = len(columns)
+    if "weather_members" in f or "physical_count" in f:
+        if f.empty or not {"weather_members", "physical_count"} <= set(f):
+            raise ValueError("Missing ensemble axes")
+        axes = f[["weather_members", "physical_count"]].drop_duplicates()
+        if len(axes) != 1 or axes.isna().any().any():
+            raise ValueError("Mixed ensemble axes")
+        n, d = axes.iloc[0]
+        if n not in (1, 11, 21) or d not in (1, 16) or n * d != len(columns):
+            raise ValueError("Inconsistent ensemble axes")
+        native = int(n)
+    members = [f"baseline_m{i}" for i in range(native)]
     present = {
         name
         for name in f
         if name.startswith("baseline_m") and name.removeprefix("baseline_m").isdigit()
     }
-    width = len(columns) if present else 1
+    if (
+        "baseline_is_ensemble" in f
+        and not f.baseline_is_ensemble.eq(bool(present)).fillna(False).all()
+    ):
+        raise ValueError("Missing or unexpected baseline ensemble")
+    width = native if present else 1
     if (present and (present != set(members) or "baseline_members" not in f)) or (
         "baseline_members" in f and not f.baseline_members.eq(width).fillna(False).all()
     ):
@@ -87,6 +105,12 @@ def summarize(data: pd.DataFrame, columns: list[str], reference: list[str]) -> d
     trajectories = data.assign(p_subzero=p, observed_subzero=target)
     return dict(
         subzero_timing=episodes(trajectories, "p_subzero", "observed_subzero"),
+        paired_by_issue=evaluation.paired(
+            x, ref, y, lineages.to_numpy(), data.init_time.to_numpy()
+        )
+        if "init_time" in data
+        else None,
+        pinball=evaluation.distribution(x, y)["pinball"],
         temperature=continuous(x, y),
         baseline=continuous(ref, y),
         baseline_subzero=events(baseline_event, target),
@@ -266,7 +290,7 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     parser.add_argument("--observations", type=Path)
     parser.add_argument("--forecasts", type=Path)
-    parser.add_argument("--members", type=int, choices=(1, 11, 21))
+    parser.add_argument("--members", type=int, choices=(1, 11, 21, 16, 176, 336))
     parser.add_argument("--label")
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--fold", choices=FOLDS, default="development")
