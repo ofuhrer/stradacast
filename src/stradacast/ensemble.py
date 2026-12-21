@@ -1,6 +1,7 @@
 """Balanced v1. Explicit physical draws crossed with weather members."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -256,6 +257,15 @@ def _digest(state):
     return h.hexdigest()
 
 
+def _prefetch(batches):
+    """Consume a single iterator in order, including errors from preparation."""
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        pending = executor.submit(next, batches, None)
+        while (batch := pending.result()) is not None:
+            pending = executor.submit(next, batches, None)
+            yield batch
+
+
 @dataclass(frozen=True)
 class _Driver:
     design: ClassVar[str]
@@ -272,13 +282,23 @@ class _Driver:
     def _trajectories(
         self, native, points, cells, start, history, minutes, initial, keep=None
     ):
-        workers = _core.Workers(self.threads)
+        # Release one worker from a large pool to prepare the next draw while
+        # the GIL is released by the solver. At most two packed draws are live.
+        overlap = (
+            keep is not None
+            and self.threads >= 8
+            and len(points) * native.sizes["member"] * native.sizes["hour"] >= 32768
+        )
+        threads = self.threads - int(overlap)
+        workers = _core.Workers(threads)
         inputs = self._inputs(native, points, cells, start, history)
-        for i, (label, (model, local, weather)) in enumerate(
-            zip(self.draws, inputs, strict=True)
-        ):
+        batches = (
+            _ColumnBatch(model, weather, local, minutes, threads)
+            for model, local, weather in inputs
+        )
+        ready = _prefetch(batches) if overlap else batches
+        for i, (label, batch) in enumerate(zip(self.draws, ready, strict=True)):
             state = None if initial is None else initial[:, i]
-            batch = _ColumnBatch(model, weather, local, minutes, self.threads)
             ds, end = batch.run(self.scenario, state, keep=keep, workers=workers)
             yield label, ds, end
 
