@@ -1,0 +1,24 @@
+# National Balanced trial with open sky. Expect large outputs and long runtimes.
+cache = "data/static"
+[weather]
+loader = "directory"
+path = "data/weather"
+pattern = "*.grib2"
+[geography]
+network = "data/national-open"
+exposure = "open"
+spacing_m = 100
+[execution]
+threads = 128
+spatial_workers = 4
+memory_mib = 98304
+forcing_memory_mib = 16384
+epoch = 2026-01-01T00:00:00Z
+overlap_writes = true
+[output]
+profile = "members"
+compression = "zstd"
+checkpoint = false
+block_points = 8192
+block_times = 12
+path = "data/scale"

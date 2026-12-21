@@ -1,0 +1,6 @@
+# Two-hour regional, probability-only delivery.
+include = ["frontend.toml"]
+[output]
+profile = "compact"
+products = "summaries"
+path = "data/map"

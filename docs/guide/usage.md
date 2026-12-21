@@ -119,3 +119,15 @@ CLI failures emit a JSON record on stderr with stage, category, inputs, message 
 | internal | Unexpected exception | Reproduce with a minimal example and retain the software version. |
 
 In Python, catch InputError before ValueError. After failure, read the existing CURRENT pointer only if one was previously published. Never read a staging directory as a forecast.
+
+## Measuring a local deployment
+
+Use `examples/scale.toml` to reproduce the national open-sky workload with your own staged cycle. Check the epoch if using an earlier archive. Place one cycle and grid in the configured directory. Prepare the network once. Validate first, inspecting the resource plan and estimated logical bytes. The member profile can produce terabytes before compression. For a bounded pilot set the horizon with `--hours`, switch to compact and use a regional road selection as in `examples/map.toml`. That example requests public data. Use a directory source if replaying a local archive.
+
+```sh
+stradacast prepare --config examples/scale.toml
+stradacast validate --config examples/scale.toml --model ch1 --init-time 2026-12-18T06:00Z
+stradacast benchmark --compute-only --config examples/scale.toml --model ch1 --init-time 2026-12-18T06:00Z
+```
+
+Run the ordinary benchmark without the compute-only flag to measure through publication. Record the network version, cycle, horizon, cache state, exposure, initial conditions, membership, output settings, storage type and available CPU and memory. Retain the run manifest with the measured elapsed time. Use a different root for experimental changes.

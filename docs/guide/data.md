@@ -77,8 +77,10 @@ A map client can filter the geometry table to a bounding box and reuse its zero-
 
 ```python
 tile = result.window(
-    "representative/events", ["subzero", "subzero_count"],
-    samples=[0, 4, 6], times=slice(0, 3),
+    "representative/events",
+    ["subzero", "subzero_count"],
+    samples=[0, 4, 6],
+    times=slice(0, 3),
 )
 ```
 

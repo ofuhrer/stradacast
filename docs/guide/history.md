@@ -32,6 +32,7 @@ def updates():
         block = points.iloc[start:stop]
         yield start, local.advance(next_weather, block, next_cells[start:stop], prior)
 
+
 later = AnalysisState.write(next_path, driver, points, next_valid, updates())
 ```
 
@@ -48,3 +49,19 @@ analysis = "state/20260101T0600Z"
 Point Forecast or the CLI at the same prepared geography and request an issue at exactly the checkpoint time. The saved epoch is inherited. A conflicting explicit epoch fails validation. Retain source and availability records alongside each immutable directory. Log delayed analyses, late forecasts and reruns outside StradaCast. A missing forecast leaves the history unchanged. A late forecast may read its own historical checkpoint without rolling back newer states. Never feed verification observations into these states.
 
 The forecast writer can separately save all trajectory endpoints for restart within the same system. A full member restart has a different shape and compatibility policy. It cannot replace a deterministic analysis checkpoint. Use a new lineage when changing the road order, geometry, solver or physical design.
+
+## Python reference
+
+```{autoclass} stradacast.AnalysisState
+:members: write, blocks
+```
+
+```{autoclass} stradacast.Balanced
+:members: history, advance, checkpoint, forecast
+:inherited-members:
+```
+
+```{autoclass} stradacast.RoadDriver
+:members: history, advance, checkpoint, forecast
+:inherited-members:
+```
