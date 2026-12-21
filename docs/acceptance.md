@@ -1,5 +1,8 @@
 # Acceptance evidence for the experimental source
 
+**Version 2.0** · See the [release criteria and changes to this baseline](release-2.md). Earlier checks apply to the versions and workloads named below.
+
+
 Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../ROADMAP.md). Checked means exercised in the cited scope. Partial means some required evidence or capability remains outstanding. Pending means the target has no measurement. Deferred means a release or owner decision limits the scope. Neither a green build nor this ledger establishes operational skill. Run `python tools/check_acceptance.py` to check IDs, phase assignments and local evidence links.
 
 | Phase | Requirements | Status | Evidence and limits |

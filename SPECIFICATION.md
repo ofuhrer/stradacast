@@ -1,5 +1,8 @@
 # StradaCast — Swiss road weather forecast package
 
+**Version 2.0** · See the [release criteria and changes to this baseline](docs/release-2.md). Earlier checks apply to the versions and workloads named below.
+
+
 **Requirements baseline 1 · 17 December 2026 · All ten interview rounds complete**
 
 [Architecture](ARCHITECTURE.md) · [Roadmap and acceptance evidence](ROADMAP.md) · [Scientific background](docs/road-weather-review.md)

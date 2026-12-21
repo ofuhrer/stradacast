@@ -1,5 +1,8 @@
 # StradaCast development roadmap
 
+**Version 2.0** · See the [release criteria and changes to this baseline](docs/release-2.md). Earlier checks apply to the versions and workloads named below.
+
+
 [Requirements](SPECIFICATION.md) · [Architecture](ARCHITECTURE.md) · [Open ICON audit](docs/icon-audit.md)
 
 **Baseline 1 · 17 December 2026.** The requirements interview is complete. The literature review and one-cycle data audit are available. Development, historical inventory, prototype timing, scientific validation and publication remain ahead.
