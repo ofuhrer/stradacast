@@ -124,3 +124,30 @@ def test_draw_overlap_matches_serial_and_preserves_signal(
     assert next(ready) == 1
     with pytest.raises(ValueError, match="broken forcing"):
         next(ready)
+
+
+def test_balanced_benchmark_keeps_network_offsets(tmp_path, request_ch1):
+    import hashlib
+    from dataclasses import replace
+
+    from test_balanced_workflow import default_plan
+
+    from stradacast import Forecast
+    from tools.block_trial import trial
+
+    req = replace(request_ch1, hours=2)
+    path, _ = default_plan(tmp_path, req)
+    api = Forecast.from_config(path, output={"block_points": 2})
+    api.prepare()
+    result = api.run(req.model, req.cycle)
+    expected = np.load(result.path / "state.npy", allow_pickle=False)
+    windows = trial(api, req.model, req.cycle, 1, 1, offsets=[1, 0])
+    for w in windows:
+        assert w["draws"] == 16
+        assert w["state"] == hashlib.sha256(expected[w["offset"]]).hexdigest()
+    whole = trial(api, req.model, req.cycle, 1, 2, offsets=[0])[0]
+    published = trial(api, req.model, req.cycle, 1, 2, publish=True)
+    for key in ("state", "digest", "fields", "bytes"):
+        assert whole[key] == published[key]
+    with pytest.raises(ValueError, match="in-range"):
+        trial(api, req.model, req.cycle, 1, 1, offsets=[2])
