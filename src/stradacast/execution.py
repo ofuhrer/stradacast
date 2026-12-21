@@ -51,6 +51,7 @@ from .products import (
     weather_products,
 )
 from .resources import Resources
+from .state import AnalysisState
 from .storage import (
     BufferedWriter,
     Result,
@@ -434,9 +435,16 @@ def _groups(
 
     region = slice(start, start + len(points))
     supported = points.supported.to_numpy()
-    states = [
-        None if restart is None else restart[region, j] for j in range(len(scenarios))
-    ]
+    states: list[np.ndarray | None]
+    if config.execution.analysis is not None:
+        assert restart is not None
+        # Fork each deterministic draw to all native members only for this block.
+        states = [np.repeat(restart[region], len(members), axis=1)]
+    else:
+        states = [
+            None if restart is None else restart[region, j]
+            for j in range(len(scenarios))
+        ]
     for c in cycles:
         mark = perf_counter()
         cells = c.mapping[region]
@@ -657,7 +665,13 @@ class Forecast:
                 mapping = grid_map(points, inventory, cfg.cache)
                 cycles.append(Cycle(r, inventory, mapping))
             key = _compatibility(cfg, cycles[-1], network.name, self.model)
-            prior = _restart(cfg, key, request.cycle)
+            if cfg.execution.analysis is not None:
+                prior, driver = AnalysisState(cfg.execution.analysis)._open(
+                    points, request.cycle, cfg.execution.epoch
+                )
+                key["physics"]["epoch"] = driver.epoch.isoformat()
+            else:
+                prior = _restart(cfg, key, request.cycle)
             yield points, cycles, key, prior
 
     def _resource_report(self, resources: Resources) -> dict:

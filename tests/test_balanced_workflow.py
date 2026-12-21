@@ -9,7 +9,7 @@ import xarray as xr
 from test_workflow import case
 
 from examples.synthetic import fixture_messages
-from stradacast import Balanced, Forecast, StorageError
+from stradacast import AnalysisState, Balanced, Forecast, StorageError
 from stradacast.config import Config, Physics
 from stradacast.ensemble import DESIGN
 from stradacast.grib import GRID
@@ -139,3 +139,68 @@ def test_resume_across_year(tmp_path, request_ch1):
         replay.open("representative/members") as b,
     ):
         xr.testing.assert_identical(a.load(), b.load())
+
+
+@pytest.mark.parametrize("system", ["ch1", "ch2"])
+def test_analysis_fork(tmp_path, request_ch1, system):
+    req = replace(request_ch1, model=system, control=False, hours=2)
+    file, _ = default_plan(tmp_path, req)
+    fc = Forecast.from_config(file)
+    fc.prepare()
+    ((_, points, native, cells),) = fc.forcing_blocks(system, req.cycle)
+    supported = points.iloc[:1]
+    epoch = req.cycle - timedelta(hours=2)
+    d = Balanced(epoch)
+    analysis = native.isel(member=[0]).assign_attrs(
+        cycle=epoch.isoformat(), model="external"
+    )
+    state = d.advance(analysis, supported, cells[:1])
+    target = tmp_path / "analysis"
+    with pytest.raises(ValueError, match="Missing"):
+        AnalysisState.write(target, d, points, req.cycle, [])
+    assert not target.exists()
+    saved = AnalysisState.write(target, d, points, req.cycle, [(0, state)])
+    with pytest.raises(FileExistsError):
+        AnalysisState.write(target, d, points, req.cycle, [(0, state)])
+    with pytest.raises(StorageError):
+        list(saved.blocks(points.iloc[::-1], req.cycle))
+    with pytest.raises(StorageError):
+        list(saved.blocks(points, epoch))
+    ((other, loaded),) = saved.blocks(points, req.cycle)
+    assert other == d
+    xr.testing.assert_equal(loaded, state)
+    expected = d.forecast(native, supported, cells[:1], state, minutes=10)
+    api = Forecast.from_config(
+        file,
+        execution=dict(initialization="analysis", analysis="analysis"),
+        output=dict(block_points=2),
+    )
+    res = api.run(system, req.cycle)
+    with res.open("representative/members") as x:
+        np.testing.assert_array_equal(
+            x.surface_temperature.values[:1],
+            expected.surface_temperature.values.astype("f4"),
+        )
+        assert np.isnan(x.surface_temperature.values[1]).all()
+    (target / "state.npy").write_bytes(b"damaged")
+    with pytest.raises(StorageError, match="analysis checkpoint"):
+        api.validate(system, req.cycle)
+
+
+def test_repartition_deterministic_history(tmp_path, request_ch1):
+    file, _ = default_plan(tmp_path, request_ch1)
+    file.write_text(
+        file.read_text().replace('structure="tunnel"', 'structure="bridge"')
+    )
+    fc = Forecast.from_config(file)
+    fc.prepare()
+    ((_, p, n, c),) = fc.forcing_blocks("ch1", request_ch1.cycle)
+    d = Balanced(request_ch1.cycle)
+    end = d.advance(n, p, c)
+    t = request_ch1.cycle + timedelta(hours=2)
+    saved = AnalysisState.write(tmp_path / "a", d, p, t, [(0, end)])
+    chunks = [(driver.first_row, x) for driver, x in saved.blocks(p, t, block_points=1)]
+    again = AnalysisState.write(tmp_path / "b", d, p, t, chunks)
+    ((_, state),) = again.blocks(p, t)
+    xr.testing.assert_identical(state, end)
+    assert (saved.path / "SHA256").read_bytes() == (again.path / "SHA256").read_bytes()

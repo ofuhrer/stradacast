@@ -5,9 +5,11 @@ from importlib.metadata import version
 from . import _core
 from .ensemble import Balanced, RoadDriver
 from .execution import Forecast
+from .state import AnalysisState
 from .storage import Result, StorageError
 
 __all__ = [
+    "AnalysisState",
     "Balanced",
     "RoadDriver",
     "Forecast",

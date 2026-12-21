@@ -90,7 +90,10 @@ def _diagnostic(exc: Exception, stage: str) -> dict:
         )
         message = _safe(" | ".join(e["msg"] for e in errors))
     elif isinstance(exc, StorageError):
-        if "restart" in message.lower():
+        if "analysis checkpoint" in message.lower():
+            inputs = ["execution.analysis"]
+            remedy = "Select an intact analysis for this issue, road network and physical design."
+        elif "restart" in message.lower():
             inputs = ["execution.restart"]
             remedy = "Select a checkpoint matching the network, model, cycle, member order, scenarios and parameters."
         elif "network" in message.lower():

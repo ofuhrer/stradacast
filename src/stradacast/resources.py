@@ -60,6 +60,8 @@ class Resources:
         state_bytes = 8 * 11 * members * draws * len(execution.scenarios)
         skip_state = compute_only or not output.checkpoint
         resident_state = 0 if execution.restart is None else state_bytes
+        if execution.analysis is not None:
+            resident_state = 8 * 11 * draws
         fixed = (
             256 * MIB + network_bytes + samples * (8 * len(requests) + resident_state)
         )

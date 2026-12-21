@@ -149,8 +149,9 @@ class Execution(Settings):
     ensemble: Literal["balanced", "single"] = "balanced"
     epoch: datetime | None = None
     scenarios: tuple[Scenario, ...] = ("representative",)
-    initialization: Literal["cold", "restart", "spinup"] = "cold"
+    initialization: Literal["cold", "restart", "spinup", "analysis"] = "cold"
     restart: Path | None = None
+    analysis: Path | None = None
     history: tuple[datetime, ...] = ()
     forcing_memory_mib: int = Field(512, ge=1, strict=True)
     memory_mib: int = Field(4096, ge=1, strict=True)
@@ -247,7 +248,7 @@ def _load(path: Path, chain: tuple[Path, ...]) -> dict[str, Any]:
         data = tomllib.load(f)
     for group, fields in {
         "weather": ["path"],
-        "execution": ["restart"],
+        "execution": ["restart", "analysis"],
         "output": ["path"],
         "geography": ["network", "polygon"],
         "": ["cache"],
@@ -318,6 +319,12 @@ class Config(Settings):
             and (o.products != "members" or o.reductions)
         ):
             raise ValueError("Control-only runs are deterministic")
+        if (e.initialization == "analysis") != (e.analysis is not None) or (
+            e.analysis is not None and e.ensemble != "balanced"
+        ):
+            raise ValueError(
+                "Only Balanced analysis mode accepts and requires execution.analysis"
+            )
         if (e.initialization == "restart") != (e.restart is not None):
             raise ValueError("Only restart mode requires a restart path")
         if (e.initialization == "spinup") != bool(e.history):
