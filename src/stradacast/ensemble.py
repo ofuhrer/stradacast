@@ -120,12 +120,12 @@ def _hourly_sun(f, points, start, count):
         f.beam_factor.values[:, i * 12 : (i + 1) * 12] = factor
 
 
-def _weather(native, points, cells, start, offset, first, draw, history):
+def _weather(native, points, cells, draw, base, signal, limit):
     traffic, _, exchange, initial, stir = draw
-    f = downscale(native, points, cells)
-    count = native.sizes["hour"] - 1
-    if history:
-        _hourly_sun(f, points, start, count)
+    # Own every array mutated below. All other localized fields are read-only.
+    f = base.copy(deep=False)
+    for name in ("longwave", "direct", "diffuse", "reflected", "cloud_cover"):
+        f[name] = base[name].copy(deep=True)
     if stir:
         f["wind_speed"] = np.hypot(f.wind_speed, stir)
     f["wind_speed"] = f.wind_speed * (1 + 0.4 * exchange)
@@ -135,12 +135,7 @@ def _weather(native, points, cells, start, offset, first, draw, history):
     weight = np.clip(1 - native.ASOD_S.values[ix] / 50, 0, 1)
     changed = lw * (1 + initial * (0.05 + 0.04 * weight))
     f.longwave.values[:] += sky * (changed - lw)
-    sign = traffic * exchange * _signal(stir, len(points), offset, count, first)
-    limit = _clear_limit(points, start, count)
-    if history and start.year != (start + (count - 1) * HOUR).year:
-        limit = np.concatenate(
-            [_clear_limit(points, start + i * HOUR, 1) for i in range(count)], axis=-1
-        )
+    sign = traffic * exchange * signal
     unit = native.CLCT.attrs.get("units")
     if unit not in ("%", "1"):
         raise ValueError("Specify CLCT units as % or 1")
@@ -215,8 +210,35 @@ class _Driver:
     def _settings(self):
         raise NotImplementedError
 
-    def _prepare(self, native, points, cells, start, label, history):
+    def _inputs(self, native, points, cells, start, history):
         raise NotImplementedError
+
+    def _trajectories(self, native, points, cells, start, history, minutes, initial):
+        inputs = self._inputs(native, points, cells, start, history)
+        for i, (label, (model, local, weather)) in enumerate(
+            zip(self.draws, inputs, strict=True)
+        ):
+            state = None if initial is None else initial[:, i]
+            ds, end = model.simulate(
+                weather, local, self.scenario, state, minutes, self.threads
+            )
+            yield label, ds, end
+
+    def _validate_state(self, state, points, start):
+        if (
+            state.dims != ("sample", "physical", "field")
+            or tuple(state.field.values) != STATE
+            or tuple(state.physical.values) != self.draws
+            or not np.array_equal(state["sample"], points.sample_id.astype(str))
+            or state.attrs.get("valid") != start.isoformat()
+            or state.attrs.get("identity") != _identity(points, self._settings())
+            or state.attrs.get("digest") != _digest(state)
+            or state.dtype != np.dtype("float64")
+            or not np.isfinite(state.values).all()
+            or np.any(state.values[..., 4:10] < 0)
+            or np.any(state.values[..., 8] != 0)
+        ):
+            raise ValueError("Incompatible, damaged or mistimed checkpoint")
 
     def checkpoint(self, history: xr.Dataset, valid: datetime) -> xr.DataArray:
         """Take all eleven float64 stores and temperatures from a deterministic history."""
@@ -300,31 +322,17 @@ class _Driver:
             raise ValueError("Require distinct supported samples and one cell per row")
         settings = self._settings()
         identity = _identity(points, settings)
-        if state is not None and (
-            state.dims != ("sample", "physical", "field")
-            or tuple(state.field.values) != STATE
-            or tuple(state.physical.values) != self.draws
-            or not np.array_equal(state["sample"], points.sample_id.astype(str))
-            or state.attrs.get("valid") != start.isoformat()
-            or state.attrs.get("identity") != identity
-            or state.attrs.get("digest") != _digest(state)
-        ):
-            raise ValueError("Incompatible, damaged or mistimed checkpoint")
+        initial = None
+        if state is not None:
+            self._validate_state(state, points, start)
+            initial = np.broadcast_to(
+                state.values[:, :, None, :],
+                (len(points), len(self.draws), native.sizes["member"], len(STATE)),
+            )
         pieces = []
-        for i, label in enumerate(self.draws):
-            model, local, weather = self._prepare(
-                native, points, cells, start, label, history
-            )
-            initial = (
-                None
-                if state is None
-                else np.repeat(
-                    state.values[:, i : i + 1], native.sizes["member"], axis=1
-                )
-            )
-            ds, _ = model.simulate(
-                weather, local, self.scenario, initial, minutes, self.threads
-            )
+        for label, ds, _ in self._trajectories(
+            native, points, cells, start, history, minutes, initial
+        ):
             if not history:
                 ds.update(
                     classify(
@@ -369,11 +377,11 @@ class RoadDriver(_Driver):
             physics=self.physics.model_dump_json(),
         )
 
-    def _prepare(self, native, points, cells, start, label, history):
+    def _inputs(self, native, points, cells, start, history):
         f = downscale(native, points, cells)
         if history:
             _hourly_sun(f, points, start, native.sizes["hour"] - 1)
-        return ColumnModel(self.physics), points, f
+        yield ColumnModel(self.physics), points, f
 
 
 @dataclass(frozen=True)
@@ -409,24 +417,38 @@ class Balanced(_Driver):
             first_row=self.first_row,
         )
 
-    def _prepare(self, native, points, cells, start, label, history):
+    def _inputs(self, native, points, cells, start, history):
         epoch = _hour(self.epoch)
         if start < epoch:
             raise ValueError("Forcing precedes the draw epoch")
-        draw = DESIGN[label]
-        traffic, pavement = draw[:2]
-        local = _skyline(points, traffic * pavement)
-        weather = _weather(
-            native,
-            local,
-            cells,
-            start,
-            (start - epoch) // HOUR,
-            self.first_row,
-            draw,
-            history,
-        )
-        return _column(traffic, pavement), local, weather
+        count = native.sizes["hour"] - 1
+        limit = _clear_limit(points, start, count)
+        if history and start.year != (start + (count - 1) * HOUR).year:
+            limit = np.concatenate(
+                [_clear_limit(points, start + i * HOUR, 1) for i in range(count)],
+                axis=-1,
+            )
+        # Two skyline geometries and two radiation streams serve all 16 draws.
+        # Cache only inside this block, never across issues or forecast products.
+        bases = {}
+        signals = {}
+        for label in self.draws:
+            draw = DESIGN[label]
+            traffic, pavement, _, _, stir = draw
+            shelter = traffic * pavement
+            if shelter not in bases:
+                local = _skyline(points, shelter)
+                base = downscale(native, local, cells)
+                if history:
+                    _hourly_sun(base, local, start, count)
+                bases[shelter] = local, base
+            if stir not in signals:
+                signals[stir] = _signal(
+                    stir, len(points), (start - epoch) // HOUR, count, self.first_row
+                )
+            local, base = bases[shelter]
+            weather = _weather(native, local, cells, draw, base, signals[stir], limit)
+            yield _column(traffic, pavement), local, weather
 
     def _batch(self, native, points, cells, state, minutes):
         """Continue one state per physical × weather path, including across spin-up."""
@@ -440,16 +462,15 @@ class Balanced(_Driver):
             raise ValueError("Invalid untreated Balanced state")
         paths = []
         final = np.empty((len(points), count, len(STATE)))
-        for i, label in enumerate(self.draws):
-            model, local, weather = self._prepare(
-                native, points, cells, start, label, False
-            )
-            region = slice(i * members, (i + 1) * members)
-            initial = None if state is None else state[:, region]
-            road, end = model.simulate(
-                weather, local, self.scenario, initial, minutes, self.threads
-            )
-            final[:, region] = end
+        initial = (
+            None
+            if state is None
+            else state.reshape(len(points), len(self.draws), members, len(STATE))
+        )
+        for i, (_, road, end) in enumerate(
+            self._trajectories(native, points, cells, start, False, minutes, initial)
+        ):
+            final[:, i * members : (i + 1) * members] = end
             paths.append(road)
         # Keep the sample-only retention capacity. All draws use the same retention law.
         result = xr.concat(
