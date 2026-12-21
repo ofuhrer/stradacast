@@ -54,13 +54,16 @@ pub(crate) trait Processes {
     }
 
     /// Turbulent heat transfer coefficient (W/m²/K).
-    fn exchange_lengths(air: f64, skin: f64, p: f64, wind: f64, rough: f64, heat: f64) -> f64 {
+    fn neutral_bulk(rough: f64, heat: f64) -> f64 {
+        0.16 / ((10. / rough).ln() * (2. / heat).ln())
+    }
+
+    fn exchange(air: f64, skin: f64, p: f64, wind: f64, bulk: f64) -> f64 {
         let speed = wind.max(0.5);
         let ri = 19.62 * (air - skin) / ((air + 273.15) * speed * speed);
         let stability =
             (1. / (1. + 5. * ri.max(0.)) + (1. - 12. * ri.min(0.)).sqrt() - 1.).clamp(0.2, 2.);
         let density_air = p / (287.05 * (air + 273.15));
-        let bulk = 0.16 / ((10. / rough).ln() * (2. / heat).ln());
         (density_air * CP * bulk * speed * stability).clamp(3., 90.)
     }
 
@@ -89,8 +92,12 @@ pub(crate) trait Processes {
     }
 
     /// Requested film losses in kg/m² per step. The solver limits withdrawals.
-    fn drainage(before: f64, retain: f64, dt: f64) -> f64 {
-        ((before - retain).max(0.) * (1. - (-dt / 180.).exp())) + (before - 3.).max(0.)
+    fn drainage_fraction(dt: f64) -> f64 {
+        1. - (-dt / 180.).exp()
+    }
+
+    fn drainage(before: f64, retain: f64, fraction: f64) -> f64 {
+        ((before - retain).max(0.) * fraction) + (before - 3.).max(0.)
     }
     fn spray(vehicles: f64, before: f64, dt: f64) -> f64 {
         vehicles * dt * before / 1200.

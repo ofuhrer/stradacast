@@ -75,6 +75,9 @@ impl Run<'_> {
             traffic,
         ] = <[f64; MATERIAL]>::try_from(mat).unwrap();
         let mut acc = [0.0_f64; OUTPUT];
+        let bulk = P::neutral_bulk(rough, 0.001);
+        let full_drain = P::drainage_fraction(self.dt as f64);
+        let fine_drain = P::drainage_fraction(5.);
         let mut elapsed = 0;
         while elapsed < self.schedule.len() / 2 * self.dt {
             let k = elapsed / self.dt;
@@ -138,7 +141,7 @@ impl Run<'_> {
             age = if snow > 0. { age + dt } else { 0. };
             let SnowProperties { alb, density, .. } = P::snow_properties(snow, age, albedo);
             let previous_skin = skin;
-            let h = P::exchange_lengths(air, skin, p, wind, rough, 0.001);
+            let h = P::exchange(air, skin, p, wind, bulk);
             let raw = P::vapour(h, q, skin, p, dt);
             let mut vapour = raw;
             let mut frost = 0.;
@@ -194,9 +197,8 @@ impl Run<'_> {
             let (mut radiation, radiative_slope) = P::radiation(skin, alb, emis, sw, lw);
             let potential = P::traffic_heat(traffic * next[10].max(0.5));
             let contact = potential * 0.5;
-            let mut heat =
-                crate::contact::distribute(potential, contact, snow, density, i + f, retain);
-            let mut traffic_heat = potential - heat.untapped;
+            let open = crate::contact::distribute(potential, contact, 0., density, i + f, retain);
+            let (heat, traffic_heat);
             let slope = h + radiative_slope;
             // Area-mean atmospheric forcing with a common linearization.
             let (snow_top, top, flux, surface_melt) = if snow > 0. {
@@ -215,8 +217,6 @@ impl Run<'_> {
                 };
                 let period = footprint.integrate(snow, dose);
                 let top = t + period.area * (cap - t);
-                let open =
-                    crate::contact::distribute(potential, contact, 0., density, i + f, retain);
                 heat = crate::melt::heat(&open, period.area, potential, contact);
                 traffic_heat = potential - heat.untapped;
                 // Restore the substrate albedo for the snow-free time.
@@ -226,6 +226,8 @@ impl Run<'_> {
                 snow -= period.melted;
                 (cap, top, flux, period.melted)
             } else {
+                heat = open;
+                traffic_heat = potential - heat.untapped;
                 let external = radiation + h * (air - skin) + latent + precip + traffic_heat;
                 (t, t, external + slope * (skin - t), 0.)
             };
@@ -256,7 +258,14 @@ impl Run<'_> {
             }
             t = equilibrium;
             let before = w;
-            let runoff = remove(&mut w, P::drainage(before, retain, dt));
+            let drain = if seconds == self.dt {
+                full_drain
+            } else if seconds == 5 {
+                fine_drain
+            } else {
+                P::drainage_fraction(dt)
+            };
+            let runoff = remove(&mut w, P::drainage(before, retain, drain));
             let spray = remove(&mut w, P::spray(vehicles, before, dt));
             let exposure = vehicles * dt / 3600.;
             let (export, packed) = crate::depletion::wear(

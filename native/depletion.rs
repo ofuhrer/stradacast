@@ -23,7 +23,7 @@ pub fn wear(
     exposure: f64,
     smooth: bool,
 ) -> (f64, f64) {
-    if exposure <= 0. || mode & 3 == 0 {
+    if exposure <= 0. || mode & 3 == 0 || (*snow == 0. && *ice == 0. && *frost == 0.) {
         return (0., 0.);
     }
     let initial = *snow;
@@ -45,6 +45,12 @@ pub fn wear(
             initial
         };
         let dose = exposure * (1. - fraction(mass, density, texture));
+        // At complete shielding no ice is exposed. Keep the new packed
+        // mass, with no wear during this step.
+        if dose == 0. {
+            *ice += packed;
+            return (exported, packed);
+        }
         let removed = loss(*ice, 0.319 * dose);
         let frost_loss = loss(*frost, 1.16 * dose);
         *ice -= removed;
