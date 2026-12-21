@@ -127,7 +127,9 @@ def _hourly_sun(f, points, start, count):
 class _DrawWeather:
     """Block-local terms shared by draws, before applying the local skyline."""
 
-    def __init__(self, native, cells, limit):
+    def __init__(
+        self, native: xr.Dataset, cells: np.ndarray, limit: np.ndarray
+    ) -> None:
         ix = native.indexes["cell"].get_indexer(cells)
         if (ix < 0).any():
             raise ValueError("Missing native cell")
@@ -143,7 +145,13 @@ class _DrawWeather:
         self.wind = {}
         self.longwave = {}
 
-    def apply(self, points, draw, base, signal):
+    def apply(
+        self,
+        points: gp.GeoDataFrame,
+        draw: tuple[int, ...],
+        base: xr.Dataset,
+        signal: np.ndarray,
+    ) -> xr.Dataset:
         traffic, _, exchange, initial, stir = draw
         # Direct beam, native cloud and unshaded diffuse flux do not depend
         # on the horizon. The signal for each stir is fixed within the block.
