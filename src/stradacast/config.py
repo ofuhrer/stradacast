@@ -116,7 +116,7 @@ class Material(Settings):
 
 
 class Physics(Settings):
-    engine: Literal["column-2", "column-3"] = "column-2"
+    engine: Literal["column-3"] = "column-3"
     asphalt: Material = Material()
     heavy_asphalt: Material = Material(
         thickness_m=(0.03, 0.09, 0.2, 0.45), conductivity=(1.7, 1.7, 1.6, 1.6)
@@ -137,7 +137,7 @@ class Physics(Settings):
         return value
 
     mode: Literal["standard", "advanced"] = "standard"
-    cold_profile: Literal["ground", "damped"] = "ground"
+    cold_profile: Literal["ground", "damped"] = "damped"
     material: Literal["asphalt", "heavy_asphalt", "concrete", "deck"] = "asphalt"
     step_seconds: int = Field(60, ge=1, le=60, strict=True)
     actions: tuple[Action, ...] = ()
@@ -146,7 +146,9 @@ class Physics(Settings):
 class Execution(Settings):
     control: bool = False
     hours: int | None = Field(default=None, ge=1, le=120, strict=True)
-    scenarios: tuple[Scenario, ...] = SCENARIOS
+    ensemble: Literal["balanced", "single"] = "balanced"
+    epoch: datetime | None = None
+    scenarios: tuple[Scenario, ...] = ("representative",)
     initialization: Literal["cold", "restart", "spinup"] = "cold"
     restart: Path | None = None
     history: tuple[datetime, ...] = ()
@@ -176,6 +178,7 @@ class Statistics(Settings):
 
 
 ROAD_EXPORT = (
+    "pavement_temperature",
     "surface_temperature",
     "state",
     "conditions",
@@ -293,15 +296,27 @@ class Config(Settings):
     @model_validator(mode="after")
     def consistent(self) -> Self:
         e, o = self.execution, self.output
-        if self.physics.engine == "column-3" and (
-            self.physics.actions or set(e.scenarios) - {"natural", "representative"}
-        ):
-            raise ValueError(
-                "column-3 only supports untreated natural and representative scenarios"
-            )
+        if e.ensemble == "balanced":
+            if e.scenarios != ("representative",) or self.physics != Physics(
+                mode=self.physics.mode
+            ):
+                raise ValueError(
+                    "Balanced uses untreated representative traffic and fixed physics. "
+                    "Set execution.ensemble='single' for other scenarios or parameters."
+                )
+            if e.epoch is not None:
+                t = utc(e.epoch)
+                if t.minute or t.second or t.microsecond:
+                    raise ValueError("Expected an integral UTC epoch hour")
+        elif e.epoch is not None:
+            raise ValueError("Only Balanced accepts an epoch")
         if not e.scenarios or len(set(e.scenarios)) != len(e.scenarios):
             raise ValueError("Supply distinct scenarios")
-        if e.control and (o.products != "members" or o.reductions):
+        if (
+            e.control
+            and e.ensemble == "single"
+            and (o.products != "members" or o.reductions)
+        ):
             raise ValueError("Control-only runs are deterministic")
         if (e.initialization == "restart") != (e.restart is not None):
             raise ValueError("Only restart mode requires a restart path")

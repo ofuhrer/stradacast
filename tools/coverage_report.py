@@ -20,7 +20,6 @@ science = {
     "contact.rs",
     "depletion.rs",
     "snowcontact.rs",
-    "winter.rs",
     "melt.rs",
     "ensemble.py",
     "evaluation.py",

@@ -100,6 +100,7 @@ def run(material, scenario, seconds):
             - total("precipitation_input")
             - total("vapour_transfer")
             + total("ploughed")
+            + total("solid_export")
             + total("spray")
             + total("runoff")
         )

@@ -1,22 +1,29 @@
 # Winter physics and physical ensembles
 
-Version 1.1 adds two ways to run the winter physics. Both are experimental. Existing plans still use column-2, with the original maintenance scenarios, file layout and restart checks.
+The CLI and Python Forecast client run **Balanced v1** by default. This is an experimental ensemble of untreated roads with representative traffic. The only built-in integrator is column-3.
 
 ## Choose the model
 
-For the normal command line, Python Forecast client, Zarr products and restart files, put these settings into the corresponding plan tables.
+The following settings reproduce the default selection. The draw epoch defaults to 00 UTC on 1 January of the earliest forcing year. Set it explicitly when matching another workflow. Restarts inherit the original epoch, including across New Year. Row order and the epoch determine the radiation streams.
 
 ```toml
-[physics]
-engine = "column-3"
-
 [execution]
+ensemble = "balanced"
+scenarios = ["representative"]
+# epoch = 2025-01-01T00:00:00Z
+```
+
+Each forecast carries one state per physical draw and weather member through spin-up and restarts. Selecting weather members for export leaves statistics and checkpoints unchanged. Continuous initialization from separate deterministic analyses remains an external workflow.
+
+For an experiment with fixed physical parameters, use a separate plan. This also enables custom material profiles, step sizes, actions and maintenance scenarios. Choose scenarios explicitly. These runs retain a single road trajectory per weather member and scenario.
+
+```toml
+[execution]
+ensemble = "single"
 scenarios = ["natural", "representative"]
 ```
 
-Start a new lineage when changing engines. Column-3 accepts untreated roads only. Salted states, action schedules and maintenance scenarios are rejected. Selecting this engine alone leaves the configured materials, cold profile and native meteorological ensemble in place. Select **Balanced** in Python to also reproduce the research ensemble.
-
-Column-3 shares the four-volume solver, weather interpolation and conservation tests with [column-2](materials.md). It changes the surface exchange and handling of frozen stores.
+See [materials and surface processes](materials.md) for the four-volume solver. Key winter processes include the following.
 
 - Snow or incoming snowfall shortens the internal step to at most five seconds. Warm bare pavement first pays the sensible heat of new snowfall, then exchanges latent heat with the available water and snow. Only remaining sensible energy can support extra evaporation from fresh melt.
 - The snow-covered fraction depends on mass, density and texture. The solver integrates the retreat of that fraction within a step. It restores exposed pavement albedo over the snow-free portion of the interval. A fully melted inventory clears all frozen stores.
@@ -49,7 +56,7 @@ The example uses a dry, damped cold start. The quantity is the fraction of draws
 
 ## Continuous state
 
-Use `RoadDriver()` for one column-2 configuration or `RoadDriver(Physics(engine="column-3"))` with Physics from stradacast.config. Use `Balanced(epoch=origin, first_row=first)` for one independent road history per physical draw. These drivers accept the same normalized hourly interface. They have no scheduler or analysis-provider dependencies.
+Use `RoadDriver()` for an explicit single untreated configuration. Use `Balanced(epoch=origin, first_row=first)` for one independent road history per physical draw. These drivers accept the same normalized hourly interface. They have no scheduler or analysis-provider dependencies.
 
 ```python
 # Each chunk includes its starting instant and all subsequent hourly endpoints.

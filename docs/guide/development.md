@@ -1,6 +1,6 @@
 # Development and verification
 
-Use the pinned lockfiles. The Python orchestrator assembles labelled batches and the PyO3 extension advances independent road columns using Rayon. The loader interface supplies a validated inventory for one model and reference time. Implement a model with a version string, compatible initial state and a simulate method returning a labelled dataset and checkpoint. Inject implementations with Forecast(config, loader=..., model=...). Never read observational data in either extension.
+Use the pinned lockfiles. The Python orchestrator assembles labelled batches and the PyO3 extension advances independent road columns using Rayon. The loader interface supplies a validated inventory for one model and reference time. Implement a model with a version string, compatible initial state and a simulate method returning a labelled dataset and checkpoint. Select single mode for custom models. Inject implementations with Forecast(config, loader=..., model=...). Never read observational data in either extension.
 
 ```sh
 rustup component add llvm-tools-preview
@@ -36,20 +36,24 @@ From the repository root run `uv run --locked python -m verification.report .wor
 
 ## Compatibility
 
-The [1.1.0 software release](release.md) uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
+The [2.0 development version](release.md) uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
 
-| Component | Version 1.1.0 | Migration from older snapshots |
+| Component | Version 2.0 | Migration from older snapshots |
 |---|---|---|
 | Configuration | Integer schema_version 1, also the default | Check included plans separately. To request the former complete output set, choose profile = "full" in the output table. To retain downloaded GRIB files set cache = true in the weather table. |
 | Prepared network | Schema 1, algorithm lv95-rays-3-portals-2 with suffix -clip-2 for area selections | Run prepare in a fresh directory to rebuild exposure on the aligned LV95 pixel grid. Keep the original geometry with the original forecasts. |
-| Forecast and array layout | Forecast 1, schema 1, Zarr v3 | Open with Result and use the manifest to find available groups and variables. To add missing fields rerun with the selected output profile. |
+| Forecast and array layout | Forecast 1, schema 2, Zarr v3 | Open with Result and use the manifest to find available groups and variables. To add missing fields rerun with the selected output profile. |
 | Classification | 1 | Retain the versioned meanings of the original codes. A reader that does not recognize a classification refuses to interpret it. |
-| Physical model | column-2 by default, column-3 by explicit selection | Keep engine-specific state separate.  Partial freezing and melting of fresh water stay at exactly 0 °C. Recompute column-1 checkpoints to avoid changes at strict thresholds. |
+| Physical model | Balanced v1 with column-3 | Start a new lineage. Use single mode for custom parameters and treatment experiments. |
 | Forcing | 2 | Use positive forecast leads. Rebuild older trajectories from the original cycles. |
-| Parameter set | 2 | Check the resolved material in the old manifest. For an experiment reproducing an older material, supply its complete profile explicitly and start a new run. |
+| Parameter set | 3 | Check the resolved material in the old manifest. For an experiment reproducing an older material, supply its complete profile explicitly and start a new run. |
 | Restart | State 1 and contract 1 | Match the checkpoint time, network, grid mapping, system, member order, scenarios, engine, physics and state fields. Regenerate the checkpoint when any of these or the forcing or parameter versions differ. |
 
 Opening existing arrays for display does not require restarting the original simulation. If the reader rejects a format, use the originating source revision to open the data or replay the original inputs with the new software. Preserve the original manifests and checksums.
+
+### Check migration from 1.1
+
+With two isolated installations, run `python tools/check_balanced.py /path/to/1.1/bin/python /path/to/candidate/bin/python`. The script generates synthetic GRIB for both forecast systems, checks the new default against the 1.1 Balanced driver at storage precision and compares all final state fields at double precision. It also reads earlier arrays and checks that previous checkpoints are refused.
 
 ### Public interface changes
 

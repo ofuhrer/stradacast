@@ -3,7 +3,7 @@ use crate::processes::{FREEZE, LV, Processes, SnowProperties};
 pub const STATE: usize = 11;
 pub const MET: usize = 11;
 pub const MATERIAL: usize = 13;
-pub const OUTPUT: usize = 32;
+pub const OUTPUT: usize = 49;
 
 /// Heat entering each control volume through the two faces, W/m².
 /// Top and bottom boundary fluxes are positive into the pavement.
@@ -74,16 +74,34 @@ impl Run<'_> {
             deck,
             traffic,
         ] = <[f64; MATERIAL]>::try_from(mat).unwrap();
-        let dt = self.dt as f64;
-        let per_hour = 3600 / self.dt;
         let mut acc = [0.0_f64; OUTPUT];
-        for (k, act) in self.schedule.chunks_exact(2).enumerate() {
-            let j = (k / per_hour) * MET;
-            let alpha = ((k % per_hour) as f64 + 0.5) / per_hour as f64;
+        let mut elapsed = 0;
+        while elapsed < self.schedule.len() / 2 * self.dt {
+            let k = elapsed / self.dt;
+            let j = (elapsed / 3600) * MET;
             let next = &met[j + MET..j + 2 * MET];
+            let offset = elapsed % self.dt;
+            let left = self.dt - offset;
+            let refine = snow > 0. || next[5] > 0.;
+            let seconds = if refine { left.min(5) } else { left };
+            let dt = seconds as f64;
+            let per_hour = 3600. / dt;
+            // Actions are instantaneous at the start of each nominal step.
+            let act = if offset == 0 {
+                &self.schedule[2 * k..2 * k + 2]
+            } else {
+                &[0., 0.][..]
+            };
+            let alpha = if !elapsed.is_multiple_of(seconds) || !3600usize.is_multiple_of(seconds) {
+                ((elapsed % 3600) as f64 + 0.5 * dt) / 3600.
+            } else {
+                let count = 3600 / seconds;
+                (((elapsed % 3600) / seconds) as f64 + 0.5) / count as f64
+            };
+            elapsed += seconds;
             let at = |idx: usize| met[j + idx] * (1. - alpha) + next[idx] * alpha;
             let (air, q, p, wind) = (at(0), at(1), at(2), at(3));
-            let (rain, solid) = (next[4] / per_hour as f64, next[5] / per_hour as f64);
+            let (rain, solid) = (next[4] / per_hour, next[5] / per_hour);
             let sw = next[6] * sun[k * self.dt / 300] + next[7];
             let lw = next[8];
             let wet_bulb = at(9);
@@ -96,18 +114,31 @@ impl Run<'_> {
             salt += act[0];
             let old_water = w;
             w += rain;
+            let input_heat = P::precipitation_heat(rain, solid, wet_bulb, dt);
+            // Incoming fresh snow first exchanges heat with exposed warm pavement.
+            // The brine equilibrium below then accounts for any salt on the road.
+            let warm = solid > 0. && t > 0. && snow == 0. && i == 0. && f == 0.;
+            let mut arrival = 0.;
+            if warm {
+                let hit = crate::snowcontact::equilibrate(t, ct, input_heat * dt, solid, w);
+                arrival = hit.phase;
+                t = hit.temperature;
+                skin = t;
+                w += arrival;
+                i += (-arrival).max(0.);
+                acc[45] += solid;
+                acc[46] += arrival.max(0.);
+                acc[47] += (-arrival).max(0.);
+            }
+            let prepaid = if warm { input_heat } else { 0. };
             if solid > 0. {
                 age *= snow / (snow + solid);
             }
-            snow += solid;
+            snow += solid - arrival.max(0.);
             age = if snow > 0. { age + dt } else { 0. };
-            let SnowProperties {
-                alb,
-                density,
-                resistance,
-            } = P::snow_properties(snow, age, albedo);
+            let SnowProperties { alb, density, .. } = P::snow_properties(snow, age, albedo);
             let previous_skin = skin;
-            let h = P::exchange(air, skin, p, wind, rough);
+            let h = P::exchange_lengths(air, skin, p, wind, rough, 0.001);
             let raw = P::vapour(h, q, skin, p, dt);
             let mut vapour = raw;
             let mut frost = 0.;
@@ -117,33 +148,86 @@ impl Run<'_> {
             if raw < 0. && initial_water == 0. && rain == 0. && solid == 0. && raw.is_finite() {
                 vapour = -0.;
             } else if raw < 0. {
-                let mut demand = -raw;
-                demand -= remove(&mut snow, demand);
-                sub = -raw - demand;
-                demand -= remove(&mut w, demand);
-                let loss = remove(&mut f, demand);
-                sub += loss + remove(&mut i, demand - loss);
-                vapour = -sub - (old_water + rain - w);
+                let losses = {
+                    // Snow left after contact is at or below freezing. A
+                    // positive skin can only supply evaporation from liquid.
+                    if snow > 0. && skin > 0. {
+                        return false;
+                    }
+                    let mut loss = crate::melt::drying(-raw, snow, w, i, f, density, retain);
+                    if arrival > 0. && t > 0. {
+                        let interface = -P::vapour(h, q, 0., p, dt);
+                        let extra = crate::snowcontact::mobile(
+                            arrival,
+                            ct * t,
+                            loss.water,
+                            -raw,
+                            interface,
+                        )
+                        .min((w - loss.water).max(0.));
+                        loss.water = (loss.water + extra).min(w);
+                        acc[48] += extra;
+                    }
+                    loss
+                };
+                acc[39] += losses.water;
+                acc[40] += losses.snow;
+                acc[41] += losses.ice;
+                acc[42] += losses.frost;
+                snow -= losses.snow;
+                w -= losses.water;
+                i -= losses.ice;
+                f -= losses.frost;
+                sub = losses.snow + losses.ice + losses.frost;
+                vapour = -sub - losses.water;
             } else if skin < P::freezing(w, salt) {
+                acc[44] += raw;
                 frost = raw;
                 f += frost;
             } else {
+                acc[43] += raw;
                 w += raw;
             }
             let latent = (LV * vapour + FREEZE * (frost - sub)) / dt;
-            let precip = P::precipitation_heat(rain, solid, wet_bulb, dt);
-            let (radiation, radiative_slope) = P::radiation(skin, alb, emis, sw, lw);
-            let traffic_heat = P::traffic_heat(vehicles);
-            let external = radiation + h * (air - skin) + latent + precip + traffic_heat;
+            let precip = input_heat - prepaid;
+            let alb = if snow == 0. { albedo } else { alb };
+            let (mut radiation, radiative_slope) = P::radiation(skin, alb, emis, sw, lw);
+            let potential = P::traffic_heat(traffic * next[10].max(0.5));
+            let contact = potential * 0.5;
+            let mut heat =
+                crate::contact::distribute(potential, contact, snow, density, i + f, retain);
+            let mut traffic_heat = potential - heat.untapped;
             let slope = h + radiative_slope;
-            let candidate =
-                (t + resistance * (external + slope * skin)) / (1. + resistance * slope);
-            let top = if snow > 0. { candidate.min(0.) } else { t };
-            let flux = external + slope * (skin - top);
-            let surface_melt = if snow > 0. && resistance > 0. && candidate > 0. {
-                remove(&mut snow, (flux + t / resistance) * dt / FREEZE)
+            // Area-mean atmospheric forcing with a common linearization.
+            let (snow_top, top, flux, surface_melt) = if snow > 0. {
+                // Recompute after sublimation. Hold the local atmospheric
+                // linearization and resistance fixed for this melt interval.
+                let footprint = crate::melt::Footprint::new(snow, density, retain, true);
+                let local_r = P::snow_properties(snow, age, albedo).resistance / footprint.area;
+                let air_flux = radiation + h * (air - skin) + latent + precip;
+                let at_zero = air_flux + slope * skin + potential - 0.5 * contact;
+                let candidate = (t + local_r * at_zero) / (1. + local_r * slope);
+                let cap = candidate.min(0.);
+                let dose = if candidate > 0. && local_r > 0. {
+                    (at_zero + t / local_r).max(0.) * dt / FREEZE
+                } else {
+                    0.
+                };
+                let period = footprint.integrate(snow, dose);
+                let top = t + period.area * (cap - t);
+                let open =
+                    crate::contact::distribute(potential, contact, 0., density, i + f, retain);
+                heat = crate::melt::heat(&open, period.area, potential, contact);
+                traffic_heat = potential - heat.untapped;
+                // Restore the substrate albedo for the snow-free time.
+                let recovered = period.clear * (alb - albedo) * sw;
+                radiation += recovered;
+                let flux = air_flux + recovered + slope * (skin - top) + traffic_heat;
+                snow -= period.melted;
+                (cap, top, flux, period.melted)
             } else {
-                0.
+                let external = radiation + h * (air - skin) + latent + precip + traffic_heat;
+                (t, t, external + slope * (skin - t), 0.)
             };
             w += surface_melt;
             let underside = P::underside(deck, air, d);
@@ -156,6 +240,14 @@ impl Run<'_> {
             if phase < 0. {
                 w += phase;
                 i -= phase;
+            } else if phase > 0. && phase == i + f + snow {
+                // adjust() already charged the latent heat for the entire
+                // inventory. Ordered subtractions can leave a tiny snow
+                // residue on positive pavement and block the next contact.
+                w += phase;
+                i = 0.;
+                f = 0.;
+                snow = 0.;
             } else if phase != 0. {
                 let ice = remove(&mut i, phase);
                 let deposition = remove(&mut f, phase - ice);
@@ -163,29 +255,53 @@ impl Run<'_> {
                 w += phase;
             }
             t = equilibrium;
-            skin = if snow > 0. { top } else { t };
             let before = w;
             let runoff = remove(&mut w, P::drainage(before, retain, dt));
             let spray = remove(&mut w, P::spray(vehicles, before, dt));
+            let exposure = vehicles * dt / 3600.;
+            let (export, packed) = crate::depletion::wear(
+                &mut snow, &mut i, &mut f, density, retain, 3, exposure, true,
+            );
+            let remaining = crate::melt::Footprint::new(snow, density, retain, true).area;
+            skin = t + remaining * (snow_top - t);
+            if snow == 0. {
+                age = 0.;
+            }
+            acc[32] += export;
+            acc[33] += packed;
+            let weight = if seconds == self.dt {
+                1. / self.stride as f64
+            } else {
+                dt / (self.stride * self.dt) as f64
+            };
+            acc[34] += weight * heat.bare;
+            acc[35] += weight * heat.snow;
+            acc[36] += weight * heat.ice;
+            acc[37] += weight * heat.untapped;
+            acc[38] += surface_melt;
+            // Report contact heat and phase once in the full-step ledger.
+            // They have already been applied before the flux integration.
+            let flux = flux + prepaid;
+            let net_melt = phase + surface_melt + arrival;
             let salt_loss = P::salt_loss(salt, before, runoff + spray);
             salt -= salt_loss;
             let mass_error = (w + i + f + snow - initial_water - rain - solid - vapour
                 + ploughed
                 + runoff
-                + spray)
+                + spray
+                + export)
                 .abs();
             let salt_error = (salt - initial_salt - act[0] + salt_loss).abs();
             let energy_error =
                 (t * ct + a * ca + b * cb + d * cd - initial_energy - (flux + underside) * dt
-                    + (phase + surface_melt) * FREEZE)
+                    + net_melt * FREEZE)
                     .abs();
-            let weight = 1. / self.stride as f64;
             for (slot, value) in acc[11..18].iter_mut().zip([
                 flux,
                 radiation + radiative_slope * (previous_skin - top),
                 h * (air - top),
                 latent,
-                precip,
+                input_heat,
                 traffic_heat,
                 underside,
             ]) {
@@ -199,19 +315,19 @@ impl Run<'_> {
                 ploughed,
                 act[0],
                 salt_loss,
-                phase + surface_melt,
+                net_melt,
             ]) {
                 *slot += value;
             }
             acc[26] = acc[26].max(energy_error);
             acc[27] = acc[27].max(mass_error);
             acc[28] = acc[28].max(salt_error);
-            let flags = u8::from(phase < -1e-10 && old_water > 1e-8)
+            let flags = u8::from((phase < -1e-10 || arrival < -1e-10) && old_water > 1e-8)
                 | (u8::from(frost > 1e-9) << 1)
-                | (u8::from(phase < -1e-10 && rain > 1e-9) << 2)
+                | (u8::from((phase < -1e-10 || arrival < -1e-10) && rain > 1e-9) << 2)
                 | (u8::from(solid > 1e-9) << 3);
             acc[29] = ((acc[29] as u8) | flags) as f64;
-            if (k + 1) % self.stride == 0 {
+            if elapsed.is_multiple_of(self.dt * self.stride) {
                 acc[..STATE].copy_from_slice(&[t, a, b, d, w, i, f, snow, salt, age, skin]);
                 acc[30] = P::freezing(w, salt);
                 acc[31] = density;

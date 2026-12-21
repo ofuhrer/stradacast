@@ -162,4 +162,5 @@ def normalized(
                 if not np.isfinite(x).all():
                     raise InputError(f"Nonfinite profile {f}")
                 ds[f] = ((*dims, "level"), x)
+    ds.CLCT.attrs["units"] = "%"
     return ds

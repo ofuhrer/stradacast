@@ -64,6 +64,7 @@ cache=true
 exposure="open"
 points=[{id="demo",lon=9.45,lat=47.1,elevation=480,bearing=60}]
 [execution]
+ensemble="single"
 scenarios=["natural"]
 hours=1
 [output]
@@ -180,6 +181,7 @@ interval_minutes=30
             "water",
             "ice",
             "snow",
+            "pavement_temperature",
             "surface_temperature",
             "freezing_temperature",
         }
@@ -300,7 +302,9 @@ def test_executor_respects_read_only_model_with_missing_output(
                 points=[dict(id="road", lon=9.45, lat=47.1, elevation=480)],
             ),
             weather=dict(loader="directory", path=gribs.parent, pattern=gribs.name),
-            execution=dict(hours=2, control=True, scenarios=["natural"]),
+            execution=dict(
+                hours=2, control=True, ensemble="single", scenarios=["natural"]
+            ),
             output=dict(
                 path=tmp_path / "output", interval_minutes=60, products="members"
             ),

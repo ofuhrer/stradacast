@@ -73,7 +73,15 @@ def test_overlap_reserves_worker_and_memory_budgets(monkeypatch):
 
     active = plan()
     assert active.compute_threads == 223 and active.compression_workers == 32
-    assert active.block_points == 8192
+    single = cfg.model_copy(
+        update={"execution": cfg.execution.model_copy(update={"ensemble": "single"})}
+    )
+    assert (
+        0
+        < active.block_points
+        < Resources.plan(single, [req], 1877618, 2 * 1024**3).block_points
+        == 8192
+    )
     for direct in (plan(native=False), plan(compute_only=True)):
         assert direct.compression_workers == 0
         assert direct.compute_threads == direct.threads == 256

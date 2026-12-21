@@ -4,6 +4,7 @@ import os
 from dataclasses import dataclass
 
 from .config import Config
+from .ensemble import DESIGN
 from .grib import Request
 
 MIB = 1024**2
@@ -51,11 +52,12 @@ class Resources:
         if execution.overlap_writes and not compute_only and native and threads >= 4:
             compression = min(32, max(1, threads // 8))
         members = len(requests[-1].members)
+        draws = len(DESIGN) if execution.ensemble == "balanced" else 1
         hours = max(r.hours for r in requests)
         steps = hours * (60 // output.interval_minutes)
         # Fixed allowance includes loaded libraries, GRIB handles, grid indices,
         # checkpoint pages and the resident geometry. Scenarios execute in order.
-        state_bytes = 8 * 11 * members * len(execution.scenarios)
+        state_bytes = 8 * 11 * members * draws * len(execution.scenarios)
         skip_state = compute_only or not output.checkpoint
         resident_state = 0 if execution.restart is None else state_bytes
         fixed = (
@@ -66,7 +68,7 @@ class Resources:
         # Include hourly weather, optional 80-level profile temporaries, model
         # state, emitted weather/road arrays, classification and reduction copies.
         hourly = 80 + (1200 if requests[-1].advanced else 0)
-        trajectory = 197 if config.physics.engine == "column-3" else 180
+        trajectory = 197 * draws
         statistics = max(
             len(item.statistics) + len(item.quantiles)
             for item in (output, *output.by_variable)
@@ -79,7 +81,11 @@ class Resources:
         if compression:
             # One extra group can retain native output, derived arrays and
             # reductions while the next group is computed.
-            point += 8 * steps * (80 * members + summaries + 2 * len(output.reductions))
+            point += (
+                8
+                * steps
+                * (80 * members * draws + summaries + 2 * len(output.reductions))
+            )
         # Per-scenario simulation state and, when requested, a contiguous
         # output block. Only the incoming restart may span the whole network.
         point += state_bytes * (1 if skip_state else 2)

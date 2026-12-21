@@ -2,7 +2,7 @@
 
 ## Selecting a pavement
 
-Set `physics.material` to `asphalt`, `heavy_asphalt`, `concrete` or `deck`. Bridges always use the deck profile. Selecting deck explicitly gives all exposed sites a finite deck boundary. Tunnels and covered sections remain masked. The construction is inferred, including when a caller supplies a profile. Check `quality/assumed_construction` and `quality/deck_profile`. These profiles describe idealized control volumes. They do not identify the actual materials in a road section.
+Balanced uses a fixed set of [physical draws](science.md) with varying asphalt properties. The profiles below describe single mode. Set `execution.ensemble = "single"` and choose `physics.material` to `asphalt`, `heavy_asphalt`, `concrete` or `deck`. Bridges always use the deck profile. Selecting deck explicitly gives all exposed sites a finite deck boundary. Tunnels and covered sections remain masked. The construction is inferred, including when a caller supplies a profile. Check `quality/assumed_construction` and `quality/deck_profile`. These profiles describe idealized control volumes. They do not identify the actual materials in a road section.
 
 | Profile | Layer thickness from the top in m | Conductivity in W/(m K) | Bare albedo |
 |---|---|---|---|
@@ -17,12 +17,7 @@ These numerical choices are StradaCast experimental assumptions. The [asphalt st
 
 ## Initial pavement temperature
 
-The default `physics.cold_profile = "ground"` initializes all four layers and the skin from the local +1 hour ICON ground temperature. Both cold profiles start dry and salt free. To test a depth-dependent initial state, add this option to your physics settings.
-
-```toml
-[physics]
-cold_profile = "damped"
-```
+The default `physics.cold_profile = "damped"` starts the skin and top layer at the local +1 hour ICON ground temperature. In single mode, `physics.cold_profile = "ground"` initializes every layer to that temperature. Both cold profiles start dry and salt free.
 
 The experimental profile keeps the original skin and first layer. For each deeper layer it damps the contrast between local ground and 2 m air temperatures. The 24-hour diffusion length in each material is `sqrt(86400 * conductivity / (pi * heat_capacity))` metres. Following the path from the first layer centre to the target centre, divide the distance in each material by its diffusion length and sum the results to get `s`. The initial temperature is `air + (ground - air) * exp(-s)`. Bridges use deck coefficients.
 
@@ -33,6 +28,9 @@ This approximation uses the envelope of a daily heat wave. It omits phase lag an
 A TOML table or a Python dictionary replaces only the supplied fields of its named profile. Supply complete arrays of four values when changing a layer property. Passing a constructed Material object supplies every field. For example, the following overrides preserve the deck thicknesses and concrete albedo.
 
 ```toml
+[execution]
+ensemble = "single"
+
 [physics]
 material = "concrete"
 step_seconds = 30
@@ -49,15 +47,15 @@ Read the resolved physics in the forecast manifest. Check `quality/layer_depth` 
 
 ## Equations and signs
 
-All terms below describe the experimental column-2 model. Positive heat flux enters the column. Temperatures in differences are relative to freezing in °C. Radiation and air density use absolute temperature in K. Water equivalent in mm is numerically equal to mass in kg/m². Thermal state and interval budgets use double precision.
+All terms below describe the experimental column-3 model. Positive heat flux enters the column. Temperatures in differences are relative to freezing in °C. Radiation and air density use absolute temperature in K. Water equivalent in mm is numerically equal to mass in kg/m². Thermal state and interval budgets use double precision.
 
 - For each layer with thickness d, conductivity k and volumetric heat capacity c, the areal heat capacity is C = dc. The conductance between adjacent centres is the inverse sum of their half-layer resistances d/(2k). Each face contributes conductance times the neighbouring temperature minus the local temperature, with equal and opposite heat transfer to the neighbour. Multiply the net heat by the step in seconds and divide by C. The bottom is insulated except on decks, where the inward flux is 8 times the air minus bottom temperature in W/m². The explicit stability screen requires the step times the sum of bounding conductances divided by C to be less than one. The upper screening allowance is 150 W/(m² K).
 - Absorbed sunlight is (1 − albedo) times locally incident direct, diffuse and reflected radiation. The thermal term is emissivity times incoming longwave minus emissivity times 5.670374419 × 10⁻⁸ times absolute skin temperature to the fourth power. The skin solution linearizes emission and sensible heat around the previous skin temperature. Use the reported interval flux components to compare the integrated budget.
-- Sensible exchange is h times air minus skin temperature. The neutral bulk factor is 0.16 divided by the product of ln(10/z₀) and ln(2/z₀), with roughness z₀ in metres. Multiply by dry-air density, 1,005 J/(kg K), wind speed U floored at 0.5 m/s and a stability factor. With R = 19.62 (air − skin)/(absolute air temperature × U²), the factor is 1/(1 + 5R) in stable conditions and √(1 − 12R) otherwise, clipped to 0.2–2. Limit h to 3–90 W/(m² K). These are fixed closure assumptions. They do not resolve street-canyon flow.
-- Vapour transfer per second is h/1,005 times the difference between air and saturation specific humidity at the skin. Loss draws on snow, liquid, frost and ice in that order. Positive transfer below the brine freezing point deposits frost. Latent heat uses 2.50 MJ/kg plus 0.334 MJ/kg for sublimation or deposition. Precipitation sensible heat uses the wet-bulb temperature relative to 0 °C, water and ice heat capacities of 4,180 and 2,100 J/(kg K) and a zero upper bound on solid precipitation temperature.
-- Snow coverage increases linearly to unity at 2 mm water equivalent. With age a in seconds let E = exp(−a/172800). Snow albedo is 0.55 + 0.25E and density is 100 + 250(1 − E) kg/m³. Fresh snow dilutes the existing age by mass. Snow thermal resistance is depth in metres divided by (0.08 + 0.0004 × density). A diagnostic snow skin is capped at 0 °C. Excess energy can melt available snow. The top pavement cell exchanges latent heat with available surface stores. There is no separate prognostic snow temperature profile.
+- Sensible exchange is h times air minus skin temperature. The neutral bulk factor is 0.16 divided by the product of ln(10/z₀) and ln(2/0.001), with roughness z₀ in metres. Multiply by dry-air density, 1,005 J/(kg K), wind speed U floored at 0.5 m/s and a stability factor. With R = 19.62 (air − skin)/(absolute air temperature × U²), the factor is 1/(1 + 5R) in stable conditions and √(1 − 12R) otherwise, clipped to 0.2–2. Limit h to 3–90 W/(m² K). These are fixed closure assumptions. They do not resolve street-canyon flow.
+- Vapour transfer per second is h/1,005 times the difference between air and saturation specific humidity at the skin. Separate evaporation and sublimation demands depend on exposed liquid, snow, frost and ice. Positive transfer below the brine freezing point deposits frost. Latent heat uses 2.50 MJ/kg plus 0.334 MJ/kg for sublimation or deposition. Precipitation sensible heat uses the wet-bulb temperature relative to 0 °C, water and ice heat capacities of 4,180 and 2,100 J/(kg K) and a zero upper bound on solid precipitation temperature.
+- The albedo mixing fraction increases linearly to unity at 2 mm water equivalent. With age a in seconds let E = exp(−a/172800). Snow albedo is 0.55 + 0.25E and density is 100 + 250(1 − E) kg/m³. Fresh snow dilutes the existing age by mass. Snow thermal resistance is depth in metres divided by (0.08 + 0.0004 × density). A diagnostic snow skin is capped at 0 °C. Excess energy can melt available snow. The top pavement cell exchanges latent heat with available surface stores. There is no separate prognostic snow temperature profile.
 - Positive phase transfer melts solids and consumes 334,000 J/kg. Negative transfer freezes available liquid. When both phases remain in a salt-free column, the phase calculation returns exactly 0 °C. When a store is exhausted, the remaining energy determines the temperature. For salt mass s and water w in the same units the freezing point is −min(21.1, 63.65s/w) °C for positive w. The solver bisects the coupled mass and temperature residual. No solution concentration or freezing temperature is reported without liquid. Brine chemistry, salt dissolution delay and material-specific salt efficacy remain unresolved.
-- The representative traffic multiplier is 1.5 on motorways, expressways and the 8 m and 10 m categories, 0.6 elsewhere. Multiply by 1 from 05 to 20 UTC, excluding 20, and 0.15 otherwise. The natural multiplier is zero. Heat input is 12 W/m² times the multiplier. Liquid above retention drains by a fraction 1 − exp(−step/180) and excess above 3 mm adds immediate drainage. Spray removes up to the multiplier times the pre-drainage film times step/1,200. Clamp losses to the remaining mass and remove salt in proportion to lost liquid. Scheduled ploughing removes the specified fraction of existing snow before new precipitation. Salt actions add g/m² converted to kg/m² at the step boundary.
+- The representative traffic multiplier is 1.5 on motorways, expressways and the 8 m and 10 m categories, 0.6 elsewhere. Multiply by 1 from 05 to 20 UTC, excluding 20, and 0.15 otherwise. The natural multiplier is zero. Potential heat uses a minimum nighttime factor of 0.5. The solver partitions it among exposed road, snow and ice. Traffic can export solid mass and compact snow into ice. Liquid above retention drains by a fraction 1 − exp(−step/180) and excess above 3 mm adds immediate drainage. Spray removes up to the multiplier times the pre-drainage film times step/1,200. Clamp losses to the remaining mass and remove salt in proportion to lost liquid. Scheduled ploughing removes the specified fraction of existing snow before new precipitation. Salt actions add g/m² converted to kg/m² at the step boundary.
 
 ## Reproducing the checks
 

@@ -102,6 +102,7 @@ loader="directory"
 path="raw"
 [execution]
 hours=1
+ensemble="single"
 scenarios=["natural"]
 [output]
 interval_minutes=15
@@ -232,6 +233,7 @@ loader="directory"
 path="raw"
 [execution]
 hours=1
+ensemble="single"
 scenarios=["natural"]
 [output]
 interval_minutes=60

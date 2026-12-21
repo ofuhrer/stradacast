@@ -19,7 +19,7 @@ def test_plans():
                 assert request.hours == maximum
                 assert len(request.members) == count
                 assert config.output.products == "members"
-                assert len(config.execution.scenarios) == 4
+                assert config.execution.scenarios == ("representative",)
 
 
 def test_experiment(tmp_path):
@@ -55,6 +55,8 @@ def test_replay(tmp_path):
 
     fc = Forecast.from_config(
         EXAMPLES / "offline.toml",
+        execution=dict(ensemble="single", scenarios=["natural"]),
+        physics=dict(cold_profile="ground"),
         cache=tmp_path / "cache",
         geography={"network": tmp_path / "roads"},
         weather={"path": tmp_path / "raw"},
@@ -84,7 +86,8 @@ def test_replay(tmp_path):
                 cache=fc.config.cache,
                 geography={"network": fc.config.geography.network},
                 weather={"path": fc.config.weather.path},
-                physics={"step_seconds": 30},
+                execution=dict(ensemble="single", scenarios=["natural"]),
+                physics={"step_seconds": 30, "cold_profile": "ground"},
             ),
             run,
         )
@@ -103,7 +106,7 @@ def test_replay(tmp_path):
     values = pd.read_parquet(tmp_path / "export" / "forecast.parquet")
     assert len(values) == 1 and values.iloc[0].time == pd.Timestamp("2026-01-01T01:00Z")
     assert values.complete.all()
-    assert run.metadata["versions"]["parameters"] == 2
+    assert run.metadata["versions"]["parameters"] == 3
     with pytest.raises(ValueError, match="member columns"):
         report(values, pd.DataFrame(), tmp_path / "wrong-members", "synthetic", 1)
     assert values.iloc[0].run_id == run.metadata["id"]
@@ -166,7 +169,7 @@ def test_replay(tmp_path):
     assert output["scores"]["untreated / all"]["paired_brier_delta"] is None
     plan = tmp_path / "paired.toml"
     plan.write_text(
-        f'include=["{EXAMPLES / "offline.toml"}"]\ncache="cache"\n[weather]\npath="raw"\n[geography]\nnetwork="roads"\n'
+        f'include=["{EXAMPLES / "offline.toml"}"]\ncache="cache"\n[weather]\npath="raw"\n[geography]\nnetwork="roads"\n[execution]\nensemble="single"\nscenarios=["natural"]\n[physics]\ncold_profile="ground"\n'
     )
     replay(
         [run.path],
@@ -215,7 +218,7 @@ def test_replay(tmp_path):
         replay([run.path], network, register, tmp_path / "repeat", "natural", 1)
     with pytest.raises(StorageError):
         doc = run.path / "manifest.json"
-        doc.write_text(doc.read_text().replace('"schema": 1', '"schema": 4'))
+        doc.write_text(doc.read_text().replace('"schema": 2', '"schema": 4'))
         run.open("weather/members")
 
 

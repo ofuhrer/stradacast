@@ -8,9 +8,9 @@ from test_physics import setup, solve
 from test_workflow import case
 
 from stradacast import Balanced, Forecast, RoadDriver, evaluation
-from stradacast.config import Config, Physics
+from stradacast.config import Action, Config, Physics
 from stradacast.ensemble import DESIGN, _balance, _column, _signal
-from stradacast.physics import STATE, WINTER_OUTPUT
+from stradacast.physics import OUTPUT, STATE
 
 
 def test_design():
@@ -42,7 +42,7 @@ def test_winter(air):
     )
     cfg = Physics(engine="column-3")
     ds, end = solve(f, p, cfg, scenario="representative", cadence=10)
-    assert set(WINTER_OUTPUT) <= set(ds)
+    assert set(OUTPUT) <= set(ds)
     assert ds.energy_error.max() < 1e-5 and ds.water_error.max() < 1e-10
     assert ds.solid_export.sum() > 0
     if air > 0:
@@ -62,13 +62,24 @@ def test_winter(air):
     np.testing.assert_allclose(
         ds.traffic_heat, ds.traffic_bare + ds.traffic_ice + ds.traffic_snow, atol=1e-12
     )
+    from datetime import datetime
+
+    maintenance = Physics(
+        actions=(
+            Action(
+                time=datetime.fromisoformat(f.attrs["cycle"]),
+                salt_g_m2=10,
+                plough_fraction=0.4,
+            ),
+        )
+    )
+    treated, _ = solve(f, p, maintenance, scenario="winter_maintenance", state=end)
+    assert treated.salt_added.sum() > 0
+    assert treated.salt_error.max() < 1e-12
+    assert treated.water_error.max() < 1e-10
+    assert treated.energy_error.max() < 1e-5
     with pytest.raises(ValueError, match="untreated"):
-        solve(f, p, cfg, scenario="preventive_salting")
-    end[..., 8] = 0.01
-    with pytest.raises(ValueError, match="untreated"):
-        solve(f, p, cfg, state=end)
-    with pytest.raises(ValueError, match="untreated"):
-        Config(physics=cfg)
+        Config.model_validate({"execution": {"scenarios": ["winter_maintenance"]}})
 
 
 def test_balanced(tmp_path, request_ch1):
@@ -105,7 +116,7 @@ def test_balanced(tmp_path, request_ch1):
     hour = timedelta(hours=1)
     with pytest.raises(ValueError, match="deterministic"):
         d.advance(x, p, cells)
-    standard = RoadDriver(Physics(engine="column-3"))
+    standard = RoadDriver(scenario="natural")
     single = standard.advance(ctrl, p, cells)
     with pytest.raises(ValueError, match="checkpoint"):
         RoadDriver().forecast(

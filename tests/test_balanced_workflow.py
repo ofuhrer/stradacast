@@ -1,0 +1,141 @@
+"""The default installed forecast must match the explicit scientific driver."""
+
+from dataclasses import replace
+from datetime import timedelta
+
+import numpy as np
+import pytest
+import xarray as xr
+from test_workflow import case
+
+from examples.synthetic import fixture_messages
+from stradacast import Balanced, Forecast, StorageError
+from stradacast.config import Config, Physics
+from stradacast.ensemble import DESIGN
+from stradacast.grib import GRID
+from stradacast.physics import STATE
+
+
+def default_plan(tmp_path, request):
+    file, raw = case(tmp_path, request)
+    file.write_text(
+        file.read_text().replace('ensemble="single"\nscenarios=["natural"]', "")
+    )
+    return file, raw
+
+
+def test_selection():
+    assert Config().execution.ensemble == "balanced"
+    assert Config().execution.scenarios == ("representative",)
+    with pytest.raises(ValueError):
+        Physics.model_validate({"engine": "column-2"})
+    with pytest.raises(ValueError, match="fixed physics"):
+        Config(physics=Physics(material="heavy_asphalt"))
+    with pytest.raises(ValueError, match="epoch"):
+        Config.model_validate(
+            {"execution": {"ensemble": "single", "epoch": "2025-01-01T00:00Z"}}
+        )
+    with pytest.raises(ValueError, match="epoch"):
+        Config.model_validate({"execution": {"epoch": "2025-01-01T00:30Z"}})
+
+
+@pytest.mark.parametrize("system", ["ch1", "ch2"])
+def test_default_ensemble(tmp_path, request_ch1, system):
+    req = replace(
+        request_ch1,
+        model=system,
+        control=False,
+        hours=1,
+        cycle=request_ch1.cycle.replace(hour=12),
+    )
+    file, _ = default_plan(tmp_path, req)
+    options = dict(
+        products="both",
+        members=[2, 0],
+        variables=["pavement_temperature", "state", "rain"],
+        reductions=[
+            dict(
+                name="wet_freeze",
+                all_of=[
+                    dict(variable="pavement_temperature", operator="lt", threshold=0),
+                    dict(variable="rain", operator="ge", threshold=0),
+                ],
+            )
+        ],
+    )
+    fc = Forecast.from_config(file, output=options)
+    fc.prepare()
+    result = fc.run(system, req.cycle)
+    meta = result.verify()
+    n = 16 * len(req.members)
+    assert meta["road_trajectories"] == n
+    assert meta["restart_contract"]["engine"] == Balanced.design
+    assert meta["physical_draws"] == list(DESIGN)
+    assert np.load(result.path / "state.npy").shape == (2, 1, n, len(STATE))
+    ((first, points, native, cells),) = fc.forcing_blocks(system, req.cycle)
+    expected = Balanced(req.cycle.replace(hour=0), first_row=first).forecast(
+        native, points.iloc[:1], cells[:1], minutes=10
+    )
+    axes = ("physical", "member")
+    with (
+        result.open("representative/members") as road,
+        result.open("representative/summaries") as summary,
+        result.open("representative/events") as events,
+    ):
+        assert road.pavement_temperature.dims == ("sample", *axes, "time")
+        assert list(road.physical.values) == list(DESIGN)
+        assert list(road.member.values) == [2, 0]
+        for name in ["pavement_temperature", "state"]:
+            np.testing.assert_array_equal(
+                road[name].values[:1],
+                expected[name].sel(member=[2, 0]).values.astype(road[name].dtype),
+            )
+        assert np.isnan(road.pavement_temperature.values[1]).all()
+        assert (road.state.values[1] == 0).all()
+        np.testing.assert_allclose(
+            summary.pavement_temperature_mean.values[:1],
+            expected.pavement_temperature.mean(axes),
+            atol=1e-6,
+        )
+        for count in [summary.state_count, events.wet_freeze_count]:
+            assert (count.values[0] == n).all() and (count.values[1] == 0).all()
+        np.testing.assert_allclose(
+            events.wet_freeze.values[:1], (expected.pavement_temperature < 0).mean(axes)
+        )
+    with result.open("weather/summaries") as weather:
+        assert (weather.rain_count.values[0] == len(req.members)).all()
+
+
+def test_resume_across_year(tmp_path, request_ch1):
+    req = replace(
+        request_ch1, hours=1, cycle=request_ch1.cycle.replace(month=12, day=31, hour=23)
+    )
+    file, raw = default_plan(tmp_path, req)
+    first = Forecast.from_config(file)
+    first.prepare()
+    initial = first.run(req.model, req.cycle)
+    later = replace(req, cycle=req.cycle + timedelta(hours=1))
+    with raw.open("ab") as f:
+        for (name, _, _), data in fixture_messages(later):
+            if name not in GRID:
+                f.write(data)
+    restart = dict(initialization="restart", restart=initial.path)
+    with pytest.raises(StorageError, match="restart"):
+        Forecast.from_config(
+            file, execution=dict(**restart, epoch=later.cycle)
+        ).validate(later.model, later.cycle)
+    resumed = Forecast.from_config(
+        file, execution=restart, output=dict(products="both", block_points=2)
+    ).run(later.model, later.cycle)
+    replay = Forecast.from_config(
+        file, execution=dict(initialization="spinup", history=[req.cycle])
+    ).run(later.model, later.cycle)
+    assert resumed.metadata["restart_contract"] == initial.metadata["restart_contract"]
+    np.testing.assert_array_equal(
+        np.load(resumed.path / "state.npy"), np.load(replay.path / "state.npy")
+    )
+    with (
+        resumed.open("representative/members") as a,
+        replay.open("representative/members") as b,
+    ):
+        xr.testing.assert_identical(a.load(), b.load())

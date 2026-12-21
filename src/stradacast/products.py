@@ -15,7 +15,7 @@ from .metadata import (
     STANDARD_NAMES,
     time_support,
 )
-from .physics import DIAGNOSTICS, DIMS, OUTPUT
+from .physics import DIAGNOSTICS, DIMS, PRODUCT_FIELDS
 
 STATES = (
     "unknown",
@@ -95,7 +95,7 @@ WEATHER_FIELDS = frozenset(
 )
 ROAD_FIELDS = frozenset(
     (
-        *OUTPUT,
+        *PRODUCT_FIELDS,
         "state",
         "conditions",
         "retained_water",
@@ -395,7 +395,7 @@ def joint(
         x = data[p.variable].transpose(*DIMS).values
         valid &= np.isfinite(x)
         event &= OPS[p.operator](x, p.threshold)
-    return policy.fraction(event, valid), valid.sum(axis=1).astype("u1")
+    return policy.fraction(event, valid), valid.sum(axis=1).astype("u2")
 
 
 def summarize(
@@ -420,7 +420,7 @@ def summarize(
         if name == "state":
             valid &= x != 0
         n = valid.sum(axis=1)
-        out[f"{name}_count"] = (axes, n.astype("u1"))
+        out[f"{name}_count"] = (axes, n.astype("u2"))
         out[f"{name}_coverage"] = (
             axes,
             np.where(n == count, 2, np.where(n > 0, 1, 0)).astype("u1"),

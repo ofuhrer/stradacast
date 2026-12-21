@@ -25,6 +25,7 @@ path="raw"
 [execution]
 hours={req.hours}
 control={str(req.control).lower()}
+ensemble="single"
 scenarios=["natural"]
 [geography]
 exposure="open"
@@ -138,9 +139,8 @@ def test_history_equivalence(tmp_path, request_ch1, monkeypatch, profile):
     )
     assert initial.metadata["restart_contract"]["engine"] == _core.MODEL_VERSION
     assert initial.metadata["config"]["physics"]["cold_profile"] == profile
-    # Existing default checkpoints predate this option.
     physics = initial.metadata["restart_contract"]["physics"]
-    assert ("cold_profile" in physics) == (profile == "damped")
+    assert physics["cold_profile"] == profile
     changed = Forecast.from_config(
         file,
         physics=dict(cold_profile="damped" if profile == "ground" else "ground"),
@@ -245,7 +245,7 @@ def test_profile_stability_before_acquisition(tmp_path):
     file = tmp_path / "unstable.toml"
     file.write_text("[physics.deck]\nthickness_m=[0.0001,0.01,0.02,0.03]")
     with pytest.raises(ValueError, match="unstable"):
-        Forecast.from_config(file)
+        Forecast.from_config(file, execution=dict(ensemble="single"))
 
 
 def test_cli_error_redaction_and_remedy():

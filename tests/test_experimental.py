@@ -255,7 +255,7 @@ def test_prior_day_background(segment, ridge, tmp_path, request_ch1, model, cont
     with pytest.raises(ValueError, match="metadata"):
         run(prior.drop_attrs())
     with pytest.raises(ValueError, match="damped"):
-        run(physics=Physics())
+        run(physics=Physics(cold_profile="ground"))
     with pytest.raises(ValueError, match="prior_day"):
         run(None)
     with pytest.raises(ValueError, match="prior_day"):

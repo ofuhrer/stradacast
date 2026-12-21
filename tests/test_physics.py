@@ -130,7 +130,10 @@ def test_evaporation_on_dry_salted_road_and_first_wetting():
     # Even a trace left by an earlier cycle must participate in evaporation.
     initial[..., 4] = 1e-14
     trace, _ = solve(f, p, state=initial, cadence=10)
-    assert (trace.vapour_transfer.isel(time=0) == -1e-14).all()
+    # Partial liquid coverage limits the evaporating area as the trace dries.
+    first = trace.isel(time=0)
+    assert (first.vapour_transfer < 0).all() and (first.water > 0).all()
+    np.testing.assert_allclose(first.water - first.vapour_transfer, 1e-14, atol=1e-26)
 
 
 def test_snow_and_maintenance_restart():
@@ -196,7 +199,9 @@ def test_sparse_material_override(tmp_path, name):
     cfg = tmp_path / "case.toml"
     cfg.write_text(f'include=["base.toml"]\n[physics.{name}]\nroughness_m=0.004\n')
     profile = Config.load(
-        cfg, physics={"material": name, name: {"emissivity": 0.94}}
+        cfg,
+        execution={"ensemble": "single"},
+        physics={"material": name, name: {"emissivity": 0.94}},
     ).physics
     expected = getattr(Physics(), name).model_copy(
         update=dict(retention_mm=0.6, roughness_m=0.004, emissivity=0.94)

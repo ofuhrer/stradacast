@@ -1,5 +1,6 @@
 include = ["offline.toml"]
 [execution]
+ensemble = "single"
 scenarios = ["natural","representative","preventive_salting","winter_maintenance"]
 [[physics.actions]]
 time = 2026-01-01T00:30:00Z

@@ -22,7 +22,7 @@
                                 ↓
                        local downscaling
                                 ↓
-  cold start, spin-up  →  member × scenario simulation
+  cold start, spin-up  →  physical × weather simulation
   or restart                    ↓
                     state flags and diagnostics
                                 ↓
@@ -103,9 +103,11 @@ Normalize units and coordinates using labelled arrays outside the numerical loop
 |---|---|---|
 | Native forcing | cell, member, time, optional level | Grid identity and averaging bounds are explicit. |
 | Local atmosphere | sample, member, time | Share across maintenance scenarios. |
-| Road state | sample, member or shared prior, scenario, layer or store | Track temperature, water, ice, frost, snow, salt and solver memory. |
-| Member products | sample, time, scenario, member | Keep IDs stable across batches and exported variables. |
+| Road state | sample, scenario, physical × weather path, layer or store | Track temperature, water, ice, frost, snow, salt and solver memory. |
+| Member products | sample, physical (Balanced roads), member, time per scenario | Keep IDs stable across batches and exported variables. |
 | Summaries | sample, time, scenario, statistic or class | Derive from a complete member set before filtering member output. |
+
+The default `execution.ensemble = "balanced"` uses `ensemble.Balanced` with column-3 and representative traffic. The executor preserves each draw and meteorological member across cycle boundaries. It orders restart paths by physical draw first, then weather member. Statistics and joint events use all paths before output selection. The member product restores both coordinates. Native weather products have no physical axis. Explicit single mode runs each selected scenario with a fixed configuration.
 
 Different solver implementations declare their required forcing and state schema. Compare equivalent physics across languages. Use RoadSurf as a separate scientific comparator. Differences between physical models cannot measure the cost of an implementation language.
 

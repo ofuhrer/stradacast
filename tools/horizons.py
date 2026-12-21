@@ -9,7 +9,6 @@ import numpy as np
 
 from examples.synthetic import fixture_messages
 from stradacast import Forecast
-from stradacast.config import SCENARIOS
 from stradacast.grib import MODELS, Request
 
 
@@ -35,7 +34,7 @@ def check(root: Path, model: str):
             "block_times": 12,
             "interval_minutes": 60,
         },
-        execution={"scenarios": list(SCENARIOS), "hours": hours, "threads": 4},
+        execution={"hours": hours, "threads": 4},
     )
     fc = Forecast.from_config("examples/offline.toml", **kwargs)
     fc.prepare()
@@ -43,7 +42,7 @@ def check(root: Path, model: str):
     kwargs["execution"].update(control=True, threads=1)
     control = Forecast.from_config("examples/offline.toml", **kwargs).run(model, cycle)
     variables = 0
-    for group in (*SCENARIOS, "weather"):
+    for group in (*fc.config.execution.scenarios, "weather"):
         with (
             full.open(group + "/members") as ds,
             control.open(group + "/members") as ctr,
@@ -51,6 +50,7 @@ def check(root: Path, model: str):
             assert ds.sizes["time"] == hours and ds.sizes["member"] == members
             assert ds.sel(member=[0]).load().identical(ctr.load()), group
             if group != "weather":
+                assert ds.sizes["physical"] == 16
                 assert np.isfinite(ds.surface_temperature.values).all()
                 assert (ds.state.values > 0).all()
             variables += len(ds.data_vars)
@@ -60,7 +60,8 @@ def check(root: Path, model: str):
         hours=hours,
         members=members,
         messages=n,
-        scenarios=list(SCENARIOS),
+        scenarios=list(fc.config.execution.scenarios),
+        trajectories=full.metadata["road_trajectories"],
         identical_control_variables=variables,
     )
 

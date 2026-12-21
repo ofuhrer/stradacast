@@ -53,6 +53,7 @@ actions=[
  {{time={day}T16:00:00Z, plough_fraction=0.8}},
 ]
 [execution]
+ensemble="single"
 scenarios=["natural","representative","preventive_salting","winter_maintenance"]
 hours={duration if seed else horizon}
 {workers}

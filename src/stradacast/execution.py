@@ -22,6 +22,7 @@ import xarray as xr
 
 from .config import Config, utc
 from .downscaling import downscale
+from .ensemble import DESIGN, Balanced, member_axes
 from .exposure import network_manifest, prepare
 from .forcing import Inventory, Loader, inputs, normalized
 from .geography import grid_map
@@ -167,18 +168,24 @@ def _cycles(req: Request, config: Config) -> list[Request]:
 
 def _compatibility(cfg: Config, last: Cycle, network: str, model: Model) -> dict:
     physics = cfg.physics.model_dump(mode="json")
-    if cfg.physics.engine == "column-2":
-        physics.pop("engine")
-    # Preserve the exact restart contract of existing isothermal cold starts.
-    if cfg.physics.cold_profile == "ground":
-        physics.pop("cold_profile")
+    balanced = cfg.execution.ensemble == "balanced"
+    if balanced:
+        first = utc((cfg.execution.history or (last.request.cycle,))[0])
+        epoch = (
+            utc(cfg.execution.epoch)
+            if cfg.execution.epoch
+            else first.replace(month=1, day=1, hour=0)
+        )
+        if epoch > first:
+            raise ValueError("Forcing precedes the draw epoch")
+        physics.update(epoch=epoch.isoformat(), physical=list(DESIGN))
     return dict(
         version=1,
         network=network,
         model=last.request.model,
         grid=last.inventory["CLON", 0, 0].grid,
         mapping=hashlib.sha256(last.mapping.tobytes()).hexdigest(),
-        engine=model.version,
+        engine=Balanced.design if balanced else model.version,
         forcing_version=2,
         physics=physics,
         scenarios=list(cfg.execution.scenarios),
@@ -197,6 +204,20 @@ def _restart(cfg: Config, key: dict, start: datetime) -> np.ndarray | None:
     require_versions(meta, "state", "parameters", restart=True)
     file = source / "state.npy"
     contract = meta.get("restart_contract")
+    if (
+        cfg.execution.ensemble == "balanced"
+        and cfg.execution.epoch is None
+        and isinstance(contract, dict)
+        and isinstance(contract.get("physics"), dict)
+    ):
+        # Carry the original radiation stream across calendar years.
+        try:
+            epoch = utc(datetime.fromisoformat(contract["physics"]["epoch"]))
+        except (KeyError, ValueError, TypeError) as exc:
+            raise StorageError("Invalid restart epoch") from exc
+        if epoch > start or epoch.minute or epoch.second or epoch.microsecond:
+            raise StorageError("Invalid restart epoch")
+        key["physics"]["epoch"] = epoch.isoformat()
     if (
         not isinstance(contract, dict)
         or any(type(contract.get(k)) is not int for k in ("version", "forcing_version"))
@@ -352,6 +373,8 @@ def _groups(
     buffered: BufferedWriter | None = None,
 ) -> Generator[tuple[str, xr.Dataset]]:
     output = config.output
+    balanced = config.execution.ensemble == "balanced"
+    members = cycles[-1].request.members
     needed = road_fields(output)
     names = output.export_variables
     need_weather = (
@@ -365,9 +388,12 @@ def _groups(
     )
     met = None
 
-    def reduce_fields(data):
+    def reduce_fields(data, *, joint=False):
         mark = perf_counter()
-        result = select(data, output, supported)
+        options = output.model_copy(update={"members": None}) if joint else output
+        result = select(data, options, supported)
+        if joint and "members" in result:
+            result["members"] = member_axes(result["members"], members, output.members)
         times["selection_and_statistics"] += perf_counter() - mark
         return result
 
@@ -381,13 +407,19 @@ def _groups(
             road, supported, needed, _owned_native=type(model) is ColumnModel
         )
         times["road_products"] += perf_counter() - mark
-        products = reduce_fields(diagnosis)
+        products = reduce_fields(diagnosis, joint=balanced)
         if output.reductions:
             mark = perf_counter()
+            weather = met
+            if balanced and weather is not None:
+                # Align each road path with its own unperturbed meteorological member.
+                weather = weather.isel(
+                    member=np.tile(members, len(DESIGN))
+                ).assign_coords(member=road.member)
             fields = (
                 diagnosis
-                if met is None
-                else xr.merge((met, diagnosis), join="exact", compat="no_conflicts")
+                if weather is None
+                else xr.merge((weather, diagnosis), join="exact", compat="no_conflicts")
             )
             events = event_products(fields, output)
             times["selection_and_statistics"] += perf_counter() - mark
@@ -412,13 +444,17 @@ def _groups(
         forcing = downscale(native, points, cells)
         times["downscaling"] += perf_counter() - mark
         mark = perf_counter()
-        simulate = bind_scenarios(
-            model,
-            forcing,
-            points,
-            output.interval_minutes,
-            workers,
-            recycle_output=True,
+        simulate = (
+            None
+            if balanced
+            else bind_scenarios(
+                model,
+                forcing,
+                points,
+                output.interval_minutes,
+                workers,
+                recycle_output=True,
+            )
         )
         groups = scenario_groups(
             model, scenarios, states, c.request.cycle, c.request.hours
@@ -436,11 +472,23 @@ def _groups(
                 times["serialization"] += perf_counter() - mark
             previous_maintenance = maintenance
             mark = perf_counter()
-            road, end_state = simulate(scenarios[j], states[j])
+            if simulate is None:
+                assert config.execution.epoch is not None
+                driver = Balanced(
+                    config.execution.epoch, first_row=start, threads=workers
+                )
+                road, end_state = driver._batch(
+                    native, points, cells, states[j], output.interval_minutes
+                )
+            else:
+                road, end_state = simulate(scenarios[j], states[j])
             for index in group:
                 states[index] = end_state
             if not np.array_equal(
-                road.member.values, c.request.members
+                road.member.values,
+                np.arange(len(DESIGN) * len(members))
+                if balanced
+                else c.request.members,
             ) or not np.array_equal(road["sample"].values, points.sample_id):
                 raise ValueError("Model changed sample or native member identity")
             times["simulation"] += perf_counter() - mark
@@ -488,6 +536,7 @@ def _disk_plan(
         count
         * len(cfg.execution.scenarios)
         * len(cycles[-1].request.members)
+        * (len(DESIGN) if cfg.execution.ensemble == "balanced" else 1)
         * len(STATE)
         * 8
     )
@@ -518,6 +567,8 @@ class Forecast:
         self, config: Config, loader: Loader | None = None, model: Model | None = None
     ):
         validate_output(config.output)
+        if model is not None and config.execution.ensemble == "balanced":
+            raise ValueError("Custom models require execution.ensemble='single'")
         if model is None:
             physical = config.physics
             parameters(
@@ -695,6 +746,12 @@ class Forecast:
         identifier = new_id()
         LOG.info("validating model=%s cycle=%s", r.model, r.cycle.isoformat())
         with self._validated(r) as (points, cycles, key, restart):
+            balanced = cfg.execution.ensemble == "balanced"
+            if balanced:
+                execution = cfg.execution.model_copy(
+                    update={"epoch": datetime.fromisoformat(key["physics"]["epoch"])}
+                )
+                cfg = cfg.model_copy(update={"execution": execution})
             assets = sorted(
                 {
                     message.path
@@ -737,7 +794,7 @@ class Forecast:
             shape = (
                 len(points),
                 len(cfg.execution.scenarios),
-                len(r.members),
+                len(r.members) * (len(DESIGN) if balanced else 1),
                 len(STATE),
             )
             root.mkdir(parents=True, exist_ok=True)
@@ -893,7 +950,9 @@ class Forecast:
                             if isinstance(restart, np.memmap) and restart.filename
                             else None,
                         ),
-                        raw_ensemble_policy="equal weights, control included once, no calibration"
+                        raw_ensemble_policy="equal physical × weather weights, no calibration"
+                        if balanced
+                        else "equal weights, control included once, no calibration"
                         if not r.control
                         else None,
                         issue_time_status="unknown",
@@ -904,7 +963,14 @@ class Forecast:
                             bits="consult quality/supported",
                         ),
                         first_hour="hold +1 h instantaneous fields, retain original interval fields",
-                        mode="deterministic" if r.control else "raw_ensemble",
+                        mode="balanced"
+                        if balanced
+                        else "deterministic"
+                        if r.control
+                        else "raw_ensemble",
+                        physical_draws=list(DESIGN) if balanced else [],
+                        road_trajectories=len(r.members)
+                        * (len(DESIGN) if balanced else 1),
                         expected_members=list(r.members),
                         exported_members=[]
                         if cfg.output.products == "summaries"

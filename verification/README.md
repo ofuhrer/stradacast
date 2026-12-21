@@ -13,6 +13,8 @@ Open .work/demo/index.html locally. The scorecard contains synthetic temperature
 
 ## Export a fixed retrospective experiment
 
+The legacy replay CLI below assumes one road trajectory per native weather member. Set `execution.ensemble = "single"` and include the requested scenario explicitly. For the default Balanced product, use the [paired evaluation API](../docs/guide/science.md) with one row per matched site and valid time. Flatten only the physical and weather axes within that row. Never treat the 16 physical draws as separate observations.
+
 1. For each initial time, freeze raw inputs, grid constants, configuration, network version, treatment schedule, solver revision and any initialization history. Use the directory loader for replays. Include pavement_temperature and ground_temperature for every native member. Store immutable run directories. Capture historical publication times separately where available.
 2. Create a reviewed private Parquet register with non-null site, lineage, sample_id and network_version strings and a reviewed boolean. Review carriageway, structure, sensor depth, maintenance history, quality controls and usage rights for each installation. Distance alone cannot establish a match. All rows require `reviewed=true`. Include `validation_authorized` to record authorization explicitly. If present it must be true for every row.
    - Use a single undated row per site, lineage and sample only when the mapping is verified for the entire study.

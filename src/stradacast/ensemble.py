@@ -427,3 +427,58 @@ class Balanced(_Driver):
             history,
         )
         return _column(traffic, pavement), local, weather
+
+    def _batch(self, native, points, cells, state, minutes):
+        """Continue one state per physical × weather path, including across spin-up."""
+        start = _hour(datetime.fromisoformat(native.attrs["cycle"]))
+        members = native.sizes["member"]
+        count = len(self.draws) * members
+        if state is not None and (
+            state.shape != (len(points), count, len(STATE))
+            or np.any(state[..., 8] != 0)
+        ):
+            raise ValueError("Invalid untreated Balanced state")
+        paths = []
+        final = np.empty((len(points), count, len(STATE)))
+        for i, label in enumerate(self.draws):
+            model, local, weather = self._prepare(
+                native, points, cells, start, label, False
+            )
+            region = slice(i * members, (i + 1) * members)
+            initial = None if state is None else state[:, region]
+            road, end = model.simulate(
+                weather, local, self.scenario, initial, minutes, self.threads
+            )
+            final[:, region] = end
+            paths.append(road)
+        # Keep the sample-only retention capacity. All draws use the same retention law.
+        result = xr.concat(
+            paths, dim="member", data_vars="minimal", join="exact", compat="equals"
+        ).assign_coords(member=np.arange(count))
+        result.attrs.update(
+            model_version=self.design, epoch=_hour(self.epoch).isoformat()
+        )
+        return result, final
+
+
+def member_axes(
+    data: xr.Dataset, members: range, selected: tuple[int, ...] | None
+) -> xr.Dataset:
+    """Restore the physical and native member coordinates after joint reductions."""
+    labels = np.array(list(DESIGN), dtype=np.dtypes.StringDType())
+    result = xr.Dataset(
+        coords={
+            "sample": data["sample"],
+            "physical": labels,
+            "member": list(members),
+            "time": data.time,
+        },
+        attrs=data.attrs,
+    )
+    for name, variable in data.data_vars.items():
+        result[name] = (
+            ("sample", "physical", "member", "time"),
+            variable.values.reshape(len(data["sample"]), len(labels), len(members), -1),
+            variable.attrs,
+        )
+    return result.sel(member=list(selected)) if selected else result

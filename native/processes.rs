@@ -54,9 +54,6 @@ pub(crate) trait Processes {
     }
 
     /// Turbulent heat transfer coefficient (W/m²/K).
-    fn exchange(air: f64, skin: f64, p: f64, wind: f64, rough: f64) -> f64 {
-        Self::exchange_lengths(air, skin, p, wind, rough, rough)
-    }
     fn exchange_lengths(air: f64, skin: f64, p: f64, wind: f64, rough: f64, heat: f64) -> f64 {
         let speed = wind.max(0.5);
         let ri = 19.62 * (air - skin) / ((air + 273.15) * speed * speed);
@@ -167,7 +164,7 @@ pub(crate) trait Processes {
 
 pub(crate) struct Reference;
 impl Processes for Reference {
-    const VERSION: &'static str = "column-2";
+    const VERSION: &'static str = "column-3";
 
     fn phase_hint(t: f64, c: f64, water: f64, salt: f64) -> Option<f64> {
         // For final liquid y = water + change solve a*y² - b*y - d = 0.

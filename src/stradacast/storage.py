@@ -34,8 +34,8 @@ VERSIONS = {
     "state": 1,
     "configuration": 1,
     "classification": 1,
-    "parameters": 2,
-    "schema": 1,
+    "parameters": 3,
+    "schema": 2,
 }
 
 
@@ -47,7 +47,9 @@ def require_versions(data: dict, *keys: str, restart: bool = False) -> None:
     versions = data.get("versions")
     for key in keys:
         value = versions.get(key) if isinstance(versions, dict) else None
-        if type(value) is int and value == VERSIONS[key]:
+        if type(value) is int and (
+            value == VERSIONS[key] or (key == "schema" and value == 1)
+        ):
             continue
         found = str(value) if type(value) is int else "missing or invalid"
         action = (

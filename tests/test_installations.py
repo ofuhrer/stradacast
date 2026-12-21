@@ -98,7 +98,7 @@ def test_replay_is_valid_at_each_instant_and_follows_the_road(tmp_path, monkeypa
                     for name, h in [("low", 480), ("high", 610)]
                 ],
             ),
-            execution=dict(hours=4, scenarios=["natural"]),
+            execution=dict(hours=4, ensemble="single", scenarios=["natural"]),
             output=dict(path=tmp_path / "runs", profile="full", interval_minutes=15),
         )
     )

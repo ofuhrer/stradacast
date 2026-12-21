@@ -18,10 +18,10 @@ from stradacast import Result, __version__
 
 result = Result.latest(Path("data/offline-runs"))
 assert result.verify()["package_version"] == __version__
-with result.open("natural/members") as members, result.open("natural/summaries") as summary:
+with result.open("representative/members") as members, result.open("representative/summaries") as summary:
     t = members.surface_temperature.load()
-    assert t.shape == (1, 11, 8) and np.isfinite(t.values).all()
-    np.testing.assert_allclose(t.mean("member"), summary.surface_temperature_mean, atol=1e-5)
+    assert t.shape == (1, 16, 11, 8) and np.isfinite(t.values).all()
+    np.testing.assert_allclose(t.mean(("physical", "member")), summary.surface_temperature_mean, atol=1e-5)
     print("Installed CH1 forecast OK", result.metadata["package_version"])
 PY
 "$bin/stradacast" inspect --config offline.toml --verify >/dev/null
@@ -48,7 +48,7 @@ control = Forecast.from_config(
 assert control.verify()["expected_members"] == [0]
 assert Result.latest(root).path == control.path
 assert pinned.verify()["expected_members"] == list(range(11))
-with full.open("natural/members") as members, control.open("natural/members") as single:
+with full.open("representative/members") as members, control.open("representative/members") as single:
     for name in members.data_vars:
         if "member" in members[name].dims:
             np.testing.assert_array_equal(members[name].sel(member=0), single[name].sel(member=0))

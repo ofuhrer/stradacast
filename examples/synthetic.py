@@ -9,7 +9,16 @@ import numpy as np
 from stradacast.grib import FIELDS, GRID, GUST, MEANS, MODELS, SUMS, Request
 
 
-def encode(field, lead, member, model="ch1", grid="a" * 32, hour=0, overrides=None):
+def encode(
+    field,
+    lead,
+    member,
+    model="ch1",
+    grid="a" * 32,
+    hour=0,
+    overrides=None,
+    date=20260101,
+):
     code = next(k for k, v in FIELDS.items() if v == field)
     g = ec.codes_grib_new_from_samples("GRIB2")
     try:
@@ -20,7 +29,7 @@ def encode(field, lead, member, model="ch1", grid="a" * 32, hour=0, overrides=No
             uuidOfHGrid=grid,
             productDefinitionTemplateNumber=1,
             perturbationNumber=member,
-            dataDate=20260101,
+            dataDate=date,
             dataTime=hour * 100,
             stepType="avg"
             if field in MEANS
@@ -90,6 +99,7 @@ def fixture_messages(r, overrides=None):
                     m,
                     r.model,
                     hour=r.cycle.hour,
+                    date=int(r.cycle.strftime("%Y%m%d")),
                     overrides=overrides(m) if overrides else None,
                 ),
             )

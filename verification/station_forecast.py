@@ -58,6 +58,7 @@ def forecast(
             execution=dict(
                 hours=hours,
                 threads=threads,
+                ensemble="single",
                 scenarios=["natural"],
                 initialization="cold",
             ),

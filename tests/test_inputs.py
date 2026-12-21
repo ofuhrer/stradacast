@@ -95,7 +95,7 @@ def test_config(tmp_path):
     with pytest.raises(ValueError, match="time zone"):
         cfg.plan("ch1", datetime(2026, 1, 1))
     with pytest.raises(ValueError, match="deterministic"):
-        Config.load(f, output={"products": "both"})
+        Config.load(f, execution={"ensemble": "single"}, output={"products": "both"})
     with pytest.raises(ValueError):
         Config.load(f, weather={"typo": True})
     base.write_text('include=["main.toml"]')

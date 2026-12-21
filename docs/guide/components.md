@@ -19,7 +19,7 @@ print(plan["samples"], plan["disk"]["checkpoint_bytes"])
 result = job.run("ch1", cycle)
 assert result.metadata["network_version"] == network.name
 sites = gp.read_parquet(network / "samples.parquet")
-with result.open("natural/members") as data:
+with result.open("representative/members") as data:
     series = data.surface_temperature.isel(sample=0).load()
     print(sites.iloc[0].sample_id, series.sizes)
 ```
@@ -28,16 +28,14 @@ Use `Forecast.from_config` for TOML composition. For a Python-only deployment co
 
 ## Working with individual stages
 
-The following continuation runs the first sample batch from a cold start. The example retains native member IDs through classification and computes reductions before dropping members. A custom client must apply the support mask when using raw solver variables. Use Forecast.run for spin-up, checkpoint compatibility, automatic batching and atomic publication.
+The following continuation runs the first sample batch from a cold start. This explicit driver reproduces the default ensemble for the supported tutorial point. A custom client must apply the support mask when using raw solver variables. Use Forecast.run for spin-up, checkpoint compatibility, automatic batching and atomic publication.
 
 ```python
 import numpy as np
 
-from stradacast.downscaling import downscale
+from stradacast import Balanced
 from stradacast.forcing import inputs, normalized
 from stradacast.geography import grid_map
-from stradacast.physics import ColumnModel
-from stradacast.products import classify, select
 
 cfg = job.config
 request = cfg.plan("ch1", cycle)
@@ -45,24 +43,19 @@ points = sites.iloc[:256].reset_index(drop=True)
 with inputs(request, cfg.weather) as inventory:
     cells = grid_map(points, inventory, cfg.cache)
     native = normalized(request, inventory, np.unique(cells))
-forcing = downscale(native, points, cells)
-column = ColumnModel(cfg.physics)
-road, state = column.simulate(
-    forcing, points, "natural", None, cfg.output.interval_minutes, 1
-)
-supported = points.supported.to_numpy()
-products = select(classify(road, supported), cfg.output, supported)
+driver = Balanced(epoch=cycle)
+road = driver.forecast(native, points, cells, minutes=cfg.output.interval_minutes)
 np.testing.assert_array_equal(
-    products["members"].surface_temperature[0].values.astype("f4"), series.values
+    road.surface_temperature[0].values.astype("f4"), series.values
 )
 ```
 
-Inventory keys identify field, lead and native member. Grid metadata is shared. Keep all reads inside the input context when using temporary caching. A native dataset uses cell, member and hour. A localized dataset uses sample, member and hour with additional five-minute exposure slots. The model returns sample, member and time in that order plus a separate double precision continuation array. The final state uses the field order in `stradacast.physics.STATE`. In-memory solver mass uses kg/m². Classification converts exported salt quantities to g/m², computes conditions and masks unsupported sites. Never initialize a new run from rounded member output.
+Inventory keys identify field, lead and native member. Grid metadata is shared. Keep all reads inside the input context when using temporary caching. A native dataset uses cell, member and hour. A localized dataset uses sample, member and hour with additional five-minute exposure slots. Balanced returns sample, physical, member and time. The lower-level ColumnModel returns sample, member and time plus a separate double precision continuation array. The final state uses the field order in `stradacast.physics.STATE`. In-memory solver mass uses kg/m². Classification converts exported salt quantities to g/m², computes conditions and masks unsupported sites. Never initialize a new run from rounded member output.
 
 ## Extension boundaries
 
 - Pass `loader=` to Forecast with an implementation of Loader. Return a validated GRIB inventory for the entire request. The built-in plugins share `stradacast.grib.index`. Keep file locations valid until all native fields have been decoded.
-- Pass `model=` with an implementation of Model. Maintain the ordered sample and member coordinates, state shape, required variables, units and time support. Change the model version when equations change. The current orchestrator accepts interchangeable kernels that share the column state contract.
+- Set `execution.ensemble = "single"` and pass `model=` with an implementation of Model. Maintain the ordered sample and member coordinates, state shape, required variables, units and time support. Change the model version when equations change. The current orchestrator accepts interchangeable kernels that share the column state contract.
 - At the component level, MemberPolicy defines distribution metadata, event fractions and continuous statistics. It operates on the complete native member dimension before export selection. The built-in workflow always uses EqualMembers. No learned weights or fitted calibration are loaded.
 
 ## Interface reference

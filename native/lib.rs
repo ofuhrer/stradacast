@@ -4,7 +4,6 @@ mod depletion;
 mod melt;
 mod processes;
 mod snowcontact;
-mod winter;
 use column::{MATERIAL, MET, OUTPUT, Run, STATE};
 use numpy::{
     PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3, PyReadwriteArray2, PyReadwriteArray3,
@@ -15,7 +14,7 @@ use pyo3::{exceptions::PyValueError, prelude::*};
 use rayon::prelude::*;
 
 #[pyfunction]
-#[pyo3(signature = (state, forcing, sun, materials, actions, output, dt, stride, threads, reuse=None, winter=false))]
+#[pyo3(signature = (state, forcing, sun, materials, actions, output, dt, stride, threads, reuse=None))]
 #[allow(clippy::too_many_arguments)]
 fn advance_fields(
     py: Python<'_>,
@@ -29,9 +28,7 @@ fn advance_fields(
     stride: usize,
     threads: usize,
     reuse: Option<PyReadonlyArray1<'_, bool>>,
-    winter: bool,
 ) -> PyResult<bool> {
-    let fields = if winter { winter::OUTPUT } else { OUTPUT };
     let n = state.shape()[0];
     let hours = forcing.shape()[1].saturating_sub(1);
     let count = actions.shape()[0];
@@ -40,7 +37,6 @@ fn advance_fields(
     let samples = materials.shape()[0];
     if n == 0
         || samples == 0
-        || (winter && reuse.is_some())
         || !n.is_multiple_of(samples)
         || dt == 0
         || 300 % dt != 0
@@ -54,7 +50,7 @@ fn advance_fields(
         || sun.shape() != [samples, hours * 12]
         || actions.shape() != [count, 2]
         || materials.shape() != [samples, MATERIAL]
-        || output.shape() != [n, fields, count / stride]
+        || output.shape() != [n, OUTPUT, count / stride]
         || !state.is_c_contiguous()
         || !forcing.is_c_contiguous()
         || !sun.is_c_contiguous()
@@ -81,11 +77,6 @@ fn advance_fields(
         stride,
         schedule: actions.as_slice()?,
     };
-    if winter
-        && (run.schedule.iter().any(|x| *x != 0.) || x.chunks_exact(STATE).any(|s| s[8] != 0.))
-    {
-        return Err(PyValueError::new_err("column-3 requires untreated roads"));
-    }
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(threads)
         .build()
@@ -94,7 +85,7 @@ fn advance_fields(
         pool.install(|| {
             x.par_chunks_exact_mut(STATE)
                 .zip(weather.par_chunks_exact((hours + 1) * MET))
-                .zip(result.par_chunks_exact_mut(count / stride * fields))
+                .zip(result.par_chunks_exact_mut(count / stride * OUTPUT))
                 .enumerate()
                 .all(|(index, ((state, met), out))| {
                     // The executor has verified the previous trajectory is
@@ -109,13 +100,7 @@ fn advance_fields(
                     let sample = index / members;
                     let sun_at = sample * hours * 12;
                     let material_at = sample * MATERIAL;
-                    let advance = if winter {
-                        Run::advance_winter::<Active>
-                    } else {
-                        Run::advance::<Active>
-                    };
-                    advance(
-                        &run,
+                    run.advance::<Active>(
                         state,
                         met,
                         &beam[sun_at..sun_at + hours * 12],

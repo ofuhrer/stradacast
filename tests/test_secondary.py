@@ -21,6 +21,7 @@ def test_secondary_replay(tmp_path, monkeypatch):
     plan = Path(__file__).resolve().parents[1] / "examples" / "offline.toml"
     fc = Forecast.from_config(
         plan,
+        execution=dict(ensemble="single", scenarios=["natural"]),
         cache=tmp_path / "cache",
         geography={"network": tmp_path / "roads"},
         weather={"path": tmp_path / "raw"},

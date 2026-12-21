@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0 · Unreleased
+
+- Balanced v1 is the default in Forecast and the CLI. The representative road product crosses all 16 physical draws with each requested weather member. The road profile includes pavement temperature.
+- Remove the column-2 implementation and selector. Rebuild the extension and start a fresh checkpoint lineage. Existing schema 1 arrays remain readable.
+- Schema 2 road members have a physical axis in Balanced mode. Road statistics and events use all physical and weather paths before member selection. Counts are unsigned 16-bit integers. Weather groups retain their native member axis.
+- Set `execution.ensemble = "single"` to run one column-3 configuration, use a custom model or specify scenarios and treatments. Cold starts default to the damped profile. Maintenance is experimental. Fresh snowfall exchanges heat with warm pavement before the brine equilibrium calculation.
+- See [migration](docs/guide/release.md) and [model details](docs/guide/science.md). Existing national runtime and storage measurements do not cover Balanced.
+
+
 ## 1.1.0 · Scientific consolidation
 
 - Select column-3 for untreated roads. Keep the 1.0 engine and restart contract by default.

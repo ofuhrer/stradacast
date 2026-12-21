@@ -44,7 +44,13 @@ DIAGNOSTICS = (
     "water_error",
     "salt_error",
 )
-OUTPUT = (*STATE, *DIAGNOSTICS, "process", "freezing_temperature", "snow_density")
+PRODUCT_FIELDS = (
+    *STATE,
+    *DIAGNOSTICS,
+    "process",
+    "freezing_temperature",
+    "snow_density",
+)
 MET = (
     "air_temperature",
     "specific_humidity",
@@ -58,8 +64,8 @@ MET = (
     "wet_bulb",
 )
 DIMS = ("sample", "member", "time")
-WINTER_OUTPUT = (
-    *OUTPUT,
+OUTPUT = (
+    *PRODUCT_FIELDS,
     "solid_export",
     "snow_to_ice",
     "traffic_bare",
@@ -177,7 +183,6 @@ class ColumnModel:
         ):
             raise ValueError("Invalid traffic or time step")
         self.traffic_scale = traffic_scale
-        self.version = physics.engine
         self.cfg = physics
 
     def initial_state(self, forcing: xr.Dataset, points: gp.GeoDataFrame) -> np.ndarray:
@@ -358,10 +363,6 @@ class _ColumnBatch:
             or np.any(state[..., 4:10] < 0)
         ):
             raise ValueError("Invalid initial road state")
-        winter = cfg.engine == "column-3"
-        if winter and (scenario in MAINTENANCE or cfg.actions):
-            raise ValueError("column-3 requires untreated roads")
-        fields = WINTER_OUTPUT if winter else OUTPUT
         actions = schedule(cfg, scenario, self.start, h - 1)
         materials = self.materials.copy()
         if _traffic(scenario):
@@ -389,7 +390,7 @@ class _ColumnBatch:
                 )
         else:
             self.prior = None
-            results = np.empty((n * m, len(fields), kt))
+            results = np.empty((n * m, len(OUTPUT), kt))
         valid = _core.advance_fields(
             state.reshape(n * m, -1),
             self.met,
@@ -401,7 +402,6 @@ class _ColumnBatch:
             stride,
             self.threads,
             reuse,
-            **({"winter": True} if winter else {}),
         )
         if not valid:
             raise SimulationError(
@@ -409,9 +409,9 @@ class _ColumnBatch:
             )
         if self.recycle_output and maintenance:
             self.prior = initial, actions, results
-        raw = results.reshape(n, m, len(fields), kt)
+        raw = results.reshape(n, m, len(OUTPUT), kt)
         ds = xr.Dataset(
-            {k: (DIMS, raw[:, :, j, :]) for j, k in enumerate(fields)},
+            {k: (DIMS, raw[:, :, j, :]) for j, k in enumerate(OUTPUT)},
             coords={
                 "sample": forcing["sample"],
                 "member": forcing.member,
