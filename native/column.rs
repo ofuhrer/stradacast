@@ -34,6 +34,7 @@ pub struct Run<'a> {
     pub dt: usize,
     pub stride: usize,
     pub schedule: &'a [f64],
+    pub untreated: bool,
 }
 
 impl Run<'_> {
@@ -45,6 +46,25 @@ impl Run<'_> {
         mat: &[f64],
         out: &mut [f64],
     ) -> bool {
+        // The standard solver always has minute steps and no maintenance.
+        // Select once per trajectory so the compiler can fold the clock and
+        // remove brine bisection for untreated runs. Keep one integrator.
+        if self.dt == 60 && state[8].to_bits() == 0 && self.untreated {
+            self.integrate::<P, true>(state, met, sun, mat, out)
+        } else {
+            self.integrate::<P, false>(state, met, sun, mat, out)
+        }
+    }
+
+    fn integrate<P: Processes, const STANDARD: bool>(
+        &self,
+        state: &mut [f64],
+        met: &[f64],
+        sun: &[f64],
+        mat: &[f64],
+        out: &mut [f64],
+    ) -> bool {
+        let nominal = if STANDARD { 60 } else { self.dt };
         let times = out.len() / OUTPUT;
         let [
             mut t,
@@ -76,26 +96,34 @@ impl Run<'_> {
         ] = <[f64; MATERIAL]>::try_from(mat).unwrap();
         let mut acc = [0.0_f64; OUTPUT];
         let bulk = P::neutral_bulk(rough, 0.001);
-        let full_drain = P::drainage_fraction(self.dt as f64);
+        let full_drain = P::drainage_fraction(nominal as f64);
         let fine_drain = P::drainage_fraction(5.);
         let mut elapsed = 0;
-        while elapsed < self.schedule.len() / 2 * self.dt {
-            let k = elapsed / self.dt;
+        while elapsed < self.schedule.len() / 2 * nominal {
+            let k = elapsed / nominal;
             let j = (elapsed / 3600) * MET;
             let next = &met[j + MET..j + 2 * MET];
-            let offset = elapsed % self.dt;
-            let left = self.dt - offset;
+            let offset = elapsed % nominal;
+            let left = nominal - offset;
             let refine = snow > 0. || next[5] > 0.;
             let seconds = if refine { left.min(5) } else { left };
             let dt = seconds as f64;
             let per_hour = 3600. / dt;
             // Actions are instantaneous at the start of each nominal step.
-            let act = if offset == 0 {
+            let act = if !STANDARD && offset == 0 {
                 &self.schedule[2 * k..2 * k + 2]
             } else {
                 &[0., 0.][..]
             };
-            let alpha = if !elapsed.is_multiple_of(seconds) || !3600usize.is_multiple_of(seconds) {
+            let alpha = if STANDARD && (seconds == 60 || seconds == 5) {
+                // Aligned minute steps or five-second snow substeps.
+                let hour = elapsed % 3600;
+                if seconds == 60 {
+                    ((hour / 60) as f64 + 0.5) / 60.
+                } else {
+                    ((hour / 5) as f64 + 0.5) / 720.
+                }
+            } else if !elapsed.is_multiple_of(seconds) || !3600usize.is_multiple_of(seconds) {
                 ((elapsed % 3600) as f64 + 0.5 * dt) / 3600.
             } else {
                 let count = 3600 / seconds;
@@ -105,7 +133,7 @@ impl Run<'_> {
             let at = |idx: usize| met[j + idx] * (1. - alpha) + next[idx] * alpha;
             let (air, q, p, wind) = (at(0), at(1), at(2), at(3));
             let (rain, solid) = (next[4] / per_hour, next[5] / per_hour);
-            let sw = next[6] * sun[k * self.dt / 300] + next[7];
+            let sw = next[6] * sun[k * nominal / 300] + next[7];
             let lw = next[8];
             let wet_bulb = at(9);
             let vehicles = traffic * next[10];
@@ -238,7 +266,8 @@ impl Run<'_> {
             b += dt * gain[2] / cb;
             d += dt * gain[3] / cd;
             t += (dt * gain[0] - surface_melt * FREEZE) / ct;
-            let (phase, equilibrium) = P::adjust(t, ct, w, i + f + snow, salt);
+            let (phase, equilibrium) =
+                P::adjust(t, ct, w, i + f + snow, if STANDARD { 0. } else { salt });
             if phase < 0. {
                 w += phase;
                 i -= phase;
@@ -258,7 +287,7 @@ impl Run<'_> {
             }
             t = equilibrium;
             let before = w;
-            let drain = if seconds == self.dt {
+            let drain = if seconds == nominal {
                 full_drain
             } else if seconds == 5 {
                 fine_drain
@@ -278,10 +307,10 @@ impl Run<'_> {
             }
             acc[32] += export;
             acc[33] += packed;
-            let weight = if seconds == self.dt {
+            let weight = if seconds == nominal {
                 1. / self.stride as f64
             } else {
-                dt / (self.stride * self.dt) as f64
+                dt / (self.stride * nominal) as f64
             };
             acc[34] += weight * heat.bare;
             acc[35] += weight * heat.snow;
@@ -292,7 +321,11 @@ impl Run<'_> {
             // They have already been applied before the flux integration.
             let flux = flux + prepaid;
             let net_melt = phase + surface_melt + arrival;
-            let salt_loss = P::salt_loss(salt, before, runoff + spray);
+            let salt_loss = if STANDARD {
+                0.
+            } else {
+                P::salt_loss(salt, before, runoff + spray)
+            };
             salt -= salt_loss;
             let mass_error = (w + i + f + snow - initial_water - rain - solid - vapour
                 + ploughed
@@ -336,7 +369,7 @@ impl Run<'_> {
                 | (u8::from((phase < -1e-10 || arrival < -1e-10) && rain > 1e-9) << 2)
                 | (u8::from(solid > 1e-9) << 3);
             acc[29] = ((acc[29] as u8) | flags) as f64;
-            if elapsed.is_multiple_of(self.dt * self.stride) {
+            if elapsed.is_multiple_of(nominal * self.stride) {
                 acc[..STATE].copy_from_slice(&[t, a, b, d, w, i, f, snow, salt, age, skin]);
                 acc[30] = P::freezing(w, salt);
                 acc[31] = density;

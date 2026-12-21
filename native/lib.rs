@@ -76,6 +76,7 @@ fn advance_fields(
         dt,
         stride,
         schedule: actions.as_slice()?,
+        untreated: actions.as_slice()?.iter().all(|x| x.to_bits() == 0),
     };
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(threads)
