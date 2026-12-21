@@ -98,6 +98,10 @@ impl Run<'_> {
         let bulk = P::neutral_bulk(rough, 0.001);
         let full_drain = P::drainage_fraction(nominal as f64);
         let fine_drain = P::drainage_fraction(5.);
+        let full_weight = 1. / self.stride as f64;
+        let fine_weight = 5. / (nominal * self.stride) as f64;
+        let interval = nominal * self.stride;
+        let mut next_output = interval;
         let mut elapsed = 0;
         while elapsed < self.schedule.len() / 2 * nominal {
             let k = elapsed / nominal;
@@ -167,7 +171,7 @@ impl Run<'_> {
             }
             snow += solid - arrival.max(0.);
             age = if snow > 0. { age + dt } else { 0. };
-            let SnowProperties { alb, density, .. } = P::snow_properties(snow, age, albedo);
+            let SnowProperties { alb, density } = P::snow_properties(snow, age, albedo);
             let previous_skin = skin;
             let h = P::exchange(air, skin, p, wind, bulk);
             let raw = P::vapour(h, q, skin, p, dt);
@@ -233,7 +237,7 @@ impl Run<'_> {
                 // Recompute after sublimation. Hold the local atmospheric
                 // linearization and resistance fixed for this melt interval.
                 let footprint = crate::melt::Footprint::new(snow, density, retain, true);
-                let local_r = P::snow_properties(snow, age, albedo).resistance / footprint.area;
+                let local_r = P::snow_resistance(snow, density) / footprint.area;
                 let air_flux = radiation + h * (air - skin) + latent + precip;
                 let at_zero = air_flux + slope * skin + potential - 0.5 * contact;
                 let candidate = (t + local_r * at_zero) / (1. + local_r * slope);
@@ -308,7 +312,9 @@ impl Run<'_> {
             acc[32] += export;
             acc[33] += packed;
             let weight = if seconds == nominal {
-                1. / self.stride as f64
+                full_weight
+            } else if seconds == 5 {
+                fine_weight
             } else {
                 dt / (self.stride * nominal) as f64
             };
@@ -369,7 +375,8 @@ impl Run<'_> {
                 | (u8::from((phase < -1e-10 || arrival < -1e-10) && rain > 1e-9) << 2)
                 | (u8::from(solid > 1e-9) << 3);
             acc[29] = ((acc[29] as u8) | flags) as f64;
-            if elapsed.is_multiple_of(nominal * self.stride) {
+            if elapsed == next_output {
+                next_output += interval;
                 acc[..STATE].copy_from_slice(&[t, a, b, d, w, i, f, snow, salt, age, skin]);
                 acc[30] = P::freezing(w, salt);
                 acc[31] = density;

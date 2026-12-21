@@ -24,7 +24,6 @@ fn bisect((mut lo, mut hi): (f64, f64), steps: usize, below: impl Fn(f64) -> boo
 pub(crate) struct SnowProperties {
     pub alb: f64,
     pub density: f64,
-    pub resistance: f64,
 }
 
 /// Override individual laws in a research build. The model identifier is
@@ -32,32 +31,32 @@ pub(crate) struct SnowProperties {
 pub(crate) trait Processes {
     const VERSION: &'static str;
 
-    /// Snow water equivalent and age (s) to albedo, kg/m³ and m² K/W.
+    /// Snow water equivalent and age (s) to albedo and density (kg/m³).
     fn snow_properties(snow: f64, age: f64, albedo: f64) -> SnowProperties {
         if snow == 0. && age == 0. {
             return SnowProperties {
                 alb: albedo,
                 density: 100.,
-                resistance: 0.,
             };
         }
         let coverage = (snow / 2.).min(1.);
-        let alb = albedo + coverage * (0.55 + 0.25 * (-age / 172800.).exp() - albedo);
-        let density = 100. + 250. * (1. - (-age / 172800.).exp());
-        let resistance = snow / density / (0.08 + 0.0004 * density);
-
-        SnowProperties {
-            alb,
-            density,
-            resistance,
-        }
+        let freshness = (-age / 172800.).exp();
+        let alb = albedo + coverage * (0.55 + 0.25 * freshness - albedo);
+        let density = 100. + 250. * (1. - freshness);
+        SnowProperties { alb, density }
     }
 
-    /// Turbulent heat transfer coefficient (W/m²/K).
+    /// Age is unchanged by sublimation. Only the mass must be updated.
+    fn snow_resistance(snow: f64, density: f64) -> f64 {
+        snow / density / (0.08 + 0.0004 * density)
+    }
+
+    /// Neutral bulk coefficient for fixed roughness lengths.
     fn neutral_bulk(rough: f64, heat: f64) -> f64 {
         0.16 / ((10. / rough).ln() * (2. / heat).ln())
     }
 
+    /// Turbulent heat transfer coefficient (W/m²/K).
     fn exchange(air: f64, skin: f64, p: f64, wind: f64, bulk: f64) -> f64 {
         let speed = wind.max(0.5);
         let ri = 19.62 * (air - skin) / ((air + 273.15) * speed * speed);
@@ -237,7 +236,10 @@ mod tests {
         let old = Reference::snow_properties(2., 172800., 0.15);
         assert_eq!(fresh.alb, 0.8);
         assert!(
-            old.alb < fresh.alb && old.density > fresh.density && old.resistance < fresh.resistance
+            old.alb < fresh.alb
+                && old.density > fresh.density
+                && Reference::snow_resistance(2., old.density)
+                    < Reference::snow_resistance(2., fresh.density)
         );
         assert_eq!(Reference::freezing(0., 0.01), -21.1);
         let (change, final_temp) = Reference::adjust(-2., 50000., 1., 0., 0.01);
