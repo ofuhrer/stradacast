@@ -1,13 +1,13 @@
 # Development and verification
 
-Use the pinned lockfiles. The Python orchestrator assembles labelled batches and the PyO3 extension advances independent road columns using Rayon. The loader interface supplies a validated inventory for one model and reference time. Implement a model with a version string, compatible initial state and a simulate method returning a labelled dataset and checkpoint. Select single mode for custom models. Inject implementations with Forecast(config, loader=..., model=...). Never read observational data in either extension.
+Use the pinned lockfiles. The core and test suite use CPython 3.12. Build the guide in a separate CPython 3.13 environment to use Sphinx 9.2 with Docutils 0.23.1. The Python orchestrator assembles labelled batches and the PyO3 extension advances independent road columns using Rayon. The loader interface supplies a validated inventory for one model and reference time. Implement a model with a version string, compatible initial state and a simulate method returning a labelled dataset and checkpoint. Select single mode for custom models. Inject implementations with Forecast(config, loader=..., model=...). Never read observational data in either extension.
 
 ```sh
 rustup component add llvm-tools-preview
-uv sync --locked --group docs --group audit
+uv sync --locked --group audit
 .venv/bin/ruff check src tests tools verification examples
 .venv/bin/ty check
-.venv/bin/sphinx-build -W -b html docs/guide .work/guide
+UV_PROJECT_ENVIRONMENT=.work/guide-venv uv run --locked --python 3.13 --no-dev --group docs sphinx-build -W -b html docs/guide .work/guide
 sh tools/coverage.sh
 uv run --locked cargo test --locked
 sh tools/build.sh
@@ -23,7 +23,7 @@ If dyld reports a misaligned LINKEDIT string pool, check the installed Apple SDK
 export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
 host="$(rustc -vV | sed -n 's/^host: //p')"
 export RUSTFLAGS="-C link-arg=-fuse-ld=$(rustc --print sysroot)/lib/rustlib/$host/bin/gcc-ld/ld64.lld"
-uv sync --locked --reinstall-package stradacast --group docs --group audit
+uv sync --locked --reinstall-package stradacast --group audit
 .venv/bin/stradacast --version
 sh tools/build.sh
 ```

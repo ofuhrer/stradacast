@@ -10,5 +10,5 @@ Use separate branches or worktrees for concurrent changes. Keep private observat
 internal paths and credentials out of commits and examples.
 
 Use the pinned lockfiles. Run the offline example in docs/guide/usage.md for changes to
-execution. For guide edits build with `.venv/bin/sphinx-build -W -b html docs/guide .work/guide`
-after `uv sync --locked --group docs`. Coordinate changes to data contracts with their readers.
+execution. For guide edits build with `UV_PROJECT_ENVIRONMENT=.work/guide-venv uv run --locked --python 3.13 --no-dev --group docs sphinx-build -W -b html docs/guide .work/guide`
+in a separate Python 3.13 environment. Coordinate changes to data contracts with their readers.

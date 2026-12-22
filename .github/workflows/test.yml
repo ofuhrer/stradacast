@@ -18,13 +18,13 @@ jobs:
           version: "0.13.17"
       - run: rustup toolchain install 1.95.0 --profile minimal --component clippy,rustfmt,llvm-tools-preview
       - run: rustup override set 1.95.0
-      - run: uv sync --locked --group docs --group audit
+      - run: uv sync --locked --group audit
       - run: .venv/bin/ruff format --check src tests tools verification examples docs/guide
       - run: .venv/bin/ruff check src tests tools verification examples docs/guide
       - run: .venv/bin/ty check
       - run: .venv/bin/python tools/check_acceptance.py
       - run: .venv/bin/python -m tools.license_inventory
-      - run: .venv/bin/sphinx-build -W -b html docs/guide .work/guide
+      - run: UV_PROJECT_ENVIRONMENT=.work/guide-venv uv run --locked --python 3.13 --no-dev --group docs sphinx-build -W -b html docs/guide .work/guide
       - run: cargo fmt --check
       - run: PYO3_PYTHON=$PWD/.venv/bin/python cargo clippy --locked --all-targets -- -D warnings
       - run: PYO3_PYTHON=$PWD/.venv/bin/python cargo test --locked

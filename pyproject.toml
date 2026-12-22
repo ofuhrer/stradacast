@@ -40,7 +40,7 @@ stradacast = "stradacast.cli:main"
 
 [dependency-groups]
 dev = ["maturin==1.16.0", "pytest", "pytest-cov", "hypothesis", "ruff", "ty"]
-docs = ["sphinx","myst-parser"]
+docs = ["sphinx>=9.2","myst-parser>=5","docutils>=0.23.1"]
 audit = ["pip-audit","pip-licenses"]
 
 [tool.maturin]
@@ -61,3 +61,6 @@ pythonpath = ["."]
 addopts = "-ra"
 [tool.ty.src]
 include = ["src"]
+
+[tool.uv.dependency-groups]
+docs = {requires-python = ">=3.13"}
