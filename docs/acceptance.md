@@ -60,6 +60,6 @@ Read this alongside the [specification](../SPECIFICATION.md) and [roadmap](../RO
 | 8 | DOC-01 | Checked | [User guide](guide/usage.md), [dictionary](guide/data.md) and [developer notes](guide/development.md). [Material assumptions](guide/materials.md) documented. [Component guide](guide/components.md) exercised in [offline tests](../tests/test_examples.py). |
 | 8 | DOC-02 | Checked | [Runnable examples and full plan validation](../tests/test_examples.py). National execution remains separate. |
 | 8 | REL-03 | Checked | [Candidate compatibility matrix](guide/development.md), [changes](../CHANGELOG.md), [archived settings and benchmark results](builds.md) and [invalid version tests](../tests/test_compatibility.py). |
-| 8 | REL-04 | Checked | [Two-way preview client and restart trial](evidence/rc1/compatibility.json) and [replacement and removal warning test](../tests/test_compatibility.py). No public deprecation is active. The 1.0 notice period is a future maintenance obligation. |
+| 8 | REL-04 | Checked | [Early development policy](guide/development.md), [release migration](guide/release.md), [restart trial](evidence/rc1/compatibility.json) and [compatibility checks](../tests/test_compatibility.py). |
 | 8 | REL-05 | Deferred | [Local distribution checks](builds.md). Publication restricted to public source by the owner. |
 | 9 | REL-01 | Partial | [Assessment](assessment.md) records insufficient evidence for skill or operational use. |

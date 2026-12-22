@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Document the [standalone core and integrations](docs/guide/system.md). During early development, interface changes can ship without a deprecation period. Pin a release for a fixed interface.
+- Build documentation with Python 3.13, Sphinx 9.2 and Docutils 0.23.1 in a separate environment. Core installation and tests still support Python 3.12.
+
 - Reuse weather perturbations and native workers across Balanced draws. Large batches can prepare one draw ahead within the configured thread budget.
 - Specialize untreated minute steps and copy selected outputs after checking the full diagnostic budget. The physics, restart format and product schema are unchanged.
 - Add [paired timing and restart checks](docs/acceleration.md) and preserve absolute row offsets in Balanced block trials.

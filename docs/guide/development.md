@@ -58,4 +58,9 @@ With two isolated installations, run `python tools/check_balanced.py /path/to/1.
 
 ### Public interface changes
 
-Use semantic versioning. During 0.x, explain every breaking change and migration in CHANGELOG.md. From 1.0, document the replacement and earliest removal version and call the internal warn_deprecated helper from the old entry point. Emit DeprecationWarning for at least one minor release before removal in a later major version. Run clients with Python's `-Wd` option to display warnings. Version 1.0.0 retires no public Python entry point.
+During early development, public APIs and configuration may change without a
+deprecation period. Coordinate changes across the core, workflow, viewer and
+evaluation tools. Record the change and migration or regeneration instructions in
+the changelog. Version data formats independently and reject incompatible inputs
+explicitly. Existing release tags remain reproducible. Revisit the deprecation
+policy when the maintainer announces external adoption.

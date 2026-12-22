@@ -1,6 +1,6 @@
 # Software contract and migration
 
-Version 2.0 defines a stable interface for developers building forecast applications. Road temperature, road state, hazard probabilities and treatment responses remain experimental. No independent evaluation supports safety decisions. Use meteorological predictions and static inputs for forecasts. Keep observations in separate verification workflows.
+This page describes the tagged 2.0 interface. Development on main follows the [early development policy](development.md#public-interface-changes). Road temperature, road state, hazard probabilities and treatment responses remain experimental. No independent evaluation supports safety decisions. Use meteorological predictions and static inputs for forecasts. Keep observations in separate verification workflows.
 
 ## Supported surface
 
@@ -11,7 +11,7 @@ Version 2.0 defines a stable interface for developers building forecast applicat
 | Configuration | Use schema_version = 1. Relative paths resolve from the file declaring each setting. Preserve included files when moving a plan. |
 | Files | Use versioned manifests, the [output dictionary](data.md) and the [compatibility matrix](development.md#compatibility). Ignore additional unrecognized metadata fields. Unsupported schema versions are rejected. |
 
-Internal modules, the Rust ABI, research interfaces under stradacast.experimental, verification scripts, benchmark timings and byte-for-byte floating point identity across platforms are outside the stability commitment. Configuration defaults and scientific behaviour can evolve with documented changes. Pin the exact release, network, weather inventory, settings and checkpoint for reproducibility. A deprecated public interface keeps working for at least one minor release with a runtime warning identifying its replacement and earliest removal in a later major version.
+Internal modules, the Rust ABI, research interfaces under stradacast.experimental, verification scripts, benchmark timings and byte-for-byte floating point identity across platforms are outside the stability commitment. Configuration defaults and scientific behaviour can evolve with documented changes. Pin the exact release, network, weather inventory, settings and checkpoint for reproducibility. Applications that require a fixed interface should use the corresponding release tag.
 
 ## Upgrade from 1.x
 
