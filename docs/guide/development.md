@@ -54,7 +54,7 @@ Opening existing arrays for display does not require restarting the original sim
 
 ### Check migration from 1.1
 
-With two isolated installations, run `python tools/check_balanced.py /path/to/1.1/bin/python /path/to/candidate/bin/python`. The script generates synthetic GRIB for both forecast systems, checks the new default against the 1.1 Balanced driver at storage precision and compares all final state fields at double precision. It also reads earlier arrays and checks that previous checkpoints are refused.
+With two isolated installations, run `python tools/check_balanced.py /path/to/1.1/bin/python /path/to/candidate/bin/python`. The script generates synthetic GRIB for both forecast systems, checks the explicitly selected five-second forecast against the 1.1 Balanced driver at storage precision and compares all final state fields at double precision. It also reads earlier arrays and checks that previous checkpoints are refused.
 
 ### Public interface changes
 

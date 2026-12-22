@@ -13,7 +13,7 @@ import geopandas as gp
 import numpy as np
 import xarray as xr
 
-from .ensemble import ADAPTIVE_VERSION, DESIGN, Balanced, _digest, _hour, _identity
+from .ensemble import DESIGN, VERSION, Balanced, _digest, _hour, _identity
 from .ogd import checksum
 from .physics import STATE
 from .storage import StorageError
@@ -38,7 +38,7 @@ def _layout(points, driver, valid):
         identity.update(block.supported.to_numpy(dtype="u1").tobytes())
     return dict(
         schema=1,
-        design=driver.design,
+        design=VERSION,
         fields=list(STATE),
         physical=list(driver.draws),
         samples=len(points),
@@ -124,9 +124,7 @@ class AnalysisState:
             if not isinstance(meta, dict) or type(meta.get("schema")) is not int:
                 raise ValueError("Invalid analysis schema")
             origin = _hour(epoch or datetime.fromisoformat(meta["epoch"]))
-            driver = Balanced(
-                origin, adaptive_snow=meta.get("design") == ADAPTIVE_VERSION
-            )
+            driver = Balanced(origin)
             expected = _layout(points, driver, _hour(valid))
             data = self.path / "state.npy"
             if meta.pop("sha256") != checksum(data) or meta != expected:

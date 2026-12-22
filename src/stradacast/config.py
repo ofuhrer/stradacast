@@ -147,7 +147,9 @@ class Execution(Settings):
     control: bool = False
     hours: int | None = Field(default=None, ge=1, le=120, strict=True)
     ensemble: Literal["balanced", "single"] = "balanced"
-    adaptive_snow: bool = Field(False, strict=True)
+    adaptive_snow: bool = Field(
+        default_factory=lambda data: data.get("ensemble") == "balanced", strict=True
+    )
     epoch: datetime | None = None
     scenarios: tuple[Scenario, ...] = ("representative",)
     initialization: Literal["cold", "restart", "spinup", "analysis"] = "cold"

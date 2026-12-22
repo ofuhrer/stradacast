@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from stradacast.config import Config
-from stradacast.ensemble import DESIGN, VERSION
+from stradacast.ensemble import ADAPTIVE_VERSION, DESIGN, VERSION
 from stradacast.exposure import network_manifest
 from stradacast.grib import MODELS
 from stradacast.ogd import checksum
@@ -57,9 +57,13 @@ def extract(
         raise ValueError("Expected a positive hourly lead and a simulated scenario")
     balanced = meta["mode"] == "balanced"
     native = len(meta["expected_members"])
+    # Runs predating the optional snow clock used the fixed solver.
+    adaptive = meta["config"]["execution"].get("adaptive_snow", False)
     if balanced and (
-        meta.get("physical_draws") != list(DESIGN)
-        or meta["restart_contract"]["engine"] != VERSION
+        type(adaptive) is not bool
+        or meta.get("physical_draws") != list(DESIGN)
+        or meta["restart_contract"]["engine"]
+        != (ADAPTIVE_VERSION if adaptive else VERSION)
         or meta.get("road_trajectories") != native * len(DESIGN)
     ):
         raise ValueError("Unexpected physical ensemble design")

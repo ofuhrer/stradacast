@@ -1,15 +1,18 @@
-"""Accuracy, replay boundaries and provenance of the opt-in snow clock."""
+"""Accuracy, replay boundaries and provenance of the forecast snow clock."""
 
+import json
 from dataclasses import replace
 from datetime import timedelta
 
 import numpy as np
 import pytest
+import xarray as xr
 from test_balanced_workflow import default_plan
 
 from stradacast import AnalysisState, Balanced, Forecast, StorageError, _core
 from stradacast.config import Config
-from stradacast.ensemble import ADAPTIVE_VERSION
+from stradacast.ensemble import ADAPTIVE_VERSION, VERSION
+from stradacast.ogd import checksum
 from tools.snow_study import check_split, difference, solve, synthetic
 
 
@@ -49,7 +52,11 @@ def test_fine_step_and_salted_fallback():
         case.initial[:, 8] = 0.0
 
 
-def test_adaptive_lineage(tmp_path, request_ch1):
+def test_adaptive_lineage(tmp_path, request_ch1, monkeypatch):
+    assert Config().execution.adaptive_snow
+    assert not Config.model_validate(
+        {"execution": {"ensemble": "single"}}
+    ).execution.adaptive_snow
     with pytest.raises(ValueError, match="Only Balanced"):
         Config.model_validate(
             {"execution": {"ensemble": "single", "adaptive_snow": True}}
@@ -62,25 +69,41 @@ def test_adaptive_lineage(tmp_path, request_ch1):
     api.prepare()
     ((_, points, native, cells),) = api.forcing_blocks(req.model, req.cycle)
     epoch = req.cycle - timedelta(hours=2)
-    driver = Balanced(epoch, adaptive_snow=True)
+    driver = Balanced(epoch)
+    fixed = Balanced(epoch, adaptive_snow=False)
+    assert driver.design == ADAPTIVE_VERSION
+    assert fixed.design == VERSION
+    calls = []
+    original = _core.advance_fields
+
+    def capture(*args):
+        calls.append(args[-1])
+        return original(*args)
+
+    monkeypatch.setattr(_core, "advance_fields", capture)
     p = points.iloc[:1]
     analysis = native.isel(member=[0]).assign_attrs(
         cycle=epoch.isoformat(), model="external"
     )
     state = driver.advance(analysis, p, cells[:1])
-    with pytest.raises(ValueError, match="checkpoint"):
-        Balanced(epoch).forecast(native, p, cells[:1], state)
+    assert calls and not any(calls)
+    xr.testing.assert_identical(state, fixed.advance(analysis, p, cells[:1]))
+    assert not any(calls)
+    calls.clear()
+    fixed.forecast(native, p, cells[:1], state)
+    assert calls and not any(calls)
+    calls.clear()
     folder = tmp_path / "fast"
     saved = AnalysisState.write(folder, driver, points, req.cycle, [(0, state)])
     ((loaded, resumed),) = saved.blocks(points, req.cycle)
     assert loaded == driver
     np.testing.assert_array_equal(resumed, state)
     opts = dict(initialization="analysis", analysis=folder)
-    with pytest.raises(StorageError, match="snow clock"):
-        Forecast.from_config(file, execution=opts).validate(req.model, req.cycle)
-    result = Forecast.from_config(file, execution=dict(**opts, adaptive_snow=True)).run(
+    Forecast.from_config(file, execution=dict(**opts, adaptive_snow=False)).validate(
         req.model, req.cycle
     )
+    result = Forecast.from_config(file, execution=opts).run(req.model, req.cycle)
+    assert calls and all(calls)
     assert result.metadata["restart_contract"]["engine"] == ADAPTIVE_VERSION
     expected = driver.forecast(native, p, cells[:1], state, minutes=10)
     with result.open("representative/members") as output:
@@ -88,6 +111,15 @@ def test_adaptive_lineage(tmp_path, request_ch1):
             output.surface_temperature.values[:1],
             expected.surface_temperature.values.astype("f4"),
         )
+
+    manifest = folder / "analysis.json"
+    meta = json.loads(manifest.read_text())
+    assert meta["design"] == VERSION
+    meta["design"] = VERSION + "/adaptive-snow-1"
+    manifest.write_text(json.dumps(meta))
+    (folder / "SHA256").write_text(checksum(manifest))
+    with pytest.raises(StorageError, match="analysis checkpoint"):
+        list(saved.blocks(points, req.cycle))
 
 
 def test_sudden_skin_change_holds_fine_steps_then_releases():

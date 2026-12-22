@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add an opt-in [adaptive cold snow clock](docs/snow-clock.md) for Balanced. Use a separate checkpoint lineage for this experiment. The five-second snow limit remains the default.
+- Enable [adaptive snow integration](docs/snow-clock.md) for Balanced forecasts and ensemble spin-up. Deterministic analyses and single mode retain the five-second snow limit. Reuse existing fixed analyses. Set `execution.adaptive_snow = false` to reproduce fixed forecasts or resume their checkpoints. Regenerate experimental `adaptive-snow-1` histories and forecasts before switching to `adaptive-snow-2`.
 
 - Document the [standalone core and integrations](docs/guide/system.md). During early development, interface changes can ship without a deprecation period. Pin a release for a fixed interface.
 - Build documentation with Python 3.13, Sphinx 9.2 and Docutils 0.23.1 in a separate environment. Core installation and tests still support Python 3.12.

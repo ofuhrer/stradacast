@@ -30,7 +30,7 @@ DESIGN = {
     for stir in (0, 3)
 }
 VERSION = "column-3/balanced-1"
-ADAPTIVE_VERSION = VERSION + "/adaptive-snow-1"
+ADAPTIVE_VERSION = VERSION + "/adaptive-snow-2"
 
 
 def _column(traffic, pavement):
@@ -315,7 +315,7 @@ class _Driver:
                 state,
                 keep=keep,
                 workers=workers,
-                adaptive_snow=self.adaptive_snow,
+                adaptive_snow=self.adaptive_snow and not history,
             )
             yield label, ds, end
 
@@ -339,7 +339,7 @@ class _Driver:
         """Take all eleven float64 stores and temperatures from a deterministic history."""
         if (
             history.attrs.get("kind") != "history"
-            or history.attrs.get("design") != self.design
+            or history.attrs.get("design") != self._settings()["design"]
             or tuple(history.physical.values) != self.draws
             or history.sizes["member"] != 1
         ):
@@ -414,6 +414,8 @@ class _Driver:
         ):
             raise ValueError("Require distinct supported samples and one cell per row")
         settings = self._settings()
+        if not history:
+            settings["design"] = self.design
         identity = _identity(points, settings)
         initial = None
         if state is not None:
@@ -444,7 +446,7 @@ class _Driver:
             cycle=start.isoformat(),
             kind="history" if history else "forecast",
         )
-        if self.adaptive_snow:
+        if self.adaptive_snow and not history:
             result.attrs["model_version"] = self.design
         return result
 
@@ -483,8 +485,8 @@ class RoadDriver(_Driver):
 class Balanced(_Driver):
     """Untreated representative traffic. Epoch and row order define the draw streams."""
 
-    design: str = field(default=VERSION, init=False)
-    adaptive_snow: bool = field(default=False, kw_only=True)
+    design: str = field(default=ADAPTIVE_VERSION, init=False)
+    adaptive_snow: bool = field(default=True, kw_only=True)
     epoch: datetime
     draws: tuple[str, ...] = field(default=tuple(DESIGN), kw_only=True)
     first_row: int = 0
@@ -493,8 +495,8 @@ class Balanced(_Driver):
         _hour(self.epoch)
         if type(self.adaptive_snow) is not bool:
             raise ValueError("Expected a boolean adaptive_snow")
-        if self.adaptive_snow:
-            object.__setattr__(self, "design", ADAPTIVE_VERSION)
+        if not self.adaptive_snow:
+            object.__setattr__(self, "design", VERSION)
         if (
             not isinstance(self.draws, tuple)
             or not self.draws
@@ -512,7 +514,8 @@ class Balanced(_Driver):
 
     def _settings(self):
         return dict(
-            design=self.design,
+            # Deterministic analysis always uses the original five-second limit.
+            design=VERSION,
             epoch=_hour(self.epoch).isoformat(),
             first_row=self.first_row,
         )

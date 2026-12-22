@@ -9,6 +9,7 @@ The following settings reproduce the default selection. The draw epoch defaults 
 ```toml
 [execution]
 ensemble = "balanced"
+adaptive_snow = true
 scenarios = ["representative"]
 # epoch = 2025-01-01T00:00:00Z
 ```
@@ -25,15 +26,17 @@ scenarios = ["natural", "representative"]
 
 See [materials and surface processes](materials.md) for the four-volume solver. Key winter processes include the following.
 
-- By default, snow or incoming snowfall shortens the internal step to at most five seconds. Warm bare pavement first pays the sensible heat of new snowfall, then exchanges latent heat with the available water and snow. Only remaining sensible energy can support extra evaporation from fresh melt.
+- Snow or incoming snowfall shortens the internal step. During deterministic initialization and in single mode the snow limit is five seconds. Warm bare pavement first pays the sensible heat of new snowfall, then exchanges latent heat with the available water and snow. Only remaining sensible energy can support extra evaporation from fresh melt.
 - The snow-covered fraction depends on mass, density and texture. The solver integrates the retreat of that fraction within a step. It restores exposed pavement albedo over the snow-free portion of the interval. A fully melted inventory clears all frozen stores.
 - Exposed liquid can evaporate. Snow, frost and ice can sublimate on their own exposed areas. Unsatisfied demand on a dry patch cannot consume a neighbouring store.
 - A 1 mm thermal roughness length controls heat exchange. Vehicle heat has a nighttime floor and separate bare, snow and ice contributions. Wheel wear exports solids and packs some snow into ice. Only the exported part leaves the mass budget. Bridge underside exchange is unchanged.
 
-### Experimental cold snow integration
+### Adaptive snow integration
 
-For Balanced, set `adaptive_snow = true` in `[execution]` or construct
-`Balanced(epoch, adaptive_snow=True)`. The default remains false. With snow
+Balanced forecasts use adaptive snow integration by default. Set
+`adaptive_snow = false` in `[execution]` or use
+`Balanced(epoch, adaptive_snow=False)` to reproduce the fixed snow clock.
+With snow
 present or falling, a dry column without rain can take up to 15 s if both
 pavement and surface are below −0.5 °C, or 30 s if both are below −2 °C.
 Otherwise it retains the 5 s snow limit. The first snow step at a five-minute
@@ -44,11 +47,18 @@ Every substep reassesses the state
 and ends no later than the next minute boundary. Snow-free periods retain
 the usual minute step. Reporting frequency is independent of this choice.
 
-Use the same option for initial analysis, spin-up, forecasts and restart.
-Begin a separate history when changing clocks. The experimental design
-`column-3/balanced-1/adaptive-snow-1` rejects checkpoints from the default
-clock and vice versa. Even small numerical changes can alter threshold
-events. See the snow integration study in docs/snow-clock.md for limits.
+Deterministic `history` and `advance` always use the five-second snow limit.
+This prevents a small common ice error from shifting every weather member
+in a draw across the reporting threshold together. Both forecast clocks
+can use the same original five-second analysis checkpoint.
+
+Ensemble spin-up is part of the forecast. Its clock follows the plan.
+Forecast restarts must match the original forecast clock. The new identifier
+is `column-3/balanced-1/adaptive-snow-2`. To resume a fixed-clock forecast,
+set `adaptive_snow = false`. Regenerate experimental `adaptive-snow-1`
+analyses and forecasts from their meteorological inputs. The two adaptive
+designs have different initialization rules. Numerical changes can affect
+threshold events. See the snow integration study in docs/snow-clock.md.
 
 ## Run an ensemble offline
 
@@ -136,6 +146,10 @@ The distribution report includes pinball loss at seven quantiles and ten equal-w
 The primary losses are absolute error of the ensemble mean, empirical CRPS and Brier loss for strictly negative temperature. Negative differences favour the trial. Use aggregate for spread, RMSE and interval performance, and ranks for fractional ties. The crossed bootstrap uses common site and time-block weights across metrics and returns percentile intervals, equally weighted summaries and omission sensitivity. Fewer than two clusters on either axis yields no interval. Check alignment, exclusions and event frequencies before interpretation. Variance partitions describe this finite design and cannot establish causality.
 
 ## Numerical evidence
+
+The historical exact comparisons below used the fixed snow clock. For the
+adaptive forecast comparison, see the default selection study in
+docs/snow-clock.md. Numerical agreement does not establish forecast skill.
 
 The pre-port reference and 1.1 were run separately on the same development inputs. Each of 16 draws advanced 40 roads for 1,326 hourly steps. At 16 issue times the deterministic state initialized both an 11-member CH1 and a 21-member CH2 forecast for 24 hours. This produced 256 issue-state comparisons and 7,864,320 hourly forecast temperatures. Each run matched the archived pavement temperatures and state fingerprints. All 49 double-precision solver fields and output times matched by per-array digest across the 16 histories and 512 forecast integrations on the same Apple Silicon machine.
 

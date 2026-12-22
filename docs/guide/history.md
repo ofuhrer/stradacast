@@ -40,6 +40,12 @@ Pass the complete ordered network to write and blocks, including unsupported row
 
 ## Starting forecasts
 
+Both Balanced forecast clocks share the five-second deterministic analysis.
+Reading a checkpoint returns a driver with the current forecast default.
+Use `dataclasses.replace(driver, adaptive_snow=False)` for fixed-step
+forecasts from the same analysis. The execution plan controls forecast
+spin-up and restart separately. See [snow integration](science.md#adaptive-snow-integration).
+
 ```toml
 [execution]
 initialization = "analysis"

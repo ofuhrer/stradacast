@@ -22,7 +22,7 @@ import xarray as xr
 
 from .config import Config, utc
 from .downscaling import downscale
-from .ensemble import ADAPTIVE_VERSION, DESIGN, Balanced, member_axes
+from .ensemble import ADAPTIVE_VERSION, DESIGN, VERSION, Balanced, member_axes
 from .exposure import network_manifest, prepare
 from .forcing import Inventory, Loader, inputs, normalized
 from .geography import grid_map
@@ -187,7 +187,7 @@ def _compatibility(cfg: Config, last: Cycle, network: str, model: Model) -> dict
         model=last.request.model,
         grid=last.inventory["CLON", 0, 0].grid,
         mapping=hashlib.sha256(last.mapping.tobytes()).hexdigest(),
-        engine=(ADAPTIVE_VERSION if cfg.execution.adaptive_snow else Balanced.design)
+        engine=(ADAPTIVE_VERSION if cfg.execution.adaptive_snow else VERSION)
         if balanced
         else model.version,
         forcing_version=2,
@@ -690,8 +690,6 @@ class Forecast:
                 prior, driver = AnalysisState(cfg.execution.analysis)._open(
                     points, request.cycle, cfg.execution.epoch
                 )
-                if driver.design != key["engine"]:
-                    raise StorageError("Incompatible analysis snow clock")
                 key["physics"]["epoch"] = driver.epoch.isoformat()
             else:
                 prior = _restart(cfg, key, request.cycle)

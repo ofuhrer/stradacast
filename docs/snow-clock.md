@@ -18,9 +18,9 @@ Keep the established five-second default if any gate fails or evidence is insuff
 
 ## Decision
 
-**Use the experimental clock for winter throughput trials. Keep the original default for reproducible 2.0 work.** The method speeds up cold snow, with smaller gains during melt and little benefit when warm pavement immediately melts new snow. It changes some member values. It does not change the member count, output cadence, thermodynamics, material parameters or product schema.
+**Keep the five-second limit for deterministic analysis. Use adaptive steps for Balanced forecasts.** The first experiment applied the adaptive rule to both. A small inherited ice error affected a whole physical draw. The forecast-only policy removes that source of correlated error. Snow thresholds, member weights, model parameters and product schemas are unchanged.
 
-Set `execution.adaptive_snow = true` in a Balanced plan or pass `adaptive_snow=True` to `Balanced` in Python. Use the same choice through initialization and forecasting. Start a new analysis or spin-up when switching. The manifest records the experimental design as `column-3/balanced-1/adaptive-snow-1`. Both the analysis reader and forecast restart path check the design. See the [guide](guide/science.md#experimental-cold-snow-integration).
+Use `execution.adaptive_snow = false` or `Balanced(epoch, adaptive_snow=False)` to reproduce the original forecast clock. Both options read the original deterministic analysis. Forecast restarts use distinct model identifiers. See the [guide](guide/science.md#adaptive-snow-integration) for migration. To reproduce the earlier continuous adaptive experiment, use source revision `e501736` in isolation.
 
 ### Clock rule
 
@@ -125,3 +125,24 @@ Run the synthetic crossing, shared-draw and boundary tests without private forci
 ```sh
 .venv/bin/python -m pytest tests/test_snow_clock.py tests/test_snow_events.py
 ```
+
+### Default selection results
+
+The forecast-only policy passed the limits on the validation and regression sets. The continuous adaptive policy failed the peak ice limit in both systems on the same inherited state. The fixed analysis restored the event without adjusting a threshold or the ensemble weights.
+
+The validation set has 15 locations excluded from timestep development, 16 new paired starts with 24 h forecasts and nine paired starts with 33 h CH1 and 120 h CH2 forecasts. The longer cases share issue dates with the development experiment. The shorter cases can share weather episodes. Each winter and system was evaluated separately. No sensor outcomes were used. The archived inputs are outside this repository. The synthetic checks above reproduce the mechanism and the decision logic.
+
+| Metric across 50 validation forecasts | Adaptive throughout | Adaptive in forecast only |
+|---|---:|---:|
+| Road states changed out of 9,176,400 member endpoints | 291 | 255 |
+| Mean absolute pavement change (K) | 0.000085 | 0.000077 |
+| Maximum absolute pavement change (K) | 0.09651 | 0.09673 |
+| Peak ice probability change (percentage points) | 0.893 | 0.595 |
+| Peak snow probability change (percentage points) | 1.190 | 1.190 |
+| Peak subzero probability change (percentage points) | 0.568 | 0.568 |
+
+The new default increased mean absolute pavement error against the 1 s reference from 0.000071 to 0.000146 K. Mean absolute ice probability error increased from 0.00153 to 0.00253 points. Three last-snow times moved by more than one hour. Each involved only one changed hourly flag. In each the 1 s reference agreed with the fixed clock. These differences remain within the engineering limits. Users requiring exact 2.0 reproduction should select the fixed solver.
+
+Across 38 additional regression forecasts, the forecast-only rule changed 808 of 35,057,280 road-state codes. The maximum ice probability change fell from 6.25 to 1.14 points. At the original event, all weather members of one physical draw changed from ice to frost four minutes earlier with adaptive analysis. All still reported subzero pavement. Swapping only the forecast clock at fixed initial state left the ice trajectory unchanged. The ice discrepancy developed during snow depletion and melt more than a day earlier.
+
+On a shared Apple Silicon Mac with five threads, summing paired `Balanced.forecast` wall times over 25 validation issues per system gave 1.35× for CH1 and 1.42× for CH2. On the snowy subset the ratios were 1.23× and 1.43×. Individual issues can be slower. These times exclude deterministic initialization, decoding and publication. They do not establish national throughput.

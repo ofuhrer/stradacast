@@ -259,18 +259,30 @@ def test_viewport_and_size(tmp_path, request_ch1, profile):
 
 
 @pytest.mark.parametrize(
-    "system,control", [("ch1", True), ("ch1", False), ("ch2", False)]
+    "system,control,adaptive",
+    [
+        ("ch1", True, True),
+        ("ch1", False, True),
+        ("ch2", False, True),
+        ("ch1", False, False),
+    ],
 )
-def test_joint_replay(tmp_path, request_ch1, system, control):
+def test_joint_replay(tmp_path, request_ch1, system, control, adaptive):
+    from types import SimpleNamespace
+
     import pandas as pd
 
-    from verification.replay import replay
+    from verification.replay import extract, replay
     from verification.report import _reference_columns
 
     req = replace(request_ch1, model=system, control=control, hours=1)
     file, _ = default_plan(tmp_path, req)
     file.write_text(file.read_text().split("[output]")[0])
-    fc = Forecast.from_config(file, output=dict(profile="research", products="members"))
+    fc = Forecast.from_config(
+        file,
+        execution=dict(adaptive_snow=adaptive),
+        output=dict(profile="research", products="members"),
+    )
     network = fc.prepare()
     run = fc.run(system, req.cycle)
     register = tmp_path / "register.parquet"
@@ -286,6 +298,17 @@ def test_joint_replay(tmp_path, request_ch1, system, control):
         ]
     ).to_parquet(register)
     replay([run.path], network, register, tmp_path / "export", None, 1, conditions=True)
+    invalid = dict(run.metadata)
+    invalid["config"] = {"execution": dict(run.metadata["config"]["execution"])}
+    invalid["config"]["execution"]["adaptive_snow"] = not adaptive
+    with pytest.raises(ValueError, match="physical ensemble design"):
+        extract(
+            SimpleNamespace(metadata=invalid),
+            network,
+            pd.read_parquet(register),
+            "representative",
+            1,
+        )
     f = pd.read_parquet(tmp_path / "export" / "forecast.parquet")
     n = len(req.members)
     cols = [f"m{i}" for i in range(n * 16)]
