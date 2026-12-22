@@ -1,0 +1,14 @@
+# StradaCast core
+
+Read [system architecture](docs/guide/system.md) and the [developer guide](docs/guide/development.md).
+Preserve standalone preparation, explicit-cycle execution and result reading. Keep deployment,
+viewer and restricted evaluation dependencies out of the installed core.
+
+Sibling checkouts may include `stradacast-workflow`, `stradacast-frontend` and
+`stradacast-verification`. Read the target repository's instructions before editing it.
+Use separate branches or worktrees for concurrent changes. Keep private observations,
+internal paths and credentials out of commits and examples.
+
+Use the pinned lockfiles. Run the offline example in docs/guide/usage.md for changes to
+execution. For guide edits build with `.venv/bin/sphinx-build -W -b html docs/guide .work/guide`
+after `uv sync --locked --group docs`. Coordinate changes to data contracts with their readers.

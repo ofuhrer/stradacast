@@ -1,5 +1,7 @@
 # StradaCast architecture
 
+[System architecture and repository boundaries](docs/guide/system.md)
+
 [Requirements](SPECIFICATION.md) · [Implementation roadmap](ROADMAP.md) · [Scientific background](docs/road-weather-review.md)
 
 For 2.0 use the [programmatic interfaces](docs/guide/components.md), [continuous state contract](docs/guide/history.md) and [version matrix](docs/guide/development.md#compatibility). The release uses a Rust column model with Python orchestration, GeoParquet geometry and Zarr v3 forecast groups.
