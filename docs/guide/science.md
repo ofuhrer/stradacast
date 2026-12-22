@@ -25,10 +25,26 @@ scenarios = ["natural", "representative"]
 
 See [materials and surface processes](materials.md) for the four-volume solver. Key winter processes include the following.
 
-- Snow or incoming snowfall shortens the internal step to at most five seconds. Warm bare pavement first pays the sensible heat of new snowfall, then exchanges latent heat with the available water and snow. Only remaining sensible energy can support extra evaporation from fresh melt.
+- By default, snow or incoming snowfall shortens the internal step to at most five seconds. Warm bare pavement first pays the sensible heat of new snowfall, then exchanges latent heat with the available water and snow. Only remaining sensible energy can support extra evaporation from fresh melt.
 - The snow-covered fraction depends on mass, density and texture. The solver integrates the retreat of that fraction within a step. It restores exposed pavement albedo over the snow-free portion of the interval. A fully melted inventory clears all frozen stores.
 - Exposed liquid can evaporate. Snow, frost and ice can sublimate on their own exposed areas. Unsatisfied demand on a dry patch cannot consume a neighbouring store.
 - A 1 mm thermal roughness length controls heat exchange. Vehicle heat has a nighttime floor and separate bare, snow and ice contributions. Wheel wear exports solids and packs some snow into ice. Only the exported part leaves the mass budget. Bridge underside exchange is unchanged.
+
+### Experimental cold snow integration
+
+For Balanced, set `adaptive_snow = true` in `[execution]` or construct
+`Balanced(epoch, adaptive_snow=True)`. The default remains false. With snow
+present or falling, a dry column without rain can take up to 15 s if both
+pavement and surface are below −0.5 °C, or 30 s if both are below −2 °C.
+Otherwise it retains the 5 s snow limit. Every substep reassesses the state
+and ends no later than the next minute boundary. Snow-free periods retain
+the usual minute step. Reporting frequency is independent of this choice.
+
+Use the same option for initial analysis, spin-up, forecasts and restart.
+Begin a separate history when changing clocks. The experimental design
+`column-3/balanced-1/adaptive-snow-1` rejects checkpoints from the default
+clock and vice versa. Even small numerical changes can alter threshold
+events. See the snow integration study in docs/snow-clock.md for limits.
 
 ## Run an ensemble offline
 

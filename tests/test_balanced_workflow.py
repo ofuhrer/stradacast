@@ -106,12 +106,13 @@ def test_default_ensemble(tmp_path, request_ch1, system):
         assert (weather.rain_count.values[0] == len(req.members)).all()
 
 
-def test_resume_across_year(tmp_path, request_ch1):
+@pytest.mark.parametrize("adaptive", [False, True])
+def test_resume_across_year(tmp_path, request_ch1, adaptive):
     req = replace(
         request_ch1, hours=1, cycle=request_ch1.cycle.replace(month=12, day=31, hour=23)
     )
     file, raw = default_plan(tmp_path, req)
-    first = Forecast.from_config(file)
+    first = Forecast.from_config(file, execution={"adaptive_snow": adaptive})
     first.prepare()
     initial = first.run(req.model, req.cycle)
     later = replace(req, cycle=req.cycle + timedelta(hours=1))
@@ -119,7 +120,13 @@ def test_resume_across_year(tmp_path, request_ch1):
         for (name, _, _), data in fixture_messages(later):
             if name not in GRID:
                 f.write(data)
-    restart = dict(initialization="restart", restart=initial.path)
+    restart = dict(
+        initialization="restart", restart=initial.path, adaptive_snow=adaptive
+    )
+    with pytest.raises(StorageError, match="restart"):
+        Forecast.from_config(
+            file, execution={**restart, "adaptive_snow": not adaptive}
+        ).validate(later.model, later.cycle)
     with pytest.raises(StorageError, match="restart"):
         Forecast.from_config(
             file, execution=dict(**restart, epoch=later.cycle)
@@ -128,7 +135,10 @@ def test_resume_across_year(tmp_path, request_ch1):
         file, execution=restart, output=dict(products="both", block_points=2)
     ).run(later.model, later.cycle)
     replay = Forecast.from_config(
-        file, execution=dict(initialization="spinup", history=[req.cycle])
+        file,
+        execution=dict(
+            initialization="spinup", history=[req.cycle], adaptive_snow=adaptive
+        ),
     ).run(later.model, later.cycle)
     assert resumed.metadata["restart_contract"] == initial.metadata["restart_contract"]
     np.testing.assert_array_equal(
