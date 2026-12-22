@@ -15,3 +15,85 @@ Screen on seeded synthetic snowfall, melt, wet freezing, cold cover, very light 
 - Target at least 20% lower median elapsed solver time on snow-heavy cases. Alternate execution order and report mixed and dry costs as well. Separate simulation timing from output and do not extrapolate local results to national publication.
 
 Keep the established five-second default if any gate fails or evidence is insufficient. A promising alternative may remain an explicitly selected experimental mode only if its limitations are documented.
+
+## Decision
+
+**Use the experimental clock for winter throughput trials. Keep the original default for reproducible 2.0 work.** The method speeds up cold snow, with smaller gains during melt and little benefit when warm pavement immediately melts new snow. It changes some member values. It does not change the member count, output cadence, thermodynamics, material parameters or product schema.
+
+Set `execution.adaptive_snow = true` in a Balanced plan or pass `adaptive_snow=True` to `Balanced` in Python. Use the same choice through initialization and forecasting. Start a new analysis or spin-up when switching. The manifest records the experimental design as `column-3/balanced-1/adaptive-snow-1`. Both the analysis reader and forecast restart path check the design. See the [guide](guide/science.md#experimental-cold-snow-integration).
+
+### Clock rule
+
+The solver still fits every step inside its original minute. If snow is present or arriving, use the following limits for the untreated, salt-free column. The comparisons use temperatures at the beginning of the step.
+
+| Conditions | Maximum step |
+|---|---:|
+| Rain, a liquid film, either temperature at or above −0.5 °C, or a fine-step safeguard | 5 s |
+| Dry, both pavement and surface below −2 °C | 30 s |
+| Other dry snow with both temperatures below −0.5 °C | 15 s |
+
+The five-minute solar bins can introduce a sudden flux change. Probe the first snowy step on the boundary at 5 s. If a snowy step changes the surface temperature by more than 0.25 K, keep the 5 s limit for a rolling minute after the latest jump. Reset the hold at each hourly forcing boundary, where the next snow step probes again. The hold never crosses a permitted restart. Splitting at an hour therefore needs no extra state. Scheduled action runs, salted columns and nonstandard nominal steps stay on the original integrator.
+
+These are empirical guards. They use half the 0.5 K eligibility margin to detect a rapid response. A cold-only variant could switch the snow skin between melting and frozen when the beam returned after shade. A hold to the next solar boundary could still miss this behaviour. A full-hour hold penalized the rest of the hour after short changes. The final rolling guard was chosen before rerunning confirmation with seed 20261223 and the extra sudden-illumination regime. The initial eight-regime screen used seed 57424 and the first confirmation used 20261222. Repeated input cases are regression tests.
+
+## Convergence
+
+Each regime has 256 independent columns, ten forcing hours and ten-minute output. Every fourth column is a bridge. Both air and road initial conditions vary. Reference builds change only the snow-step limit. The table reports mean absolute pavement temperature difference in **millikelvin** relative to a 1 s snow limit. The candidate column uses the final rolling guard.
+
+| Regime | 2 s | 5 s | 10 s | 15 s | 30 s | 60 s | Candidate |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Cold cover | 0.016 | 0.064 | 0.145 | 0.225 | 0.467 | 0.951 | 0.429 |
+| Accumulation | 0.029 | 0.117 | 0.264 | 0.412 | 0.857 | 1.756 | 0.832 |
+| Thaw | 0.089 | 0.357 | 0.805 | 1.253 | 2.600 | 5.305 | 0.531 |
+| Wet freeze | 0.099 | 0.371 | 0.796 | 1.204 | 2.382 | 4.656 | 1.081 |
+| Warm contact | 0.360 | 1.435 | 3.232 | 5.017 | 10.390 | 21.239 | 1.443 |
+| Trace snow | 0.113 | 0.453 | 1.022 | 1.595 | 3.334 | 6.915 | 0.463 |
+| Dry | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Treated | 0.065 | 0.251 | 0.546 | 0.831 | 1.655 | 3.203 | 0.251 |
+| Sudden illumination | 0.428 | 1.714 | 3.861 | 6.011 | 12.477 | 25.530 | 1.765 |
+
+Across regimes the absolute errors at 2, 5, 10 and 30 s were 0.133, 0.529, 1.186 and 3.796 mK. Their approximate proportionality to the distance from 1 s is consistent with first-order integration in this range. It does not guarantee a convergence order for threshold events. A blanket 30 s limit disagreed with the 1 s snow reference on 0.879% of warm-contact state codes.
+
+A second reference uses a 1 s step **everywhere**. During thaw, pavement MAE against that reference was 0.02462 K for the control and 0.02482 K for the candidate. Even the 1 s snow limit differed by 0.02461 K. This isolates a larger sensitivity to the common non-snow integration and transitions. The snow-only study cannot establish absolute forecast skill.
+
+### Accuracy against the 5 s control
+
+For 138,240 synthetic endpoints the following are maxima across regimes. Each regime was assessed separately.
+
+| Quantity | Largest mean absolute change | Largest 99th percentile | Largest individual change |
+|---|---:|---:|---:|
+| Pavement temperature (K) | 0.00087 | 0.00749 | 0.02624 |
+| Surface temperature (K) | 0.00116 | 0.01250 | 0.05086 |
+| Snow (kg/m²) | 0.00184 | 0.00530 | 0.00623 |
+| Ice (kg/m²) | 0.00095 | 0.00521 | 0.02082 |
+
+All numerical gates passed. At most 0.027% of state codes differed within a regime. No last snowy endpoint shifted by more than one output interval. The maximum step residuals were below 4.4 × 10⁻⁹ J/m² for energy, 1.1 × 10⁻¹⁴ kg/m² for water and 1.7 × 10⁻¹⁸ kg/m² for salt. The study compares the full 49-field split run and 11 final state values bitwise against uninterrupted adaptive runs. Dry and treated controls match exactly. The tests also check shared endpoint states at 10, 15, 30 and 60 minutes.
+
+## Solver timings and reproducibility
+
+Median wall times on Apple Silicon using four native threads. The script alternates order over nine pairs after correctness checks. Each timed call includes the worker pool and integration of 256 columns. The full product pipeline also pays for forcing, draw construction, classification, scheduling and storage. Gains depend on the time spent in cold, dry snow.
+
+| Regime | Original (ms) | Candidate (ms) | Speedup |
+|---|---:|---:|---:|
+| Cold cover | 61.02 | 14.19 | 4.30× |
+| Accumulation | 65.58 | 12.99 | 5.05× |
+| Thaw | 29.66 | 19.94 | 1.49× |
+| Wet freeze | 48.01 | 19.69 | 2.44× |
+| Warm contact | 49.90 | 51.85 | 0.96× |
+| Trace snow | 35.47 | 34.36 | 1.03× |
+| Dry | 3.05 | 3.12 | 0.98× |
+| Treated | 40.21 | 40.38 | 1.00× |
+| Sudden illumination | 58.72 | 30.71 | 1.91× |
+
+The speed target was exceeded in both cold regimes. The results include small slowdowns for warm contact and dry roads. No national publication time is inferred from these tests.
+
+From a clean checkout on macOS or Linux, use the [pinned build instructions](guide/development.md). Build each reference in a disposable local copy of the Rust source, then run the study with the same compiler flags and CPU.
+
+```sh
+uv sync --locked
+.venv/bin/python -m tools.snow_references
+.venv/bin/python -m tools.snow_study --seed 20261223 --columns 256 --candidate --repeats 9 > .work/snow-clock.jsonl
+.venv/bin/python -m pytest tests/test_snow_clock.py tests/test_balanced_workflow.py
+```
+
+Rebuild the controls after changes to native source. Only load trusted, locally built libraries. The [machine-readable records](evidence/snow-clock.jsonl) contain one pair of regime and results per line. For each field the three entries are mean absolute difference, 99th percentile and maximum. State, process and subzero entries are fractions of differing endpoints. Last snow records the maximum shift and number of shifts greater than one interval. Timing rows are original and adaptive seconds. The test is deterministic apart from runtime and platform rounding.
