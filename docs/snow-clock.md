@@ -97,3 +97,31 @@ uv sync --locked
 ```
 
 Rebuild the controls after changes to native source. Only load trusted, locally built libraries. The [machine-readable records](evidence/snow-clock.jsonl) contain one pair of regime and results per line. For each field the three entries are mean absolute difference, 99th percentile and maximum. State, process and subzero entries are fractions of differing endpoints. Last snow records the maximum shift and number of shifts greater than one interval. Timing rows are original and adaptive seconds. The test is deterministic apart from runtime and platform rounding.
+
+## Default selection protocol
+
+The default must also protect local probabilities. A small network mean can hide a change shared by all weather members in a physical draw. Compare three clocks against a one-second snow reference that also advances its own deterministic history.
+
+- The control uses five seconds for snowy intervals throughout.
+- The original experiment uses adaptive steps throughout.
+- The forecast-only experiment shares the control's deterministic history, then starts adaptive integration at the ensemble fork. The forecast never feeds back into analysis.
+
+Freeze the candidate rules before evaluating new locations. Use complete aligned hourly ensembles, all 16 physical draws and every weather member, including control. Compare against archived control fingerprints where available. Keep the earlier per-issue numerical, conservation, restart and dry-road checks. Require positive pooled forecast savings when at least 1% of control member endpoints have snow. Retain the 20% cold-solver saving target. Time the full forecast separately from acquiring inputs, advancing analysis and writing results.
+
+For each road and lead, calculate raw probabilities of subzero pavement, the ice flag and the snow flag. Report ice or frost as a separate diagnostic. Apply the following engineering limits to each primary event, including the regression cases.
+
+- No change greater than five percentage points. This catches the simultaneous loss of a complete physical draw (6.25 points).
+- No change greater than one percentage point for three consecutive hourly endpoints at the same road within an issue.
+- On each validation panel and system, mean absolute probability error relative to the one-second reference may increase by at most 0.05 percentage points over the control. Weight each road and lead equally.
+
+The one-second reference measures integration sensitivity. The limits do not establish forecast skill, hazard tolerances or safety. Keep each issue separate when using [the event comparison helper](../tools/snow_events.py). Its inputs have sample, physical draw, weather member and hourly lead axes in that order. It expects fully supported points and complete ensembles.
+
+### Why an inherited ice difference matters
+
+Once snow has cleared, both clocks can take exactly the same steps and still disagree on ice presence. For a cold road with frost shielding ice from sublimation, no precipitation and no phase change, traffic alone reduces ice mass exponentially. Two incoming ice amounts 0.1% apart can fall on opposite sides of 0.01 kg/m² at the same hourly output. A shared analysis state carries this difference into every weather member of one physical draw. Ice can change to frost in the state product even when both simulations retain frost. Neither rounding the mass nor moving the reporting threshold fixes the source.
+
+Run the synthetic crossing, shared-draw and boundary tests without private forcing.
+
+```sh
+.venv/bin/python -m pytest tests/test_snow_clock.py tests/test_snow_events.py
+```

@@ -98,3 +98,30 @@ def test_sudden_skin_change_holds_fine_steps_then_releases():
     assert abs(fine[0, 10, 0] - case.initial[0, 10]) > 2
     np.testing.assert_array_equal(fast[0, :, 0].view("u8"), fine[0, :, 0].view("u8"))
     assert abs(fine[0, 10, 1] - fast[0, 10, 1]) > 1e-5
+
+
+def test_inherited_ice_can_change_an_hourly_flag_without_any_snow_step():
+    # With no snow or liquid, frost shielding the ice from sublimation and
+    # subzero pavement, ice declines exponentially under the wheel wear law.
+    # Choose two incoming stores 0.1% apart straddling an hourly crossing.
+    case = synthetic("cold", 20261224, n=2, hours=6)
+    case.initial[:] = 0
+    case.initial[:, :4] = -9
+    case.initial[:, 10] = -9
+    case.initial[:, 6] = 0.08
+    case.material[:] = case.material[1]
+    case.material[:, -1] = 0.15
+    case.met[:] = [-6, 0.0025, 95000, 1, 0, 0, 0, 0, 235, -7, 1]
+    case.initial[:, 5] = np.array([1.0005, 0.9995]) * 0.01 * np.exp(0.319 * 0.15 * 5)
+    control, _, _ = solve(case, _core, minutes=1)
+    adaptive, _, _ = solve(case, _core, minutes=1, adaptive=True)
+    np.testing.assert_array_equal(control.view("u8"), adaptive.view("u8"))
+    assert (control[:, 6] > 0.01).all()
+    assert (control[:, 0] < 0).all()
+    np.testing.assert_allclose(
+        control[:, 5, 299], [0.010005, 0.009995], atol=1e-14, rtol=0
+    )
+    np.testing.assert_array_equal(
+        control[:, 5, [239, 299, 359]] >= 0.01,
+        [[True, True, False], [True, False, False]],
+    )
