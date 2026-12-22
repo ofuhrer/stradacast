@@ -17,7 +17,7 @@ impl Footprint {
     pub fn new(mass: f64, density: f64, texture: f64, retreat: bool) -> Self {
         let fraction = crate::contact::fraction(mass, density, texture);
         Self {
-            area: if retreat && fraction < 1. {
+            area: if retreat && fraction > 0. && fraction < 1. {
                 fraction.cbrt().powi(2)
             } else {
                 fraction

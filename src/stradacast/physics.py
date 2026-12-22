@@ -349,9 +349,18 @@ class _ColumnBatch:
         self.points = points
 
     def run(
-        self, scenario: Scenario, initial: np.ndarray | None
+        self,
+        scenario: Scenario,
+        initial: np.ndarray | None,
+        *,
+        keep: set[str] | None = None,
+        workers: _core.Workers | None = None,
     ) -> tuple[xr.Dataset, np.ndarray]:
         cfg = self.model.cfg
+        names = OUTPUT if keep is None else tuple(k for k in OUTPUT if k in keep)
+        indices = None if keep is None else [OUTPUT.index(k) for k in names]
+        if keep is not None and self.recycle_output:
+            raise ValueError("Projected output cannot reuse a previous trajectory")
         forcing = self.forcing
         n, m, h = (forcing.sizes[d] for d in ("sample", "member", "hour"))
         state = (
@@ -392,7 +401,7 @@ class _ColumnBatch:
                 )
         else:
             self.prior = None
-            results = np.empty((n * m, len(OUTPUT), kt))
+            results = np.empty((n * m, len(names), kt))
         valid = _core.advance_fields(
             state.reshape(n * m, -1),
             self.met,
@@ -404,6 +413,8 @@ class _ColumnBatch:
             stride,
             self.threads,
             reuse,
+            indices,
+            workers,
         )
         if not valid:
             raise SimulationError(
@@ -411,16 +422,17 @@ class _ColumnBatch:
             )
         if self.recycle_output and maintenance:
             self.prior = initial, actions, results
-        raw = results.reshape(n, m, len(OUTPUT), kt)
+        raw = results.reshape(n, m, len(names), kt)
         ds = xr.Dataset(
-            {k: (DIMS, raw[:, :, j, :]) for j, k in enumerate(OUTPUT)},
+            {k: (DIMS, raw[:, :, j, :]) for j, k in enumerate(names)},
             coords={
                 "sample": forcing["sample"],
                 "member": forcing.member,
                 "time": self.times,
             },
         )
-        ds["process"] = ds.process.astype("uint8")
+        if "process" in ds:
+            ds["process"] = ds.process.astype("uint8")
         ds["retention_capacity"] = ("sample", materials[:, 10])
         ds.attrs.update(
             model_version=self.model.version,

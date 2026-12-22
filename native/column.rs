@@ -34,6 +34,8 @@ pub struct Run<'a> {
     pub dt: usize,
     pub stride: usize,
     pub schedule: &'a [f64],
+    pub untreated: bool,
+    pub fields: Option<&'a [usize]>,
 }
 
 impl Run<'_> {
@@ -45,7 +47,26 @@ impl Run<'_> {
         mat: &[f64],
         out: &mut [f64],
     ) -> bool {
-        let times = out.len() / OUTPUT;
+        // The standard solver always has minute steps and no maintenance.
+        // Select once per trajectory so the compiler can fold the clock and
+        // remove brine bisection for untreated runs. Keep one integrator.
+        if self.dt == 60 && state[8].to_bits() == 0 && self.untreated {
+            self.integrate::<P, true>(state, met, sun, mat, out)
+        } else {
+            self.integrate::<P, false>(state, met, sun, mat, out)
+        }
+    }
+
+    fn integrate<P: Processes, const STANDARD: bool>(
+        &self,
+        state: &mut [f64],
+        met: &[f64],
+        sun: &[f64],
+        mat: &[f64],
+        out: &mut [f64],
+    ) -> bool {
+        let nominal = if STANDARD { 60 } else { self.dt };
+        let times = out.len() / self.fields.map_or(OUTPUT, <[usize]>::len);
         let [
             mut t,
             mut a,
@@ -75,24 +96,39 @@ impl Run<'_> {
             traffic,
         ] = <[f64; MATERIAL]>::try_from(mat).unwrap();
         let mut acc = [0.0_f64; OUTPUT];
+        let bulk = P::neutral_bulk(rough, 0.001);
+        let full_drain = P::drainage_fraction(nominal as f64);
+        let fine_drain = P::drainage_fraction(5.);
+        let full_weight = 1. / self.stride as f64;
+        let fine_weight = 5. / (nominal * self.stride) as f64;
+        let interval = nominal * self.stride;
+        let mut next_output = interval;
         let mut elapsed = 0;
-        while elapsed < self.schedule.len() / 2 * self.dt {
-            let k = elapsed / self.dt;
+        while elapsed < self.schedule.len() / 2 * nominal {
+            let k = elapsed / nominal;
             let j = (elapsed / 3600) * MET;
             let next = &met[j + MET..j + 2 * MET];
-            let offset = elapsed % self.dt;
-            let left = self.dt - offset;
+            let offset = elapsed % nominal;
+            let left = nominal - offset;
             let refine = snow > 0. || next[5] > 0.;
             let seconds = if refine { left.min(5) } else { left };
             let dt = seconds as f64;
             let per_hour = 3600. / dt;
             // Actions are instantaneous at the start of each nominal step.
-            let act = if offset == 0 {
+            let act = if !STANDARD && offset == 0 {
                 &self.schedule[2 * k..2 * k + 2]
             } else {
                 &[0., 0.][..]
             };
-            let alpha = if !elapsed.is_multiple_of(seconds) || !3600usize.is_multiple_of(seconds) {
+            let alpha = if STANDARD && (seconds == 60 || seconds == 5) {
+                // Aligned minute steps or five-second snow substeps.
+                let hour = elapsed % 3600;
+                if seconds == 60 {
+                    ((hour / 60) as f64 + 0.5) / 60.
+                } else {
+                    ((hour / 5) as f64 + 0.5) / 720.
+                }
+            } else if !elapsed.is_multiple_of(seconds) || !3600usize.is_multiple_of(seconds) {
                 ((elapsed % 3600) as f64 + 0.5 * dt) / 3600.
             } else {
                 let count = 3600 / seconds;
@@ -102,7 +138,7 @@ impl Run<'_> {
             let at = |idx: usize| met[j + idx] * (1. - alpha) + next[idx] * alpha;
             let (air, q, p, wind) = (at(0), at(1), at(2), at(3));
             let (rain, solid) = (next[4] / per_hour, next[5] / per_hour);
-            let sw = next[6] * sun[k * self.dt / 300] + next[7];
+            let sw = next[6] * sun[k * nominal / 300] + next[7];
             let lw = next[8];
             let wet_bulb = at(9);
             let vehicles = traffic * next[10];
@@ -136,9 +172,9 @@ impl Run<'_> {
             }
             snow += solid - arrival.max(0.);
             age = if snow > 0. { age + dt } else { 0. };
-            let SnowProperties { alb, density, .. } = P::snow_properties(snow, age, albedo);
+            let SnowProperties { alb, density } = P::snow_properties(snow, age, albedo);
             let previous_skin = skin;
-            let h = P::exchange_lengths(air, skin, p, wind, rough, 0.001);
+            let h = P::exchange(air, skin, p, wind, bulk);
             let raw = P::vapour(h, q, skin, p, dt);
             let mut vapour = raw;
             let mut frost = 0.;
@@ -194,16 +230,15 @@ impl Run<'_> {
             let (mut radiation, radiative_slope) = P::radiation(skin, alb, emis, sw, lw);
             let potential = P::traffic_heat(traffic * next[10].max(0.5));
             let contact = potential * 0.5;
-            let mut heat =
-                crate::contact::distribute(potential, contact, snow, density, i + f, retain);
-            let mut traffic_heat = potential - heat.untapped;
+            let open = crate::contact::distribute(potential, contact, 0., density, i + f, retain);
+            let (heat, traffic_heat);
             let slope = h + radiative_slope;
             // Area-mean atmospheric forcing with a common linearization.
             let (snow_top, top, flux, surface_melt) = if snow > 0. {
                 // Recompute after sublimation. Hold the local atmospheric
                 // linearization and resistance fixed for this melt interval.
                 let footprint = crate::melt::Footprint::new(snow, density, retain, true);
-                let local_r = P::snow_properties(snow, age, albedo).resistance / footprint.area;
+                let local_r = P::snow_resistance(snow, density) / footprint.area;
                 let air_flux = radiation + h * (air - skin) + latent + precip;
                 let at_zero = air_flux + slope * skin + potential - 0.5 * contact;
                 let candidate = (t + local_r * at_zero) / (1. + local_r * slope);
@@ -215,8 +250,6 @@ impl Run<'_> {
                 };
                 let period = footprint.integrate(snow, dose);
                 let top = t + period.area * (cap - t);
-                let open =
-                    crate::contact::distribute(potential, contact, 0., density, i + f, retain);
                 heat = crate::melt::heat(&open, period.area, potential, contact);
                 traffic_heat = potential - heat.untapped;
                 // Restore the substrate albedo for the snow-free time.
@@ -226,6 +259,8 @@ impl Run<'_> {
                 snow -= period.melted;
                 (cap, top, flux, period.melted)
             } else {
+                heat = open;
+                traffic_heat = potential - heat.untapped;
                 let external = radiation + h * (air - skin) + latent + precip + traffic_heat;
                 (t, t, external + slope * (skin - t), 0.)
             };
@@ -236,7 +271,8 @@ impl Run<'_> {
             b += dt * gain[2] / cb;
             d += dt * gain[3] / cd;
             t += (dt * gain[0] - surface_melt * FREEZE) / ct;
-            let (phase, equilibrium) = P::adjust(t, ct, w, i + f + snow, salt);
+            let (phase, equilibrium) =
+                P::adjust(t, ct, w, i + f + snow, if STANDARD { 0. } else { salt });
             if phase < 0. {
                 w += phase;
                 i -= phase;
@@ -256,7 +292,14 @@ impl Run<'_> {
             }
             t = equilibrium;
             let before = w;
-            let runoff = remove(&mut w, P::drainage(before, retain, dt));
+            let drain = if seconds == nominal {
+                full_drain
+            } else if seconds == 5 {
+                fine_drain
+            } else {
+                P::drainage_fraction(dt)
+            };
+            let runoff = remove(&mut w, P::drainage(before, retain, drain));
             let spray = remove(&mut w, P::spray(vehicles, before, dt));
             let exposure = vehicles * dt / 3600.;
             let (export, packed) = crate::depletion::wear(
@@ -269,10 +312,12 @@ impl Run<'_> {
             }
             acc[32] += export;
             acc[33] += packed;
-            let weight = if seconds == self.dt {
-                1. / self.stride as f64
+            let weight = if seconds == nominal {
+                full_weight
+            } else if seconds == 5 {
+                fine_weight
             } else {
-                dt / (self.stride * self.dt) as f64
+                dt / (self.stride * nominal) as f64
             };
             acc[34] += weight * heat.bare;
             acc[35] += weight * heat.snow;
@@ -283,7 +328,11 @@ impl Run<'_> {
             // They have already been applied before the flux integration.
             let flux = flux + prepaid;
             let net_melt = phase + surface_melt + arrival;
-            let salt_loss = P::salt_loss(salt, before, runoff + spray);
+            let salt_loss = if STANDARD {
+                0.
+            } else {
+                P::salt_loss(salt, before, runoff + spray)
+            };
             salt -= salt_loss;
             let mass_error = (w + i + f + snow - initial_water - rain - solid - vapour
                 + ploughed
@@ -327,7 +376,8 @@ impl Run<'_> {
                 | (u8::from((phase < -1e-10 || arrival < -1e-10) && rain > 1e-9) << 2)
                 | (u8::from(solid > 1e-9) << 3);
             acc[29] = ((acc[29] as u8) | flags) as f64;
-            if elapsed.is_multiple_of(self.dt * self.stride) {
+            if elapsed == next_output {
+                next_output += interval;
                 acc[..STATE].copy_from_slice(&[t, a, b, d, w, i, f, snow, salt, age, skin]);
                 acc[30] = P::freezing(w, salt);
                 acc[31] = density;
@@ -337,8 +387,14 @@ impl Run<'_> {
                     return false;
                 }
                 let pos = k / self.stride;
-                for (field, value) in acc.iter().enumerate() {
-                    out[field * times + pos] = *value;
+                if let Some(fields) = self.fields {
+                    for (field, &source) in fields.iter().enumerate() {
+                        out[field * times + pos] = acc[source];
+                    }
+                } else {
+                    for (field, value) in acc.iter().enumerate() {
+                        out[field * times + pos] = *value;
+                    }
                 }
                 acc.fill(0.);
             }

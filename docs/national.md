@@ -2,6 +2,8 @@
 
 These engineering trials measure the cost of publishing forecasts. They contain no comparison with observations. An open-sky run omits terrain and building shadows and cannot establish performance or skill for the terrain-aware configuration.
 
+For the subsequent comparison with the 2.0 release, see the [Balanced acceleration trials](acceleration.md).
+
 ## Balanced 2.0 measurements
 
 The 2.0 workload uses one representative untreated scenario crossed with 16 physical draws and every native weather member. The cycle is 18 December 2026 at 06 UTC. Both systems use the same open-sky selection of 1,877,618 samples at nominal 100 m along roads, with unsupported rows retained. Geographic version `1322d4d4f346518f56379a98e2dacf085f6b3bc15f4292f35043b85bd5a56818`. A single Linux node has two AMD EPYC 7713 processors, 128 physical cores in total and simultaneous multithreading. Each run uses 128 worker slots, four spatial sections, a 96 GiB working budget and 16 GiB forcing allowance. Inputs are staged GRIB files on shared storage. Cache state is uncontrolled.

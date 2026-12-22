@@ -1,0 +1,9 @@
+# For a single 128-core, 256-thread server. Validate memory and disk first.
+include = ["scale.toml"]
+
+[execution]
+threads = 256
+spatial_workers = 8
+
+[output]
+path = "data/scale-smt"

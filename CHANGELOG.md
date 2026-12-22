@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Reuse weather perturbations and native workers across Balanced draws. Large batches can prepare one draw ahead within the configured thread budget.
+- Specialize untreated minute steps and copy selected outputs after checking the full diagnostic budget. The physics, restart format and product schema are unchanged.
+- Add [paired timing and restart checks](docs/acceleration.md) and preserve absolute row offsets in Balanced block trials.
+
 ## 2.0.0 · Balanced by default
 
 - Balanced v1 is the default in Forecast and the CLI. The representative road product crosses all 16 physical draws with each requested weather member. The road profile includes pavement temperature.

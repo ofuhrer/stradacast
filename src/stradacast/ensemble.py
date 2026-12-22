@@ -1,6 +1,7 @@
 """Balanced v1. Explicit physical draws crossed with weather members."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -12,14 +13,16 @@ import geopandas as gp
 import numpy as np
 import xarray as xr
 
+from . import _core
 from .config import Material, Physics, Scenario, utc
 from .downscaling import _solar, downscale, sunshine
 from .exposure import AZIMUTHS
 from .grib import GRID, INSTANT, INTERVAL
-from .physics import STATE, ColumnModel
+from .physics import STATE, ColumnModel, _ColumnBatch
 from .products import classify
 
 HOUR = timedelta(hours=1)
+_PREFETCH_VALUES = 32768
 RAYS = [f"horizon_{d:03}" for d in AZIMUTHS]
 DESIGN = {
     "".join("H" if x > 0 else "L" for x in signs) + str(stir): (*signs, stir)
@@ -121,43 +124,74 @@ def _hourly_sun(f, points, start, count):
         f.beam_factor.values[:, i * 12 : (i + 1) * 12] = factor
 
 
-def _weather(native, points, cells, draw, base, signal, limit):
-    traffic, _, exchange, initial, stir = draw
-    # Own every array mutated below. All other localized fields are read-only.
-    f = base.copy(deep=False)
-    for name in ("longwave", "direct", "diffuse", "reflected", "cloud_cover"):
-        f[name] = base[name].copy(deep=True)
-    if stir:
-        f["wind_speed"] = np.hypot(f.wind_speed, stir)
-    f["wind_speed"] = f.wind_speed * (1 + 0.4 * exchange)
-    ix = native.indexes["cell"].get_indexer(cells)
-    sky = points.sky_view.to_numpy()[:, None, None]
-    lw = native.ATHD_S.values[ix]
-    weight = np.clip(1 - native.ASOD_S.values[ix] / 50, 0, 1)
-    changed = lw * (1 + initial * (0.05 + 0.04 * weight))
-    f.longwave.values[:] += sky * (changed - lw)
-    sign = traffic * exchange * signal
-    unit = native.CLCT.attrs.get("units")
-    if unit not in ("%", "1"):
-        raise ValueError("Specify CLCT units as % or 1")
-    cloud = f.cloud_cover.values[:, :, 1:]
-    if unit == "%":
-        cloud = cloud / 100.0
-    if np.any((cloud < 0) | (cloud > 1)):
-        raise ValueError("Cloud cover outside physical bounds")
-    d, b, c, delta = _balance(
-        f.direct.values[:, :, 1:],
-        native.ASWDIFD_S.values[ix, :, 1:],
-        cloud,
-        limit,
-        sign,
-    )
-    f.direct.values[:, :, 1:] = d
-    f.diffuse.values[:, :, 1:] = b * sky
-    f.reflected.values[:, :, 1:] = 0.2 * (1 - sky) * (d + b)
-    f.cloud_cover.values[:, :, 1:] = c * 100.0 if unit == "%" else c
-    f.longwave.values[:, :, 1:] += sky * delta
-    return f
+class _DrawWeather:
+    """Block-local terms shared by draws, before applying the local skyline."""
+
+    def __init__(
+        self, native: xr.Dataset, cells: np.ndarray, limit: np.ndarray
+    ) -> None:
+        ix = native.indexes["cell"].get_indexer(cells)
+        if (ix < 0).any():
+            raise ValueError("Missing native cell")
+        self.limit = limit
+        self.diffuse = native.ASWDIFD_S.values[ix, :, 1:]
+        self.lw = native.ATHD_S.values[ix]
+        weight = np.clip(1 - native.ASOD_S.values[ix] / 50, 0, 1)
+        self.amplitude = 0.05 + 0.04 * weight
+        self.unit = native.CLCT.attrs.get("units")
+        if self.unit not in ("%", "1"):
+            raise ValueError("Specify CLCT units as % or 1")
+        self.radiation = {}
+        self.wind = {}
+        self.longwave = {}
+
+    def apply(
+        self,
+        points: gp.GeoDataFrame,
+        draw: tuple[int, ...],
+        base: xr.Dataset,
+        signal: np.ndarray,
+    ) -> xr.Dataset:
+        traffic, _, exchange, initial, stir = draw
+        # Direct beam, native cloud and unshaded diffuse flux do not depend
+        # on the horizon. The signal for each stir is fixed within the block.
+        key = (traffic * exchange, stir)
+        if key not in self.radiation:
+            cloud = base.cloud_cover.values[:, :, 1:]
+            if self.unit == "%":
+                cloud = cloud / 100.0
+            if np.any((cloud < 0) | (cloud > 1)):
+                raise ValueError("Cloud cover outside physical bounds")
+            self.radiation[key] = _balance(
+                base.direct.values[:, :, 1:],
+                self.diffuse,
+                cloud,
+                self.limit,
+                traffic * exchange * signal,
+            )
+        d, b, c, delta = self.radiation[key]
+        if (stir, exchange) not in self.wind:
+            speed = base.wind_speed.values
+            if stir:
+                speed = np.hypot(speed, stir)
+            self.wind[stir, exchange] = speed * (1 + 0.4 * exchange)
+        if initial not in self.longwave:
+            changed = self.lw * (1 + initial * self.amplitude)
+            self.longwave[initial] = changed - self.lw
+        sky = points.sky_view.to_numpy()[:, None, None]
+        # xarray shallow copies own their Variable objects but share the data.
+        # Detach only arrays updated in-place, keeping their original dtype.
+        f = base.copy(deep=False)
+        f.wind_speed.data = self.wind[stir, exchange]
+        for name in ("longwave", "direct", "diffuse", "reflected", "cloud_cover"):
+            f[name].data = base[name].values.copy()
+        f.longwave.values[:] += sky * self.longwave[initial]
+        f.direct.values[:, :, 1:] = d
+        f.diffuse.values[:, :, 1:] = b * sky
+        f.reflected.values[:, :, 1:] = 0.2 * (1 - sky) * (d + b)
+        f.cloud_cover.values[:, :, 1:] = c * 100.0 if self.unit == "%" else c
+        f.longwave.values[:, :, 1:] += sky * delta
+        return f
 
 
 def _hour(value):
@@ -232,6 +266,15 @@ def _digest(state):
     return h.hexdigest()
 
 
+def _prefetch(batches):
+    """Consume a single iterator in order, including errors from preparation."""
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        pending = executor.submit(next, batches, None)
+        while (batch := pending.result()) is not None:
+            pending = executor.submit(next, batches, None)
+            yield batch
+
+
 @dataclass(frozen=True)
 class _Driver:
     design: ClassVar[str]
@@ -245,15 +288,28 @@ class _Driver:
     def _inputs(self, native, points, cells, start, history):
         raise NotImplementedError
 
-    def _trajectories(self, native, points, cells, start, history, minutes, initial):
+    def _trajectories(
+        self, native, points, cells, start, history, minutes, initial, keep=None
+    ):
+        # Release one worker from a large pool to prepare the next draw while
+        # the GIL is released by the solver. At most two packed draws are live.
+        overlap = (
+            keep is not None
+            and self.threads >= 8
+            and len(points) * native.sizes["member"] * native.sizes["hour"]
+            >= _PREFETCH_VALUES
+        )
+        threads = self.threads - int(overlap)
+        workers = _core.Workers(threads)
         inputs = self._inputs(native, points, cells, start, history)
-        for i, (label, (model, local, weather)) in enumerate(
-            zip(self.draws, inputs, strict=True)
-        ):
+        batches = (
+            _ColumnBatch(model, weather, local, minutes, threads)
+            for model, local, weather in inputs
+        )
+        ready = _prefetch(batches) if overlap else batches
+        for i, (label, batch) in enumerate(zip(self.draws, ready, strict=True)):
             state = None if initial is None else initial[:, i]
-            ds, end = model.simulate(
-                weather, local, self.scenario, state, minutes, self.threads
-            )
+            ds, end = batch.run(self.scenario, state, keep=keep, workers=workers)
             yield label, ds, end
 
     def _validate_state(self, state, points, start):
@@ -460,6 +516,7 @@ class Balanced(_Driver):
             )
         # Two skyline geometries and two radiation streams serve all 16 draws.
         # Cache only inside this block, never across issues or forecast products.
+        terms = _DrawWeather(native, cells, limit)
         bases = {}
         signals = {}
         for label in self.draws:
@@ -477,7 +534,7 @@ class Balanced(_Driver):
                     stir, len(points), (start - epoch) // HOUR, count, self.first_row
                 )
             local, base = bases[shelter]
-            weather = _weather(native, local, cells, draw, base, signals[stir], limit)
+            weather = terms.apply(local, draw, base, signals[stir])
             yield _column(traffic, pavement), local, weather
 
     def _batch(self, native, points, cells, state, minutes, fields):
@@ -509,7 +566,9 @@ class Balanced(_Driver):
             else state.reshape(len(points), len(self.draws), members, len(STATE))
         )
         for i, (_, road, end) in enumerate(
-            self._trajectories(native, points, cells, start, False, minutes, initial)
+            self._trajectories(
+                native, points, cells, start, False, minutes, initial, keep
+            )
         ):
             final[:, i * members : (i + 1) * members] = end
             if i == 0:

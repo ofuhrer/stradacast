@@ -18,7 +18,7 @@ For maps, start with `output.profile = "compact"` to publish mean pavement tempe
 
 For continuous initialization, [advance a deterministic analysis history](docs/guide/history.md) independently of forecast delivery. Each checkpoint can start both forecast systems. The caller supplies the analyses and chooses when to launch a forecast.
 
-Use the [motorway example](examples/motorways.toml) to start with a smaller network. The [national Balanced trials](docs/national.md#balanced-20-measurements) cover 1,877,618 samples on road vectors. On a 128-core server, open-sky forecasts with all hourly road members took 48 min 43 s and 116 GB for CH1, and 8 h 45 min 41 s and 856 GB for CH2. Both missed the national runtime targets. Use `validate` to estimate storage before running the [open-sky workload](examples/scale.toml). Zstandard compression is available with `output.compression = "zstd"`.
+Use the [motorway example](examples/motorways.toml) to start with a smaller network. The [national Balanced trials](docs/national.md#balanced-20-measurements) cover 1,877,618 samples on road vectors. On a 128-core server, the [unreleased solver with simultaneous multithreading](docs/acceleration.md) published all hourly road members under open sky in 26 min 32 s for CH1 (116 GB) and 4 h 56 min 4 s for CH2 (856 GB). These times improve on 2.0 but still exceed the 10- and 30-minute targets. Use `validate` to estimate storage before running the [open-sky workload](examples/scale.toml). Zstandard compression is available with `output.compression = "zstd"`.
 
 ## Run a forecast offline
 
