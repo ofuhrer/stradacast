@@ -34,7 +34,7 @@ impl Workers {
 }
 
 #[pyfunction]
-#[pyo3(signature = (state, forcing, sun, materials, actions, output, dt, stride, threads, reuse=None, fields=None, workers=None))]
+#[pyo3(signature = (state, forcing, sun, materials, actions, output, dt, stride, threads, reuse=None, fields=None, workers=None, adaptive=false))]
 #[allow(clippy::too_many_arguments)]
 fn advance_fields(
     py: Python<'_>,
@@ -50,6 +50,7 @@ fn advance_fields(
     reuse: Option<PyReadonlyArray1<'_, bool>>,
     fields: Option<Vec<usize>>,
     workers: Option<&Workers>,
+    adaptive: bool,
 ) -> PyResult<bool> {
     let n = state.shape()[0];
     let hours = forcing.shape()[1].saturating_sub(1);
@@ -104,6 +105,7 @@ fn advance_fields(
     let params = materials.as_slice()?;
     let result = output.as_slice_mut()?;
     let run = Run {
+        adaptive,
         dt,
         stride,
         schedule: actions.as_slice()?,
@@ -178,6 +180,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("PACKAGE_VERSION", env!("CARGO_PKG_VERSION"))?;
     m.add("MODEL_VERSION", Active::VERSION)?;
     m.add("STATE_VERSION", 1)?;
+    m.add("ADAPTIVE_SNOW", 1)?;
     m.add_class::<Workers>()?;
     m.add_function(wrap_pyfunction!(advance_fields, m)?)?;
     Ok(())

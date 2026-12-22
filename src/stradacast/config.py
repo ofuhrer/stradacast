@@ -147,6 +147,7 @@ class Execution(Settings):
     control: bool = False
     hours: int | None = Field(default=None, ge=1, le=120, strict=True)
     ensemble: Literal["balanced", "single"] = "balanced"
+    adaptive_snow: bool = Field(False, strict=True)
     epoch: datetime | None = None
     scenarios: tuple[Scenario, ...] = ("representative",)
     initialization: Literal["cold", "restart", "spinup", "analysis"] = "cold"
@@ -368,6 +369,8 @@ class Config(Settings):
                 t = utc(e.epoch)
                 if t.minute or t.second or t.microsecond:
                     raise ValueError("Expected an integral UTC epoch hour")
+        elif e.adaptive_snow:
+            raise ValueError("Only Balanced accepts adaptive_snow")
         elif e.epoch is not None:
             raise ValueError("Only Balanced accepts an epoch")
         if not e.scenarios or len(set(e.scenarios)) != len(e.scenarios):

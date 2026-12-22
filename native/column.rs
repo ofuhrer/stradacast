@@ -35,6 +35,7 @@ pub struct Run<'a> {
     pub stride: usize,
     pub schedule: &'a [f64],
     pub untreated: bool,
+    pub adaptive: bool,
     pub fields: Option<&'a [usize]>,
 }
 
@@ -111,7 +112,21 @@ impl Run<'_> {
             let offset = elapsed % nominal;
             let left = nominal - offset;
             let refine = snow > 0. || next[5] > 0.;
-            let seconds = if refine { left.min(5) } else { left };
+            let seconds = if !refine {
+                left
+            } else if STANDARD
+                && self.adaptive
+                && next[4] == 0.
+                && w == 0.
+                && t < -0.5
+                && skin < -0.5
+            {
+                // Cold, dry snow. Re-evaluate after each substep and never
+                // cross the original minute, even when the regime changes.
+                left.min(if t < -2. && skin < -2. { 30 } else { 15 })
+            } else {
+                left.min(5)
+            };
             let dt = seconds as f64;
             let per_hour = 3600. / dt;
             // Actions are instantaneous at the start of each nominal step.

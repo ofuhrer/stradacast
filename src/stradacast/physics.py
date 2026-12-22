@@ -355,6 +355,7 @@ class _ColumnBatch:
         *,
         keep: set[str] | None = None,
         workers: _core.Workers | None = None,
+        adaptive_snow: bool = False,
     ) -> tuple[xr.Dataset, np.ndarray]:
         cfg = self.model.cfg
         names = OUTPUT if keep is None else tuple(k for k in OUTPUT if k in keep)
@@ -415,6 +416,7 @@ class _ColumnBatch:
             reuse,
             indices,
             workers,
+            adaptive_snow,
         )
         if not valid:
             raise SimulationError(

@@ -19,8 +19,9 @@ __all__ = [
 ]
 
 __version__ = version("stradacast")
-if getattr(_core, "PACKAGE_VERSION", None) != __version__ or not hasattr(
-    _core, "Workers"
+if (
+    getattr(_core, "PACKAGE_VERSION", None) != __version__
+    or getattr(_core, "ADAPTIVE_SNOW", None) != 1
 ):
     raise ImportError(
         "StradaCast Python and native versions differ. Rebuild and reinstall together."

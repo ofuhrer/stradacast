@@ -7,7 +7,6 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from itertools import product
 from math import prod
-from typing import ClassVar
 
 import geopandas as gp
 import numpy as np
@@ -31,6 +30,7 @@ DESIGN = {
     for stir in (0, 3)
 }
 VERSION = "column-3/balanced-1"
+ADAPTIVE_VERSION = VERSION + "/adaptive-snow-1"
 
 
 def _column(traffic, pavement):
@@ -277,7 +277,8 @@ def _prefetch(batches):
 
 @dataclass(frozen=True)
 class _Driver:
-    design: ClassVar[str]
+    design: str = field(init=False)
+    adaptive_snow: bool = field(default=False, init=False)
     scenario: Scenario = field(default="representative", init=False)
     threads: int = field(default=1, kw_only=True)
     draws: tuple[str, ...] = field(default=("base",), init=False)
@@ -309,7 +310,13 @@ class _Driver:
         ready = _prefetch(batches) if overlap else batches
         for i, (label, batch) in enumerate(zip(self.draws, ready, strict=True)):
             state = None if initial is None else initial[:, i]
-            ds, end = batch.run(self.scenario, state, keep=keep, workers=workers)
+            ds, end = batch.run(
+                self.scenario,
+                state,
+                keep=keep,
+                workers=workers,
+                adaptive_snow=self.adaptive_snow,
+            )
             yield label, ds, end
 
     def _validate_state(self, state, points, start):
@@ -437,6 +444,8 @@ class _Driver:
             cycle=start.isoformat(),
             kind="history" if history else "forecast",
         )
+        if self.adaptive_snow:
+            result.attrs["model_version"] = self.design
         return result
 
 
@@ -446,7 +455,7 @@ class RoadDriver(_Driver):
 
     physics: Physics = Physics()
     scenario: Scenario = field(default="representative", kw_only=True)
-    design = "single-1"
+    design: str = field(default="single-1", init=False)
 
     def __post_init__(self):
         if (
@@ -474,13 +483,18 @@ class RoadDriver(_Driver):
 class Balanced(_Driver):
     """Untreated representative traffic. Epoch and row order define the draw streams."""
 
-    design = VERSION
+    design: str = field(default=VERSION, init=False)
+    adaptive_snow: bool = field(default=False, kw_only=True)
     epoch: datetime
     draws: tuple[str, ...] = field(default=tuple(DESIGN), kw_only=True)
     first_row: int = 0
 
     def __post_init__(self):
         _hour(self.epoch)
+        if type(self.adaptive_snow) is not bool:
+            raise ValueError("Expected a boolean adaptive_snow")
+        if self.adaptive_snow:
+            object.__setattr__(self, "design", ADAPTIVE_VERSION)
         if (
             not isinstance(self.draws, tuple)
             or not self.draws
