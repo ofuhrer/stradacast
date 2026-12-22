@@ -1,0 +1,286 @@
+{
+  "init_utc": "2026-12-18T06:00:00Z",
+  "physical": 16,
+  "road_samples": 1877618,
+  "release_tag": "v2.0.0",
+  "candidate_source": "dc8a901",
+  "systems": {
+    "ch1": {
+      "hours": 33,
+      "weather_members": 11,
+      "native_cells": 25300,
+      "target_s": 600,
+      "windows": {
+        "width": 6481,
+        "offsets": [
+          0,
+          375523,
+          938809,
+          1689856
+        ],
+        "fields": 20,
+        "digest": [
+          "234493a37c77f0ccd3825edebd0036051dde25f20f3acbd3511d50214a9bf281",
+          "eb29a3ace83c3bfe61933ec8779d9828beb368c06e7f6fd32fd74c29878cc18f",
+          "a29dfb3a9ed9f098ca82035422968f7e75a0548f1f17a252f3584d8e6df21471",
+          "bcb10cb92f355f678e71f352730e910d0684175db2d5d23a4cb106faa7996837"
+        ],
+        "state": [
+          "aeb85e996896fc65168cee32e202e2bff957926abe9d5b38c795379a196676c8",
+          "5faac402f06f8850f034dc56ce6a25c588e1612d75cad91a3180819167a066c3",
+          "2639dc7893dafd8d9ec9c42615429d26b40a6ee0d16c41d6662a254963d010ed",
+          "25402037771d65f4e119af17638f867d03167bbba52a60c8abe993a4845e70d6"
+        ],
+        "plans": [
+          {
+            "build": "release",
+            "compute_threads": 111,
+            "sections": 4,
+            "elapsed_s": [
+              9.853307981975377,
+              14.975524506997317,
+              7.960412111016922,
+              7.615806879999582
+            ],
+            "native_s_per_section": [
+              4.158921033988008,
+              10.81594484600646,
+              3.892618504251004,
+              3.7600446287106024
+            ]
+          },
+          {
+            "build": "candidate",
+            "compute_threads": 111,
+            "sections": 4,
+            "elapsed_s": [
+              6.503603498975281,
+              10.598605758976191,
+              5.214979778975248,
+              5.1323520530131646
+            ],
+            "native_s_per_section": [
+              2.8809276488464093,
+              8.122936414234573,
+              2.893487508248654,
+              2.7746010513219517
+            ]
+          },
+          {
+            "build": "candidate",
+            "compute_threads": 223,
+            "sections": 4,
+            "elapsed_s": [
+              4.38919174898183,
+              8.259421697992366,
+              4.299958286981564,
+              4.293684842996299
+            ],
+            "native_s_per_section": [
+              1.9836471650778549,
+              5.8577275309944525,
+              1.8799471390229883,
+              1.8700397267239168
+            ]
+          },
+          {
+            "build": "candidate",
+            "compute_threads": 223,
+            "sections": 2,
+            "elapsed_s": [
+              5.389841065974906,
+              9.156783393002115,
+              5.491888270014897,
+              5.54120935103856
+            ],
+            "native_s_per_section": [
+              1.966864909598371,
+              5.993308373144828,
+              1.9515588348731399,
+              2.0380997584434226
+            ]
+          },
+          {
+            "build": "candidate",
+            "compute_threads": 223,
+            "sections": 8,
+            "elapsed_s": [
+              4.145407424017321,
+              8.649229975009803,
+              4.177432555006817,
+              4.0186584329931065
+            ],
+            "native_s_per_section": [
+              1.9702689278055914,
+              5.8843126447245595,
+              1.83439218710555,
+              1.845344473127625
+            ]
+          }
+        ]
+      },
+      "release": {
+        "worker_slots": 128,
+        "sections": 4,
+        "publication_s": 2923.2941347619635,
+        "rss_kib": 22453252,
+        "stored_bytes": 116218887129,
+        "viewport_s": 3.908533795038238,
+        "verification_s": 361.70043053798145,
+        "stage_s": {
+          "simulation": 2488.106102593476,
+          "downscaling": 86.10093733452959,
+          "section_wait": 164.3998767734447,
+          "road_products": 40.16472320779576,
+          "decode": 38.647157019004226
+        }
+      },
+      "candidate": {
+        "worker_slots": 256,
+        "sections": 8,
+        "publication_s": 1592.2077983960044,
+        "rss_kib": 26537140,
+        "stored_bytes": 116218887130,
+        "viewport_s": 4.451265036012046,
+        "verification_s": 356.0916820989805,
+        "stage_s": {
+          "simulation": 1190.1215084674623,
+          "downscaling": 74.81262846515165,
+          "section_wait": 139.59100261222193,
+          "road_products": 30.77829311475216,
+          "decode": 38.92386257601902
+        }
+      }
+    },
+    "ch2": {
+      "hours": 120,
+      "weather_members": 21,
+      "native_cells": 7690,
+      "target_s": 1800,
+      "windows": {
+        "width": 934,
+        "offsets": [
+          0,
+          375523,
+          938809,
+          1689856
+        ],
+        "fields": 20,
+        "digest": [
+          "d89f183e2ad1a995176521f7fc5457f0473c4d4b973c6c0b66f7030e0f38b5ca",
+          "45f4ad0c97059de958fe759970f2151cbd9b0d51688db1a7f24c9dd498e5ae30",
+          "90184d3a4a28ed6ccc57e42359209dc0f193afbb3de72a21160432da691c1dca",
+          "eb9d4449f405d437bdb02f68e56a02b5541e65c0980e9b263f1dfc3c01a2a9cd"
+        ],
+        "state": [
+          "7109c11f079a1f617e11edf8ec1312ec66aa72d3767d2a082b694c66eb9f943a",
+          "0d0a99649ec713eb9af832387a720301cc262c387ba31dae891e4e4a010dc5e8",
+          "dcd97622c74d97c97a3f00b4609de3aa4dfc1ffeb40c17da16a1e2b8918e308a",
+          "c4a335365afae0630185c1becb6bca34a724e0d7ed8eae99c98f9065c26c63ec"
+        ],
+        "plans": [
+          {
+            "build": "release",
+            "compute_threads": 111,
+            "sections": 4,
+            "elapsed_s": [
+              9.311201825039461,
+              22.998836304992437,
+              16.830161785008386,
+              8.651868124958128
+            ],
+            "native_s_per_section": [
+              3.9266532577457838,
+              17.462033204719773,
+              11.412716451028246,
+              5.097313025020412
+            ]
+          },
+          {
+            "build": "candidate",
+            "compute_threads": 111,
+            "sections": 4,
+            "elapsed_s": [
+              4.872012653038837,
+              16.906981399049982,
+              12.434294742008206,
+              5.514776038995478
+            ],
+            "native_s_per_section": [
+              2.887752906070091,
+              13.345059889528784,
+              8.844122062451788,
+              3.70883000853064
+            ]
+          },
+          {
+            "build": "candidate",
+            "compute_threads": 223,
+            "sections": 4,
+            "elapsed_s": [
+              3.974003776034806,
+              15.116735694988165,
+              10.091561801033095,
+              4.625180571980309
+            ],
+            "native_s_per_section": [
+              1.9506513347296277,
+              10.133726899017347,
+              6.376667828313657,
+              2.5824975309951697
+            ]
+          },
+          {
+            "build": "candidate",
+            "compute_threads": 223,
+            "sections": 8,
+            "elapsed_s": [
+              3.7982541089877486,
+              15.087626950989943,
+              9.92680452100467,
+              4.492378636961803
+            ],
+            "native_s_per_section": [
+              1.936315500861383,
+              10.317808660627634,
+              6.279924643728009,
+              2.584408518356213
+            ]
+          }
+        ]
+      },
+      "release": {
+        "worker_slots": 128,
+        "sections": 4,
+        "publication_s": 31541.068869006005,
+        "rss_kib": 21124188,
+        "stored_bytes": 855766581131,
+        "viewport_s": 7.551918518962339,
+        "verification_s": 8200.697545287025,
+        "stage_s": {
+          "simulation": 27868.315514217393,
+          "downscaling": 474.4965795848984,
+          "section_wait": 2509.2540360449348,
+          "road_products": 294.0298934266757,
+          "decode": 91.47287493100157
+        }
+      },
+      "candidate": {
+        "worker_slots": 256,
+        "sections": 8,
+        "publication_s": 17763.87491462403,
+        "rss_kib": 21692404,
+        "stored_bytes": 855766581131,
+        "viewport_s": 8.134614932001568,
+        "verification_s": 8280.144796259003,
+        "stage_s": {
+          "simulation": 13932.918556442586,
+          "downscaling": 590.1864918846986,
+          "section_wait": 2609.383875450003,
+          "road_products": 215.67161106342974,
+          "decode": 89.76842943200609
+        }
+      }
+    }
+  }
+}
