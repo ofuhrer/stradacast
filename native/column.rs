@@ -105,6 +105,12 @@ impl Run<'_> {
         let interval = nominal * self.stride;
         let mut next_output = interval;
         let mut elapsed = 0;
+        // The radiation input is piecewise constant in five-minute bins.
+        // Probe a new bin at fine resolution. A rapid skin response (half
+        // the cold eligibility margin) suspends coarsening for one minute
+        // after the latest jump. Reset at the next hourly forcing boundary
+        // so an hourly restart needs no extra state and probes again.
+        let mut fine_until = 0;
         while elapsed < self.schedule.len() / 2 * nominal {
             let k = elapsed / nominal;
             let j = (elapsed / 3600) * MET;
@@ -116,6 +122,8 @@ impl Run<'_> {
                 left
             } else if STANDARD
                 && self.adaptive
+                && elapsed >= fine_until
+                && !elapsed.is_multiple_of(300)
                 && next[4] == 0.
                 && w == 0.
                 && t < -0.5
@@ -322,6 +330,9 @@ impl Run<'_> {
             );
             let remaining = crate::melt::Footprint::new(snow, density, retain, true).area;
             skin = t + remaining * (snow_top - t);
+            if STANDARD && self.adaptive && refine && (skin - previous_skin).abs() > 0.25 {
+                fine_until = (elapsed + 60).min(elapsed.div_ceil(3600) * 3600);
+            }
             if snow == 0. {
                 age = 0.;
             }

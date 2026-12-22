@@ -15,7 +15,17 @@ from stradacast.products import classify
 from tools.compare_solver import load
 from tools.snow_references import LIMITS, OUT
 
-REGIMES = ("cold", "accumulate", "thaw", "freeze", "contact", "trace", "dry", "treated")
+REGIMES = (
+    "cold",
+    "accumulate",
+    "thaw",
+    "freeze",
+    "contact",
+    "trace",
+    "dry",
+    "treated",
+    "sunbreak",
+)
 FIELDS = {"pavement": 0, "skin": 10, "snow": 7, "ice": 5}
 
 
@@ -79,6 +89,16 @@ def synthetic(regime, seed, n=64, hours=10):
             -6 if regime == "trace" else -1, -2 if regime == "trace" else 0.3, (n, 6)
         )
         met[:, 4:, 6] = 300
+    if regime == "sunbreak":
+        # Deep insulating snow under light wind. Abrupt partial illumination
+        # stresses the atmospheric exchange and surface melt calculation.
+        t = rng.uniform(-6, -1, n)
+        air -= 3
+        sun[:] = np.tile(np.repeat([0.0, 1.0, 0.0, 1.0], 3), hours)
+        x[:, 7] = rng.uniform(5.0, 20.0, n)
+        x[:, 5] = rng.uniform(0.0, 10.0, n)
+        met[:, :, 6] = rng.uniform(175, 500, (n, 1))
+        met[:, :, 7] = 80.0
     if regime not in REGIMES:
         raise ValueError(regime)
     x[:, :4] = t[:, None] + np.linspace(0, 1, 4)
@@ -91,6 +111,10 @@ def synthetic(regime, seed, n=64, hours=10):
     met[:, :, 8] = rng.uniform(235, 315, (n, 1))
     met[:, :, 9] = air - 1.0
     met[:, :, 10] = np.where(h < 3, 0.15, 1.0)
+    if regime == "sunbreak":
+        met[:, :, 3] = rng.uniform(0.5, 2, (n, 1))
+        met[:, :, 8] = 225.0
+        x[:, 10] = t - 6
     return Case(x, met, sun, mat, actions)
 
 

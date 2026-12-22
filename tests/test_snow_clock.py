@@ -14,7 +14,8 @@ from tools.snow_study import check_split, difference, solve, synthetic
 
 
 @pytest.mark.parametrize(
-    "regime", ["cold", "accumulate", "thaw", "freeze", "contact", "dry", "treated"]
+    "regime",
+    ["cold", "accumulate", "thaw", "freeze", "contact", "dry", "treated", "sunbreak"],
 )
 def test_cold_step_accuracy_and_restarts(regime):
     case = synthetic(regime, 57424, n=12)
@@ -87,3 +88,13 @@ def test_adaptive_lineage(tmp_path, request_ch1):
             output.surface_temperature.values[:1],
             expected.surface_temperature.values.astype("f4"),
         )
+
+
+def test_sudden_skin_change_holds_fine_steps_then_releases():
+    # Inspect native minute endpoints irrespective of product cadence.
+    case = synthetic("sunbreak", 42, n=12)
+    fine, _, _ = solve(case, _core, minutes=1)
+    fast, _, _ = solve(case, _core, minutes=1, adaptive=True)
+    assert abs(fine[0, 10, 0] - case.initial[0, 10]) > 2
+    np.testing.assert_array_equal(fast[0, :, 0].view("u8"), fine[0, :, 0].view("u8"))
+    assert abs(fine[0, 10, 1] - fast[0, 10, 1]) > 1e-5

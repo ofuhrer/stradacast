@@ -36,7 +36,11 @@ For Balanced, set `adaptive_snow = true` in `[execution]` or construct
 `Balanced(epoch, adaptive_snow=True)`. The default remains false. With snow
 present or falling, a dry column without rain can take up to 15 s if both
 pavement and surface are below −0.5 °C, or 30 s if both are below −2 °C.
-Otherwise it retains the 5 s snow limit. Every substep reassesses the state
+Otherwise it retains the 5 s snow limit. The first snow step at a five-minute
+radiation boundary uses 5 s. A skin change above 0.25 K in one snow step
+holds the fine clock for a minute or until the next hourly forcing boundary,
+whichever comes first. Further jumps restart the hold.
+Every substep reassesses the state
 and ends no later than the next minute boundary. Snow-free periods retain
 the usual minute step. Reporting frequency is independent of this choice.
 
