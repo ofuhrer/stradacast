@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add [experimental partial shade](docs/guide/components.md#partial-shade-in-balanced) for small Balanced batches with five horizon profiles per road interval. Default forecasts and standard checkpoints are unchanged.
+
 - Enable [adaptive snow integration](docs/snow-clock.md) for Balanced forecasts and ensemble spin-up. Deterministic analyses and single mode retain the five-second snow limit. Reuse existing fixed analyses. Set `execution.adaptive_snow = false` to reproduce fixed forecasts or resume their checkpoints. Regenerate experimental `adaptive-snow-1` histories and forecasts before switching to `adaptive-snow-2`.
 
 - Document the [standalone core and integrations](docs/guide/system.md). During early development, interface changes can ship without a deprecation period. Pin a release for a fixed interface.

@@ -11,6 +11,7 @@ import numpy as np
 import shapely as sh
 import xarray as xr
 
+from ._shade import PartialShade as PartialShade
 from .config import SCENARIOS, Physics, Scenario
 from .downscaling import downscale
 from .exposure import AZIMUTHS, RAY_VERSION, exposure

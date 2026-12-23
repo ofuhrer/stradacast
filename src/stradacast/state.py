@@ -26,6 +26,9 @@ def _layout(points, driver, valid):
         or not points.supported.any()
     ):
         raise ValueError("Require distinct road samples and some supported rows")
+    # The portable format reconstructs a standard Balanced driver on read.
+    if driver._settings()["design"] != VERSION:
+        raise ValueError("The analysis directory requires standard Balanced geometry")
     if driver.first_row or driver.draws != tuple(DESIGN) or valid < _hour(driver.epoch):
         raise ValueError(
             "Require the complete Balanced design and a valid analysis time"

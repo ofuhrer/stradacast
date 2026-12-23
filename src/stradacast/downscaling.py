@@ -22,6 +22,11 @@ def vapour_pressure(t: np.ndarray) -> np.ndarray:
 def _solar(points: gp.GeoDataFrame, start: datetime, hours: int):
     times = np.arange(hours * 12) / 12 + start.hour + 1 / 24
     gamma = 2 * np.pi / 365 * (start.timetuple().tm_yday - 1 + (times - 12) / 24)
+    return _sun_angles(points, times, gamma)
+
+
+def _sun_angles(points: gp.GeoDataFrame, times: np.ndarray, gamma: np.ndarray):
+    """Solar angles given UTC hours and fractional-year angles in radians."""
     correction = 229.18 * (
         0.000075
         + 0.001868 * np.cos(gamma)

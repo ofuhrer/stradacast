@@ -234,8 +234,8 @@ def test_component_guide(tmp_path):
     subprocess.run([sys.executable, "examples/synthetic.py"], check=True, cwd=tmp_path)
     guide = (EXAMPLES.parent / "docs/guide/components.md").read_text()
     blocks = re.findall(r"```python\n(.*?)```", guide, re.DOTALL)
-    assert len(blocks) == 3
-    # The third example requires a road interval. Supply a 3D line and
+    assert len(blocks) == 4
+    # Both exposure examples require a road interval. Supply a 3D line and
     # synthetic raster profiles at the two data boundaries, without OGD.
     road_fixture = """
 from unittest.mock import patch
@@ -249,7 +249,10 @@ lines = gp.GeoDataFrame(
     dict(road_id=["segment"], category=["road"], structure=["open"]),
     geometry=[line], crs=2056,
 )
-sites = sample(lines).assign(supported=True, lat=47.1, lon=9.45)
+sites = sample(lines).assign(
+    supported=True, lat=47.1, lon=9.45, sky_view=1.0,
+    **{f"horizon_{k:03}": 0.0 for k in AZIMUTHS},
+)
 def exposure_fixture(locations, cache, mode):
     angles = {f"horizon_{k:03}": np.linspace(0, 60, len(locations)) for k in AZIMUTHS}
     return locations.assign(**angles, terrain_incomplete=False, local_incomplete=False), {}
@@ -265,6 +268,9 @@ patch("stradacast.experimental.exposure", side_effect=exposure_fixture).start()
                 blocks[2],
                 "assert trial.pavement_temperature.shape == (1, 11, 2, 21)",
                 "assert float(trial.exposure_variance.max()) > 0",
+                blocks[3],
+                "assert trial.pavement_temperature.shape == (1, 16, 11, 2)",
+                "assert trial.attrs['model_version'].endswith('partial-shade-1')",
             ]
         )
     )
