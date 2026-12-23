@@ -171,3 +171,28 @@ Use `background="both"` with the same inputs to compare the instantaneous and da
 
 ```{autofunction} stradacast.experimental.interval_forecast
 ```
+
+## Partial shade in Balanced
+
+Use `PartialShade` for a small batch when a road interval has several distinct sight lines to the sun. It keeps the 16 Balanced physical draws per weather member. Each draw advances one pavement column under a weighted radiation field. Use `interval_forecast` above if you need a separate temperature at each position.
+
+The example uses the supported points, original centrelines, normalized weather and cell mapping from the interval example. Choose an epoch no later than your first weather block.
+
+```python
+from datetime import datetime
+from stradacast.experimental import PartialShade, interval_horizons
+
+rays = interval_horizons(points, roads, cfg.cache, positions=5)
+epoch = datetime.fromisoformat(native.attrs["cycle"])
+driver = PartialShade(epoch, horizons=rays)
+trial = driver.forecast(native, points, cells)
+print(trial.pavement_temperature.mean(("physical", "member")))
+```
+
+For a continuous analysis, call `driver.advance` with deterministic hourly forcing. Pass the returned state to the next adjacent call or fork an ensemble with `driver.forecast(..., state=state)`. Preserve the epoch, point order, draw order and horizon geometry. The experimental checkpoint has a distinct identity. The standard `AnalysisState` directory only supports regular Balanced. The CLI and configuration defaults are unchanged.
+
+The horizon array has dimensions `(sample, position, azimuth)`, matching sample identifiers in order. Use positions 0, 0.25, 0.5, 0.75 and 1. Angles are in degrees above the horizontal, with azimuth clockwise from LV95 grid north. Supply 24 directions at 15° spacing or 360 directions at 1° spacing. Set the array's `units` attribute to `"degree"`. Periodic linear interpolation of coarse directions cannot resolve narrow obstructions. For a different sky-view footprint, supply a second array with the same sample order as `sky_horizons=`.
+
+At each heading, rank angles from lowest to highest. Calculate visibility at minute midpoints, weight by horizontal solar potential and integrate into five-minute slots. The brighter half combines the two lowest horizons and the median with weights 0.4, 0.4 and 0.2. The darker half uses the two highest horizons and the median with the same weights. An individual slot can exceed the hourly mean. The hourly mean transmission stays between zero and one.
+
+Half the draws also redirect a fraction of diffuse light towards the sun and adjust sky view for diffuse, reflected and longwave fluxes. The fraction is direct horizontal irradiance divided by top-of-atmosphere horizontal irradiance, bounded to [0, 1] and zero without incoming sunlight. The other half retain Balanced's diffuse and longwave treatment. These hypotheses need independent evaluation. In particular, uncertain surrounding geometry can affect bridge contrasts at night.

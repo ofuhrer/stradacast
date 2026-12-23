@@ -14,6 +14,7 @@ science = {
     "subset.py",
     "exposure.py",
     "experimental.py",
+    "_shade.py",
     "column.rs",
     "processes.rs",
     "lib.rs",
