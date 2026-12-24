@@ -7,7 +7,7 @@
   },
   "dependencies": {
     "esbuild": "0.28.2",
-    "hyparquet": "1.35.2",
+    "hyparquet": "1.35.3",
     "zarrita": "0.7.7"
   }
 }
