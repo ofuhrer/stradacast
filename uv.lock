@@ -686,7 +686,7 @@ wheels = [
 
 [[package]]
 name = "eccodes"
-version = "2.50.1"
+version = "2.51.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "attrs" },
@@ -694,13 +694,13 @@ dependencies = [
     { name = "findlibs" },
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a3/96/eb83541e85ff3943e9d55de17f952814192eccc8a3deb8c1daf25801cddf/eccodes-2.50.1.tar.gz", hash = "sha256:e8e2172e95b60f395adb92fa608db693d47938370d4c870a3eebc0a740237296", size = 2470584, upload-time = "2026-11-11T16:23:51.711Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/38/bf/7f9105dfa04297aa8f8c37bacec1d992b2b77ea7b5dc1fd34ddc1225a99d/eccodes-2.51.0.tar.gz", hash = "sha256:bc285becd6024bcd4febf96905264caffbd64945f38c2aaf3e861c53c7ac076d", size = 2470586, upload-time = "2026-12-20T16:41:28.123Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/63/d9/2c30fd206ea0f63756eeb97dd3a41053b113fc2f6a574fe9f7a83b7cd4c5/eccodes-2.50.1-cp312-cp312-win_amd64.whl", hash = "sha256:7167c983e4c98cc1090d3f72efa12f4f3649a8ef11086fff64fe7da3e301234e", size = 7557393, upload-time = "2026-11-11T16:23:19.977Z" },
-    { url = "https://files.pythonhosted.org/packages/38/0d/aac77d056889ce32a541231e43e009e9c4f927b6a469070e187076aa9b42/eccodes-2.50.1-cp313-cp313-win_amd64.whl", hash = "sha256:d6e77380dbc2917c338ff4bcd69f1a35ee6c0f4ed8ec1abfbfb61127ff886a0e", size = 7557394, upload-time = "2026-11-11T16:23:21.299Z" },
-    { url = "https://files.pythonhosted.org/packages/29/02/8584dd1bec8df3459871e9e78eabb36d9c4e3fa9eba30f67d52148e303ce/eccodes-2.50.1-cp314-cp314-win_amd64.whl", hash = "sha256:a72c4bed40ca258461aa55dfd2cd1f7bf9c69334ecad1716c9bcedc098e22ae7", size = 7587542, upload-time = "2026-11-11T16:23:22.736Z" },
-    { url = "https://files.pythonhosted.org/packages/a5/84/036039cad8c90fd02162220846caa1a48efdbfc582da4f247f7174bfbaa7/eccodes-2.50.1-cp315-cp315-win_amd64.whl", hash = "sha256:19bb8d69c144623db9b3fe04a14a1dd007d3437cac7e66c8a1f68560d98ccadd", size = 7587536, upload-time = "2026-11-11T16:23:35.897Z" },
-    { url = "https://files.pythonhosted.org/packages/8f/4f/c8779a841b87ef2aeb737ed557a34722e2df1bad5591083a7cd76a6f8b23/eccodes-2.50.1-py3-none-any.whl", hash = "sha256:2fd6c5f86183ca156778fd9a97425a5e6ff0449d0a11edbe70a96417c3a0cc35", size = 91619, upload-time = "2026-11-11T16:23:50.822Z" },
+    { url = "https://files.pythonhosted.org/packages/84/25/d6423f6afa904cebb858a7a20cf8abc67afe453fea41c4432f3df411e653/eccodes-2.51.0-cp312-cp312-win_amd64.whl", hash = "sha256:dd4b6e9d05e9ebe8070f37bcf2c1c698165f327b3fb6dc721c9ad75a1cac674f", size = 8151410, upload-time = "2026-12-20T16:40:55.956Z" },
+    { url = "https://files.pythonhosted.org/packages/06/21/e01dab9939095b51916cd6f04a889b5b77a61ea574ccc1a9e574b930ce51/eccodes-2.51.0-cp313-cp313-win_amd64.whl", hash = "sha256:aac19ecd6e98a9c30f36f46a7a96145f43f454eb302d78fb3f3bd8048c13ce68", size = 8151407, upload-time = "2026-12-20T16:40:57.815Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/c7/eb40e8e5bb990f5e103104e0bdbc4c337afd69097f3cad3dd0c8f4a17a09/eccodes-2.51.0-cp314-cp314-win_amd64.whl", hash = "sha256:29bd5c1e1c65e1e978fc27fb3463699c3bedef6716144aa5ef35c8273d511378", size = 8215193, upload-time = "2026-12-20T16:40:59.612Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/f0/6da70946ee9afce932d50610d04a764f905f4fa83784712e26bb7f2b68d8/eccodes-2.51.0-cp315-cp315-win_amd64.whl", hash = "sha256:90b80b00cad61bb796d01c9430f0e6bfebcfca80fc59381aa185ba2c2221825f", size = 8215193, upload-time = "2026-12-20T16:40:57.327Z" },
+    { url = "https://files.pythonhosted.org/packages/15/6c/e2183191901532897723d121861cfa196d8c5034eeeafa523f49170af669/eccodes-2.51.0-py3-none-any.whl", hash = "sha256:67d291c4cec0fd413be3d8a39b1fd95ef4134fa6892844c2141d077381e6d8e6", size = 91619, upload-time = "2026-12-20T16:41:27.107Z" },
 ]
 
 [[package]]
