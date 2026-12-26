@@ -2694,7 +2694,7 @@ wheels = [
 
 [[package]]
 name = "stradacast"
-version = "2.1.0.dev1"
+version = "2.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "dask", extra = ["array"] },

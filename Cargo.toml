@@ -1,6 +1,6 @@
 [package]
 name = "stradacast"
-version = "2.1.0-dev.1"
+version = "2.2.0"
 edition = "2024"
 license = "BSD-3-Clause"
 publish = false

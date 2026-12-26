@@ -30,26 +30,26 @@ sh tools/build.sh
 
 ## Scientific checks
 
-The four finite volumes exchange heat through neighbouring thermal resistances. The exposed surface exchanges shortwave, longwave, turbulent and precipitation heat with the atmosphere. Decks also exchange heat at the lower face. Track water, ice, frost, snow and salt through phase changes and losses. The dry cold start is especially uncertain during the first hours. Traffic and treatment schedules are hypothetical. No probabilistic calibration is applied.
+The four finite volumes exchange heat through neighbouring thermal resistances. The exposed surface exchanges shortwave, longwave, turbulent and precipitation heat with the atmosphere. Decks also exchange heat at the lower face. Track water, ice, frost, snow and salt through phase changes and losses. The dry cold start is especially uncertain during the first hours. Traffic and treatment schedules are hypothetical. [Temperature calibration](calibration.md) is a separate opt-in postprocessing step.
 
 From the repository root run `uv run --locked python -m verification.report .work/demo` for a synthetic report. Review the protocol in verification/PROTOCOL.md before handling independent observations. Solver conservation, numerical convergence and comparison with another model cannot establish skill against actual road sensors. This distribution includes no road observations or associated skill scores. See the [numerical comparison](science.md#numerical-evidence) for the scope of the release checks.
 
 ## Compatibility
 
-**Development migration.** An omitted ensemble now selects `balanced-v2` with adaptive snow. Preserve the original plan and output directory. For a v1 replay set `ensemble = "balanced"` explicitly under `[execution]` and match the original `adaptive_snow` flag (false for 2.0.0). Existing networks and result arrays remain usable. Analysis schema 1 distinguishes `column-3/balanced-2` from `column-3/balanced-1` through the design and geometry digest. The forecast contract also records the forecast clock. Use a new analysis and restart lineage for each design. To roll back, restore the v1 plan and its matching checkpoints.
+**2.2 migration.** An omitted ensemble now selects `balanced-v2` with adaptive snow. Preserve the original plan and output directory. For a v1 replay set `ensemble = "balanced"` explicitly under `[execution]` and match the original `adaptive_snow` flag (false for 2.0.0). Existing networks and result arrays remain usable. Analysis schema 1 distinguishes `column-3/balanced-2` from `column-3/balanced-1` through the design and geometry digest. The forecast contract also records the forecast clock. Use a new analysis and restart lineage for each design. To roll back, restore the v1 plan and its matching checkpoints.
 
-The [2.0 release](release.md) uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
+The [2.2 release](release.md) uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
 
-| Component | Version 2.0 | Migration from older snapshots |
+| Component | Version 2.2 | Migration from older snapshots |
 |---|---|---|
 | Configuration | Integer schema_version 1, also the default | Check included plans separately. To request the former complete output set, choose profile = "full" in the output table. To retain downloaded GRIB files set cache = true in the weather table. |
 | Prepared network | Schema 1, algorithm lv95-rays-3-portals-2 with suffix -clip-2 for area selections | Run prepare in a fresh directory to rebuild exposure on the aligned LV95 pixel grid. Keep the original geometry with the original forecasts. |
 | Forecast and array layout | Forecast 1, schema 2, Zarr v3 | Open with Result and use the manifest to find available groups and variables. To add missing fields rerun with the selected output profile. |
 | Classification | 1 | Retain the versioned meanings of the original codes. A reader that does not recognize a classification refuses to interpret it. |
-| Physical model | Balanced v1 with column-3 | Start a new lineage. Use single mode for custom parameters and treatment experiments. |
+| Physical model | Balanced v2 with column-3 | Start a new lineage. Use single mode for custom parameters and treatment experiments. |
 | Forcing | 2 | Use positive forecast leads. Rebuild older trajectories from the original cycles. |
 | Parameter set | 3 | Check the resolved material in the old manifest. For an experiment reproducing an older material, supply its complete profile explicitly and start a new run. |
-| Deterministic analysis | Analysis schema 1, Balanced v1 | Preserve the epoch, draw order, complete ordered road geometry, supported mask, state fields and exact UTC issue. The same directory can seed both systems. |
+| Deterministic analysis | Analysis schema 1, Balanced v2 by default | Preserve the epoch, draw order, complete ordered road geometry, supported mask, state fields and exact UTC issue. The same directory can seed both systems. |
 | Forecast restart | State 1 and contract 1 | Match the checkpoint time, network, grid mapping, system, member order, scenarios, engine, physics and state fields. Regenerate the checkpoint when any of these or the forcing or parameter versions differ. |
 
 Opening existing arrays for display does not require restarting the original simulation. If the reader rejects a format, use the originating source revision to open the data or replay the original inputs with the new software. Preserve the original manifests and checksums.

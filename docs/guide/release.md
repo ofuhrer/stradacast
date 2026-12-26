@@ -1,17 +1,28 @@
 # Software contract and migration
 
-This page describes the tagged 2.0 interface. Development on main follows the [early development policy](development.md#public-interface-changes). Road temperature, road state, hazard probabilities and treatment responses remain experimental. No independent evaluation supports safety decisions. Use meteorological predictions and static inputs for forecasts. Keep observations in separate verification workflows.
+This page describes the tagged 2.2 interface. Development on main follows the [early development policy](development.md#public-interface-changes). Road temperature, road state, hazard probabilities and treatment responses remain experimental. No independent evaluation supports safety decisions. Keep evaluation outcomes separate from forecast inputs.
 
 ## Supported surface
 
 | Area | Commitment for 2.x |
 |---|---|
-| Python | Import Forecast, Result, AnalysisState, Balanced, RoadDriver, StorageError and __version__ from stradacast. Use Forecast.from_config, prepare, download, validate, run and benchmark_compute. Result accepts a concrete run directory as a pathlib.Path. It exposes path, metadata, latest, verify, open and window. Use the documented driver methods and [analysis checkpoints](history.md). Existing stradacast.storage imports remain available. |
+| Python | Import Forecast, Result, AnalysisState, Balanced, BalancedV2, TemperatureCalibration, RoadDriver, StorageError and __version__ from stradacast. Use Forecast.from_config, prepare, download, validate, run and benchmark_compute. Result accepts a concrete run directory as a pathlib.Path. It exposes path, metadata, latest, verify, open, series and window. Use the documented driver methods and [analysis checkpoints](history.md). Existing stradacast.storage imports remain available. |
 | Command line | Use the [documented subcommands and overrides](usage.md). Parse standard output as JSON for successful subcommands. Errors use a nonzero exit status and structured diagnostics. Help and version are plain text. |
 | Configuration | Use schema_version = 1. Relative paths resolve from the file declaring each setting. Preserve included files when moving a plan. |
 | Files | Use versioned manifests, the [output dictionary](data.md) and the [compatibility matrix](development.md#compatibility). Ignore additional unrecognized metadata fields. Unsupported schema versions are rejected. |
 
 Internal modules, the Rust ABI, research interfaces under stradacast.experimental, verification scripts, benchmark timings and byte-for-byte floating point identity across platforms are outside the stability commitment. Configuration defaults and scientific behaviour can evolve with documented changes. Pin the exact release, network, weather inventory, settings and checkpoint for reproducibility. Applications that require a fixed interface should use the corresponding release tag.
+
+## Upgrade from 2.0
+
+Rebuild Python and Rust together. Balanced v2 with adaptive snow is now the default.
+Retain the original configuration and checkpoints to replay Balanced v1. Use
+`ensemble = "balanced"` and `adaptive_snow = false` for the 2.0 defaults.
+Regenerate analysis and restart histories for v2. Native forecast schema 2
+remains readable. See [optional observations](observations.md) and
+[temperature calibration](calibration.md) for their distinct input contracts.
+Experimental 2.1 snapshots have separate build identities. Refit on compatible
+native forecasts before applying calibration.
 
 ## Upgrade from 1.x
 

@@ -2,7 +2,9 @@
 
 Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCast runs a Rust pavement model for each ICON-CH1-EPS or ICON-CH2-EPS trajectory. The Python package prepares road geometry, reads one explicit forecast cycle, applies local exposure and elevation corrections and writes arrays for downstream applications.
 
-**Development version · experimental forecasts.** [Balanced v2](docs/guide/science.md) runs by default in the CLI and Python Forecast client. Each weather member drives 16 physical draws under untreated representative traffic. CH1 produces 176 road trajectories, CH2 produces 336 and control-only runs produce 16. The default needs no road observations. [Optional road temperatures](docs/guide/observations.md) can initialize measured roads or provide separate estimates at ungauged locations.
+**Version 2.2.0 · experimental forecasts.** [Balanced v2](docs/guide/science.md) runs by default in the CLI and Python Forecast client. Each weather member drives 16 physical draws under untreated representative traffic. CH1 produces 176 road trajectories, CH2 produces 336 and control-only runs produce 16. The default needs no road observations. [Optional road temperatures](docs/guide/observations.md) can initialize measured roads or provide separate estimates at ungauged locations.
+
+[Temperature calibration](docs/guide/calibration.md) applies an external frozen fit to a published unassisted forecast. The Python API returns raw and adjusted diagnostics side by side. No fitted parameters are bundled.
 
 The new ensemble varies bridge structure and surface water retention. Start a fresh history for v2. To keep a v1 history, set `ensemble = "balanced"` under `[execution]` and retain the original forecast clock. See [migration](docs/guide/development.md#compatibility).
 
@@ -10,12 +12,12 @@ The [migration guide](docs/guide/release.md) covers the new array layout, single
 
 ## Try the installed package
 
-The development build is **2.1.0.dev1**. The published 2.0.0 tag retains Balanced v1.
+The source tag is **v2.2.0**. The published 2.0.0 tag retains Balanced v1.
 Install the matching wheel into a Python 3.12 environment. Dependencies need a package
 index or a populated cache. The example itself runs offline from an empty directory.
 
 ```sh
-python -m pip install /path/to/stradacast-2.1.0.dev1-*.whl
+python -m pip install /path/to/stradacast-2.2.0-*.whl
 stradacast --version
 stradacast demo ./valley
 ```
@@ -49,14 +51,14 @@ For pavement-only maps, start with `output.profile = "compact"` to publish mean 
 
 For continuous initialization, [advance a deterministic analysis history](docs/guide/history.md) independently of forecast delivery. Each checkpoint can start both forecast systems. The caller supplies the analyses and chooses when to launch a forecast.
 
-Use the [motorway example](examples/motorways.toml) to start with a smaller network. The [national Balanced trials](docs/national.md#balanced-20-measurements) cover 1,877,618 samples on road vectors. On a 128-core server, the [unreleased solver with simultaneous multithreading](docs/acceleration.md) published all hourly road members under open sky in 26 min 32 s for CH1 (116 GB) and 4 h 56 min 4 s for CH2 (856 GB). These times improve on 2.0 but still exceed the 10- and 30-minute targets. Use `validate` to estimate storage before running the [open-sky workload](examples/scale.toml). Zstandard compression is available with `output.compression = "zstd"`.
+Use the [motorway example](examples/motorways.toml) to start with a smaller network. The [national Balanced trials](docs/national.md#balanced-20-measurements) cover 1,877,618 samples on road vectors. On a 128-core server, the [benchmark solver with simultaneous multithreading](docs/acceleration.md) published all hourly road members under open sky in 26 min 32 s for CH1 (116 GB) and 4 h 56 min 4 s for CH2 (856 GB). These times improve on 2.0 but still exceed the 10- and 30-minute targets. Use `validate` to estimate storage before running the [open-sky workload](examples/scale.toml). Zstandard compression is available with `output.compression = "zstd"`.
 
-## Reproduce the 2.0.0 source release
+## Reproduce the 2.2.0 source release
 
-The following historical example uses Balanced v1. To exercise the new default from a development checkout, skip the clone and change-directory steps. There is no PyPI release. In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required. If macOS reports a LINKEDIT error, use the [Apple Silicon build instructions](docs/guide/development.md#apple-silicon-builds).
+The following example uses Balanced v2. In an existing checkout of this tag, skip the clone and change-directory steps. There is no PyPI release. In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required. If macOS reports a LINKEDIT error, use the [Apple Silicon build instructions](docs/guide/development.md#apple-silicon-builds).
 
 ```sh
-git clone --branch v2.0.0 --depth 1 https://github.com/ofuhrer/stradacast.git
+git clone --branch v2.2.0 --depth 1 https://github.com/ofuhrer/stradacast.git
 cd stradacast
 uv sync --locked
 uv run --locked stradacast --version

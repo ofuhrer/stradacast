@@ -1,12 +1,13 @@
 # Changelog
 
-## Unreleased · 2.1.0.dev1
+## 2.2.0 · Balanced v2 and optional temperature calibration
+
+- Apply a frozen [temperature calibration](docs/guide/calibration.md) to a verified full unassisted forecast with `TemperatureCalibration.apply`. Fit schema 1 binds the system, initialization, input kind, build and training cutoff. Raw forecasts and stored formats stay unchanged. The release includes no fitted parameters or independent skill claim.
 
 - Add [optional road temperatures](docs/guide/observations.md) for Balanced v2 analysis forecasts. Local packets and the optional result group use schema 1. Measured updates create terminal forks. Nearby estimates leave physical forecasts intact. Forecast schema 2 and the observation-free default remain unchanged.
 
 - Add the installed offline demo, labelled hourly forcing, offline planning, driver selection and named sample/time reads. See [the walkthrough](docs/guide/installed.md).
 - Identify builds by a digest of installed Python and native code. Add optional provenance schema 1 to native forecast schema 2. Existing schema 2 outputs stay readable. Sample ordering and the checkpoint contract remain strict. Labelled input has its own grid identity and requires a matching restart.
-
 
 - Default to `balanced-v2` for CLI and Python forecasts. Vary bridge wearing course, effective depth and water retention across the existing 16 draws. Keep the native solver, draw labels, static inputs and array layout. Resolve retained and free water with each draw's own capacity.
 - Use `BalancedV2` for new analyses and regenerate v2 checkpoints from weather. Explicit `ensemble = "balanced"` and `Balanced` retain v1. Forecast restarts require the original design and snow clock. Existing results remain readable.

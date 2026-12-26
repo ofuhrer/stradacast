@@ -5,7 +5,7 @@ run a forecast and read the results with StradaCast alone. A road maintenance an
 be able to open a portable dataset in the viewer without installing a model. Continuous
 production and observation-based evaluation are optional clients of the scientific package.
 
-This design uses four independent repositories. The baseline is the 2.0.0 source release.
+This design uses four independent repositories. The baseline is the 2.2.0 source release.
 Forecasts are experimental. The examples establish software behaviour, not operational skill.
 
 ## Dependencies and ownership
@@ -104,6 +104,7 @@ repositories. Access to private services is never a requirement for public tests
 | Static network | Core, publisher, verification | Network version and ordered sample index, road IDs and offsets, masks, provenance |
 | Analysis checkpoint | Core, workflow, analysis exporter | Compatible design, history epoch, exact valid time and sample order |
 | [Optional road temperatures](observations.md) | Core and scientific clients | Local packet 1, two unassisted analysis checkpoints, optional result group 1 |
+| [Frozen temperature fit](calibration.md) | Core postprocessing | External JSON schema 1, trained independently, no effect on stored trajectories |
 | Native forecast | Scientific clients | Completed manifest, versioned Zarr v3 arrays, quality, units and checksums |
 | Standalone viewer file | Browser | GeoParquet geometry, versioned metadata and time-indexed values |
 | Operational feed | Browser | Small JSON catalogue referencing immutable compressed Arrow IPC geometry, frames and histories |
@@ -138,4 +139,4 @@ compatibility decisions. For a contract change, update producer and reader tests
 retain a small redistributable fixture and describe migration before retiring an old
 reader. Exercise standalone preparation, checkpoint replay, local file viewing and
 feed refresh independently. Operational scheduling and private evaluation are
-outside the 2.0 core release.
+outside the 2.2 core release.

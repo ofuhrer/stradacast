@@ -1,13 +1,13 @@
 # Installed package walkthrough
 
-This walkthrough uses **2.1.0.dev1**. Balanced v2 is the reference with 16 equally weighted physical draws per weather member and adaptive snow integration. The example creates synthetic data and requires no network access after installation. It tests the software only. See [the scientific description](science.md) for assumptions and limits.
+This walkthrough uses **2.2.0**. Balanced v2 is the reference with 16 equally weighted physical draws per weather member and adaptive snow integration. The example creates synthetic data and requires no network access after installation. It tests the software only. See [the scientific description](science.md) for assumptions and limits.
 
 ## First run from an empty folder
 
 Use a virtual environment with CPython 3.12 and the wheel for your platform. A source archive also works with the Rust toolchain and a system linker. There is no need to install the workflow, viewer or observation software.
 
 ```sh
-python -m pip install /path/to/stradacast-2.1.0.dev1-*.whl
+python -m pip install /path/to/stradacast-2.2.0-*.whl
 stradacast --version
 stradacast demo valley
 ```
@@ -54,6 +54,8 @@ np.testing.assert_allclose(
 ```
 
 The window includes both endpoints. Pass timezone-aware datetimes. The first valid time is 00:15 UTC. A sample ID identifies a point on the pinned network. The reader checks the geometry manifest and reads the ID column before selecting rows. For repeated high-volume requests cache a verified row mapping and use [Result.window](data.md). The labelled result retains sample order, quality flags, units, the run identity and available denominator and coverage variables. Check support before interpreting state or condition codes. State zero is unknown.
+
+Use this same run to try [optional temperature calibration](calibration.md).
 
 ## Change the weather and inspect the work
 

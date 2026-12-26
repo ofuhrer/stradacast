@@ -3,6 +3,7 @@
 from importlib.metadata import version
 
 from . import _core
+from .calibration import TemperatureCalibration
 from .config import Config, ObservationOptions
 from .ensemble import Balanced, BalancedV2, RoadDriver
 from .example import example
@@ -14,6 +15,7 @@ from .storage import Result, StorageError
 
 __all__ = [
     "AnalysisState",
+    "TemperatureCalibration",
     "Balanced",
     "BalancedV2",
     "RoadDriver",
