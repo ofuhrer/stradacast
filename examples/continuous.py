@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from examples.synthetic import fixture_messages
-from stradacast import AnalysisState, Balanced, Forecast
+from stradacast import AnalysisState, BalancedV2, Forecast
 
 PLAN = Path(__file__).with_name("offline.toml")
 HOUR = timedelta(hours=1)
@@ -32,7 +32,7 @@ def demo(root: Path):
                 stream.write(message)
         return api
 
-    driver = Balanced(epoch)
+    driver = BalancedV2(epoch)
     state = None
     forecasts = []
     for i in range(3):

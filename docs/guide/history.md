@@ -15,9 +15,9 @@ The example writes three hourly checkpoints, reloads each one and starts forecas
 Use the [driver input contract](science.md) with a single deterministic member. The external adapter owns field availability, timestamp checks and normalization. For one supported block, starting at the persistent UTC epoch and ending at valid:
 
 ```python
-from stradacast import AnalysisState, Balanced
+from stradacast import AnalysisState, BalancedV2
 
-driver = Balanced(epoch)
+driver = BalancedV2(epoch)
 state = driver.advance(weather, points, cells)
 saved = AnalysisState.write(path, driver, points, valid, [(0, state)])
 ```
@@ -40,8 +40,11 @@ Pass the complete ordered network to write and blocks, including unsupported row
 
 ## Starting forecasts
 
-Both Balanced forecast clocks share the five-second deterministic analysis.
-Reading a checkpoint returns a driver with the current forecast default.
+Within each Balanced version both forecast clocks share a five-second deterministic analysis.
+Reading a checkpoint restores its ensemble version and selects the adaptive forecast clock.
+For a v1 checkpoint use `ensemble = "balanced"` in the plan. For a new v2 history
+start from the original weather and write to a separate directory. Forecasts reject
+checkpoints from another ensemble version.
 Use `dataclasses.replace(driver, adaptive_snow=False)` for fixed-step
 forecasts from the same analysis. The execution plan controls forecast
 spin-up and restart separately. See [snow integration](science.md#adaptive-snow-integration).
@@ -60,6 +63,11 @@ The forecast writer can separately save all trajectory endpoints for restart wit
 
 ```{autoclass} stradacast.AnalysisState
 :members: write, blocks
+```
+
+```{autoclass} stradacast.BalancedV2
+:members: history, advance, checkpoint, forecast
+:inherited-members:
 ```
 
 ```{autoclass} stradacast.Balanced

@@ -197,7 +197,7 @@ def classify(
                 bits |= flag.astype("u1") << j
             x["conditions"] = (DIMS, np.where(valid, bits, 0))
     if fields.intersection(("retained_water", "free_water")):
-        cap = road.retention_capacity.values[:, None, None]
+        cap = road.retention_capacity.values.reshape(len(film), -1, 1)
         if "retained_water" in fields:
             x["retained_water"] = (DIMS, np.minimum(film, cap))
         if "free_water" in fields:
@@ -612,3 +612,58 @@ def product_bytes(
             )
         total += per * (scenarios if road else 1)
     return total * samples * steps
+
+
+def planned_products(
+    output: Output, scenarios: tuple[str, ...], members: range
+) -> dict:
+    """Resolve product inputs and map compatibility without touching weather or disk."""
+    names = set(output.export_variables or (ROAD_FIELDS | WEATHER_FIELDS))
+    if not output.diagnostics:
+        names.difference_update(DIAGNOSTICS, EXTRA_DIAGNOSTICS, MET_DIAGNOSTICS)
+    kinds = (
+        ("members", "summaries") if output.products == "both" else (output.products,)
+    )
+    groups = ["quality"]
+    for group in scenarios:
+        if names & ROAD_FIELDS:
+            groups.extend(f"{group}/{k}" for k in kinds)
+        if output.reductions:
+            groups.append(f"{group}/events")
+    if names & WEATHER_FIELDS:
+        groups.extend(f"weather/{k}" for k in kinds)
+    fields = {"surface_temperature", "state"} <= names
+    stats = next(
+        (
+            v.statistics
+            for v in output.by_variable
+            if v.variable == "surface_temperature"
+        ),
+        output.statistics,
+    )
+    quantiles = next(
+        (
+            v.quantiles
+            for v in output.by_variable
+            if v.variable == "surface_temperature"
+        ),
+        output.quantiles,
+    )
+    summary = "summaries" in kinds and bool(
+        {"mean", "median"}.intersection(stats) or 0.5 in quantiles
+    )
+    complete = "members" in kinds and set(output.members or members) == set(members)
+    return dict(
+        groups=groups,
+        variables=sorted(names),
+        products=output.products,
+        profile=output.profile,
+        statistics=list(output.statistics),
+        quantiles=list(output.quantiles),
+        by_variable=[s.model_dump(mode="json") for s in output.by_variable],
+        events=[s.model_dump(mode="json") for s in output.reductions],
+        exported_members=list(output.members or members) if "members" in kinds else [],
+        checkpoint=output.checkpoint,
+        interval_minutes=output.interval_minutes,
+        viewer_compatible=fields and (summary or complete),
+    )

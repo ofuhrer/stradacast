@@ -33,7 +33,7 @@ The following continuation runs the first sample batch from a cold start. This e
 ```python
 import numpy as np
 
-from stradacast import Balanced
+from stradacast import BalancedV2
 from stradacast.forcing import inputs, normalized
 from stradacast.geography import grid_map
 
@@ -43,7 +43,7 @@ points = sites.iloc[:256].reset_index(drop=True)
 with inputs(request, cfg.weather) as inventory:
     cells = grid_map(points, inventory, cfg.cache)
     native = normalized(request, inventory, np.unique(cells))
-driver = Balanced(epoch=cycle)
+driver = BalancedV2(epoch=cycle)
 road = driver.forecast(native, points, cells, minutes=cfg.output.interval_minutes)
 np.testing.assert_array_equal(
     road.surface_temperature[0].values.astype("f4"), series.values
@@ -174,7 +174,7 @@ Use `background="both"` with the same inputs to compare the instantaneous and da
 
 ## Partial shade in Balanced
 
-Use `PartialShade` for a small batch when a road interval has several distinct sight lines to the sun. It keeps the 16 Balanced physical draws per weather member. Each draw advances one pavement column under a weighted radiation field. Use `interval_forecast` above if you need a separate temperature at each position.
+Use `PartialShade` for a small batch when a road interval has several distinct sight lines to the sun. It keeps the 16 Balanced v1 physical draws per weather member. Each draw advances one pavement column under a weighted radiation field. Use `interval_forecast` above if you need a separate temperature at each position.
 
 The example uses the supported points, original centrelines, normalized weather and cell mapping from the interval example. Choose an epoch no later than your first weather block.
 

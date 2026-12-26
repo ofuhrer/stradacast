@@ -177,7 +177,10 @@ fn check_every_output_and_balance_limit() {
 
 #[pymodule]
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add("PACKAGE_VERSION", env!("CARGO_PKG_VERSION"))?;
+    m.add(
+        "PACKAGE_VERSION",
+        env!("CARGO_PKG_VERSION").replace("-dev.", ".dev"),
+    )?;
     m.add("MODEL_VERSION", Active::VERSION)?;
     m.add("STATE_VERSION", 1)?;
     m.add("ADAPTIVE_SNOW", 1)?;

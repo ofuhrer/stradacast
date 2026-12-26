@@ -52,7 +52,7 @@ class Resources:
         if execution.overlap_writes and not compute_only and native and threads >= 4:
             compression = min(32, max(1, threads // 8))
         members = len(requests[-1].members)
-        draws = len(DESIGN) if execution.ensemble == "balanced" else 1
+        draws = len(DESIGN) if execution.ensemble != "single" else 1
         hours = max(r.hours for r in requests)
         steps = hours * (60 // output.interval_minutes)
         # Fixed allowance includes loaded libraries, GRIB handles, grid indices,

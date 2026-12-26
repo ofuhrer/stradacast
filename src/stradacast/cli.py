@@ -15,6 +15,7 @@ from typing import NoReturn
 from pydantic import ValidationError
 
 from . import __version__
+from .example import demo
 from .execution import Forecast
 from .grib import InputError
 from .ogd import AcquisitionError
@@ -158,7 +159,18 @@ def main(argv: list[str] | None = None) -> int:
         "--version", action="version", version=f"%(prog)s {__version__}"
     )
     commands = parser.add_subparsers(dest="stage", required=True)
-    for name in ("prepare", "download", "validate", "forecast", "inspect", "benchmark"):
+    commands.add_parser("demo", help="Run the installed offline example").add_argument(
+        "root", type=Path
+    )
+    for name in (
+        "plan",
+        "prepare",
+        "download",
+        "validate",
+        "forecast",
+        "inspect",
+        "benchmark",
+    ):
         cmd = commands.add_parser(name)
         cmd.add_argument("--config", type=Path, required=True)
         if name == "inspect":
@@ -186,6 +198,9 @@ def main(argv: list[str] | None = None) -> int:
     logger = logging.getLogger("stradacast")
     previous = logger.handlers[:], logger.level, logger.propagate
     try:
+        if args.stage == "demo":
+            print(json.dumps(demo(args.root)))
+            return 0
         overrides = {
             k: v
             for k, v in vars(args).items()
@@ -202,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.stage == "inspect":
             published = Result.latest(fc.config.output.path)
             data = published.verify() if args.verify else published.metadata
+        elif args.stage == "plan":
+            data = fc.plan(args.model, args.init_time)
         elif args.stage == "validate":
             data = fc.validate(args.model, args.init_time)
         elif args.stage == "download":

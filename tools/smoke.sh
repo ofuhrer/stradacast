@@ -8,6 +8,28 @@ cp examples/point.toml examples/offline.toml examples/synthetic.py "$work/"
 cd "$work"
 unset PYTHONPATH
 "$bin/stradacast" --help >/dev/null
+"$bin/stradacast" demo standalone > demo.json
+"$bin/python" -I - <<'PYTHON'
+from pathlib import Path
+from datetime import UTC,datetime
+import json
+import numpy as np
+from stradacast import Result,example,example_weather,BalancedV2,__version__
+info=json.loads(Path("demo.json").read_text())
+run=Result(Path(info["result"]))
+meta=run.verify()
+assert meta["restart_contract"]["engine"]==BalancedV2.design
+assert meta["package_version"]==__version__
+assert info["plan"]["build_id"]==meta["provenance"]["build_id"]
+data=run.series(info["network"],["valley"],["pavement_temperature_mean"],group="representative/summaries")
+assert (data.pavement_temperature_count==176).all()
+np.testing.assert_allclose(data.pavement_temperature_mean[0],
+    [-.42964134,-.26653087,-.17686769,-.11204567,-.05286407,.00705905,.06694207,.12514947],atol=1e-5)
+t=datetime(2026,1,1,2,tzinfo=UTC)
+next_run=example("standalone",restart=run.path).run("ch1",t,weather=example_weather(cycle=t))
+assert next_run.verify()["initialization"]["restart_sha256"]==meta["state_digest"]
+print("Installed standalone example, named series and restart OK",__version__)
+PYTHON
 "$bin/python" synthetic.py
 "$bin/stradacast" prepare --config offline.toml
 "$bin/stradacast" forecast --config offline.toml --model ch1 --init-time 2026-01-01T00:00Z
@@ -53,9 +75,10 @@ with full.open("representative/members") as members, control.open("representativ
         if "member" in members[name].dims:
             np.testing.assert_array_equal(members[name].sel(member=0), single[name].sel(member=0))
 print("Installed CH2 ensemble and control agree")
-from stradacast import Balanced
+from stradacast import BalancedV2
 (offset,points,weather,cells),=ensemble.forcing_blocks("ch2",cycle)
-driver=Balanced(cycle,first_row=offset)
+driver=ensemble.driver(cycle,first_row=offset)
+assert type(driver) is BalancedV2 and driver.design == full.metadata["restart_contract"]["engine"]
 winter=driver.forecast(weather,points,cells)
 assert winter.pavement_temperature.shape==(1,16,21,2)
 assert np.isfinite(winter.pavement_temperature.values).all()

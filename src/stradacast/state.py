@@ -13,7 +13,7 @@ import geopandas as gp
 import numpy as np
 import xarray as xr
 
-from .ensemble import DESIGN, VERSION, Balanced, _digest, _hour, _identity
+from .ensemble import DESIGN, DRIVERS, Balanced, _digest, _hour, _identity
 from .ogd import checksum
 from .physics import STATE
 from .storage import StorageError
@@ -27,7 +27,7 @@ def _layout(points, driver, valid):
     ):
         raise ValueError("Require distinct road samples and some supported rows")
     # The portable format reconstructs a standard Balanced driver on read.
-    if driver._settings()["design"] != VERSION:
+    if type(driver) not in DRIVERS.values():
         raise ValueError("The analysis directory requires standard Balanced geometry")
     if driver.first_row or driver.draws != tuple(DESIGN) or valid < _hour(driver.epoch):
         raise ValueError(
@@ -41,7 +41,7 @@ def _layout(points, driver, valid):
         identity.update(block.supported.to_numpy(dtype="u1").tobytes())
     return dict(
         schema=1,
-        design=VERSION,
+        design=driver.analysis_version,
         fields=list(STATE),
         physical=list(driver.draws),
         samples=len(points),
@@ -127,7 +127,8 @@ class AnalysisState:
             if not isinstance(meta, dict) or type(meta.get("schema")) is not int:
                 raise ValueError("Invalid analysis schema")
             origin = _hour(epoch or datetime.fromisoformat(meta["epoch"]))
-            driver = Balanced(origin)
+            designs = {cls.analysis_version: cls for cls in DRIVERS.values()}
+            driver = designs[meta["design"]](origin)
             expected = _layout(points, driver, _hour(valid))
             data = self.path / "state.npy"
             if meta.pop("sha256") != checksum(data) or meta != expected:

@@ -146,9 +146,12 @@ class Physics(Settings):
 class Execution(Settings):
     control: bool = False
     hours: int | None = Field(default=None, ge=1, le=120, strict=True)
-    ensemble: Literal["balanced", "single"] = "balanced"
+    ensemble: Literal["balanced-v2", "balanced", "single"] = "balanced-v2"
     adaptive_snow: bool = Field(
-        default_factory=lambda data: data.get("ensemble") == "balanced", strict=True
+        default_factory=lambda data: (
+            data.get("ensemble") in ("balanced-v2", "balanced")
+        ),
+        strict=True,
     )
     epoch: datetime | None = None
     scenarios: tuple[Scenario, ...] = ("representative",)
@@ -359,7 +362,7 @@ class Config(Settings):
     @model_validator(mode="after")
     def consistent(self) -> Self:
         e, o = self.execution, self.output
-        if e.ensemble == "balanced":
+        if e.ensemble != "single":
             if e.scenarios != ("representative",) or self.physics != Physics(
                 mode=self.physics.mode
             ):
@@ -384,7 +387,7 @@ class Config(Settings):
         ):
             raise ValueError("Control-only runs are deterministic")
         if (e.initialization == "analysis") != (e.analysis is not None) or (
-            e.analysis is not None and e.ensemble != "balanced"
+            e.analysis is not None and e.ensemble == "single"
         ):
             raise ValueError(
                 "Only Balanced analysis mode accepts and requires execution.analysis"

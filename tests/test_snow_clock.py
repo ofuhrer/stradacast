@@ -98,7 +98,7 @@ def test_adaptive_lineage(tmp_path, request_ch1, monkeypatch):
     ((loaded, resumed),) = saved.blocks(points, req.cycle)
     assert loaded == driver
     np.testing.assert_array_equal(resumed, state)
-    opts = dict(initialization="analysis", analysis=folder)
+    opts = dict(initialization="analysis", analysis=folder, ensemble="balanced")
     Forecast.from_config(file, execution=dict(**opts, adaptive_snow=False)).validate(
         req.model, req.cycle
     )

@@ -16,7 +16,12 @@ from stradacast.storage import VERSIONS
 def test_release_versions(capsys):
     assert __version__ == version("stradacast") == _core.PACKAGE_VERSION
     for file, key in [("pyproject.toml", "project"), ("Cargo.toml", "package")]:
-        assert tomllib.loads(Path(file).read_text())[key]["version"] == __version__
+        assert (
+            tomllib.loads(Path(file).read_text())[key]["version"].replace(
+                "-dev.", ".dev"
+            )
+            == __version__
+        )
     with pytest.raises(SystemExit) as status:
         main(["--version"])
     assert status.value.code == 0

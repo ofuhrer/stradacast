@@ -9,7 +9,7 @@ import xarray as xr
 from test_workflow import case
 
 from examples.synthetic import fixture_messages
-from stradacast import AnalysisState, Balanced, Forecast, StorageError
+from stradacast import AnalysisState, Balanced, BalancedV2, Forecast, StorageError
 from stradacast.config import Config, Physics
 from stradacast.ensemble import DESIGN
 from stradacast.grib import GRID
@@ -25,7 +25,7 @@ def default_plan(tmp_path, request):
 
 
 def test_selection():
-    assert Config().execution.ensemble == "balanced"
+    assert Config().execution.ensemble == "balanced-v2"
     assert Config().execution.scenarios == ("representative",)
     with pytest.raises(ValueError):
         Physics.model_validate({"engine": "column-2"})
@@ -69,11 +69,11 @@ def test_default_ensemble(tmp_path, request_ch1, system):
     meta = result.verify()
     n = 16 * len(req.members)
     assert meta["road_trajectories"] == n
-    assert meta["restart_contract"]["engine"] == Balanced.design
+    assert meta["restart_contract"]["engine"] == BalancedV2.design
     assert meta["physical_draws"] == list(DESIGN)
     assert np.load(result.path / "state.npy").shape == (2, 1, n, len(STATE))
     ((first, points, native, cells),) = fc.forcing_blocks(system, req.cycle)
-    expected = Balanced(req.cycle.replace(hour=0), first_row=first).forecast(
+    expected = BalancedV2(req.cycle.replace(hour=0), first_row=first).forecast(
         native, points.iloc[:1], cells[:1], minutes=10
     )
     axes = ("physical", "member")
@@ -131,6 +131,10 @@ def test_resume_across_year(tmp_path, request_ch1, adaptive):
         Forecast.from_config(
             file, execution=dict(**restart, epoch=later.cycle)
         ).validate(later.model, later.cycle)
+    with pytest.raises(StorageError, match="restart"):
+        Forecast.from_config(
+            file, execution=dict(**restart, ensemble="balanced")
+        ).validate(later.model, later.cycle)
     resumed = Forecast.from_config(
         file, execution=restart, output=dict(products="both", block_points=2)
     ).run(later.model, later.cycle)
@@ -160,7 +164,7 @@ def test_analysis_fork(tmp_path, request_ch1, system):
     ((_, points, native, cells),) = fc.forcing_blocks(system, req.cycle)
     supported = points.iloc[:1]
     epoch = req.cycle - timedelta(hours=2)
-    d = Balanced(epoch)
+    d = BalancedV2(epoch)
     analysis = native.isel(member=[0]).assign_attrs(
         cycle=epoch.isoformat(), model="external"
     )
@@ -185,6 +189,15 @@ def test_analysis_fork(tmp_path, request_ch1, system):
         execution=dict(initialization="analysis", analysis="analysis"),
         output=dict(block_points=2),
     )
+    with pytest.raises(StorageError, match="analysis checkpoint"):
+        Forecast.from_config(
+            file,
+            execution=dict(
+                initialization="analysis", analysis=target, ensemble="balanced"
+            ),
+        ).validate(system, req.cycle)
+    with pytest.raises(ValueError, match="checkpoint"):
+        Balanced(epoch).forecast(native, supported, cells[:1], state)
     res = api.run(system, req.cycle)
     with res.open("representative/members") as x:
         np.testing.assert_array_equal(
@@ -205,7 +218,7 @@ def test_repartition_deterministic_history(tmp_path, request_ch1):
     fc = Forecast.from_config(file)
     fc.prepare()
     ((_, p, n, c),) = fc.forcing_blocks("ch1", request_ch1.cycle)
-    d = Balanced(request_ch1.cycle)
+    d = BalancedV2(request_ch1.cycle)
     end = d.advance(n, p, c)
     t = request_ch1.cycle + timedelta(hours=2)
     saved = AnalysisState.write(tmp_path / "a", d, p, t, [(0, end)])
@@ -322,3 +335,66 @@ def test_joint_replay(tmp_path, request_ch1, system, control, adaptive):
         _reference_columns(f, cols[:-1])
     with pytest.raises(ValueError, match="baseline"):
         _reference_columns(f.drop(columns="baseline_m0"), cols)
+
+
+def test_material_draws_and_exported_water(tmp_path, request_ch1):
+    from collections import Counter
+
+    from stradacast.products import classify
+
+    file, _ = default_plan(tmp_path, request_ch1)
+    file.write_text(
+        file.read_text().replace('structure="tunnel"', 'structure="bridge"')
+    )
+    fc = Forecast.from_config(file)
+    fc.prepare()
+    ((_, p, n, c),) = fc.forcing_blocks("ch1", request_ch1.cycle)
+    driver = BalancedV2(request_ch1.cycle)
+    models = [driver._model(draw).cfg for draw in DESIGN.values()]
+    assert Counter(m.asphalt.retention_mm for m in models) == {
+        0.08: 4,
+        0.15: 4,
+        0.18: 4,
+        0.30: 4,
+    }
+    assert Counter(round(sum(m.deck.thickness_m), 2) for m in models) == {
+        0.32: 8,
+        0.52: 8,
+    }
+    for m in models:
+        assert m.deck.conductivity[:2] == m.asphalt.conductivity[:2]
+        assert m.deck.heat_capacity[:2] == m.asphalt.heat_capacity[:2]
+        assert m.deck.retention_mm == m.asphalt.retention_mm
+    road, _ = driver._batch(n, p, c, None, 60, frozenset({"water"}))
+    # Flood the exported film so each draw must use its own capacity.
+    road.water.values[:] = 0.5
+    result = classify(
+        road,
+        p.supported.to_numpy(),
+        frozenset({"retained_water", "free_water"}),
+        _owned_native=True,
+    )
+    cap = np.repeat([m.asphalt.retention_mm for m in models], len(n.member))
+    np.testing.assert_array_equal(
+        result.retained_water.values,
+        np.broadcast_to(cap[None, :, None], road.water.shape),
+    )
+    np.testing.assert_allclose(result.retained_water + result.free_water, 0.5)
+
+
+def test_explicit_legacy_forecast(tmp_path, request_ch1):
+    file, _ = default_plan(tmp_path, request_ch1)
+    source = Forecast.from_config(file, execution={"ensemble": "balanced"})
+    source.prepare()
+    t = request_ch1.cycle
+    result = source.run("ch1", t)
+    assert result.verify()["restart_contract"]["engine"] == Balanced.design
+    ((_, p, n, c),) = source.forcing_blocks("ch1", t)
+    expected = Balanced(t.replace(month=1, day=1, hour=0)).forecast(
+        n, p.iloc[:1], c[:1], minutes=10
+    )
+    with result.open("representative/members") as road:
+        np.testing.assert_array_equal(
+            road.surface_temperature.values[:1],
+            expected.surface_temperature.values.astype("f4"),
+        )

@@ -42,9 +42,9 @@ core Python distribution. The viewer reads files. No service, sibling checkout, 
 package, observation archive or scheduler is required by the core. Generic regression
 tests and synthetic evaluation examples can live with the core outside the installed package.
 
-## Standalone use in 2.0
+## Standalone use
 
-Use the [offline example](usage.md#an-offline-first-run) as the minimum acceptance test.
+Run the [installed demonstration](installed.md) from an empty folder. Also test the [offline GRIB example](usage.md#an-offline-first-run) from the source checkout.
 After installation, generate synthetic GRIB, run `stradacast prepare`, forecast one
 explicit model and initialization time, then inspect the result. The equivalent Python
 entry points are [Forecast and Result](components.md). The [continuous example](history.md)

@@ -1,4 +1,4 @@
-"""Compare the installed default with an isolated 1.1 Balanced reference."""
+"""Compare the explicit v1 mode with an isolated 1.1 Balanced reference."""
 
 import shutil
 import subprocess
@@ -58,7 +58,7 @@ for model in ("ch1","ch2"):
             assert "restart" in str(error).lower()
         else:
             raise AssertionError("Accepted a 1.x restart")
-        result = forecast(execution={"adaptive_snow":False},output={"variables":[*STATE,"state","conditions"]}).run(model,cycle)
+        result = forecast(execution={"ensemble":"balanced","adaptive_snow":False},output={"variables":[*STATE,"state","conditions"]}).run(model,cycle)
         assert result.verify()["versions"]["schema"] == 2
         with np.load(model+".npz") as expected, result.open("representative/members") as actual:
             for name in expected.files:

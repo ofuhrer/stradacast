@@ -22,11 +22,13 @@ import xarray as xr
 
 from .config import Config, utc
 from .downscaling import downscale
-from .ensemble import ADAPTIVE_VERSION, DESIGN, VERSION, Balanced, member_axes
+from .ensemble import DESIGN, DRIVERS, Balanced, member_axes
 from .exposure import network_manifest, prepare
 from .forcing import Inventory, Loader, inputs, normalized
 from .geography import grid_map
 from .grib import Request
+from .identity import build_id
+from .labelled import normalize
 from .metadata import quality
 from .ogd import checksum
 from .physics import (
@@ -45,6 +47,7 @@ from .products import (
     WEATHER_FIELDS,
     classify,
     event_products,
+    planned_products,
     product_bytes,
     road_fields,
     select,
@@ -79,12 +82,22 @@ class Cycle:
     projected_bytes: int = 0
     projection_reused: bool = False
 
+    @property
+    def grid(self) -> str:
+        if self.decoded is not None and not self.inventory:
+            return self.decoded.attrs["grid"]
+        return self.inventory["CLON", 0, 0].grid
+
     def selection(self) -> dict:
         return dict(
-            grid_cells=self.inventory["CLON", 0, 0].cells,
+            grid_cells=self.inventory["CLON", 0, 0].cells
+            if self.inventory
+            else len(np.unique(self.mapping)),
             selected_cells=len(np.unique(self.mapping)),
             projected_bytes=self.projected_bytes,
-            streamed=self.streamed_assets is not None and not self.projection_reused,
+            streamed=bool(self.inventory)
+            and self.streamed_assets is not None
+            and not self.projection_reused,
             projection_reused=self.projection_reused,
         )
 
@@ -94,6 +107,8 @@ class Cycle:
 
     def decode(self, budget: int, scratch: Path) -> None:
         """Normalize native cells once, spilling large selections into local arrays."""
+        if self.decoded is not None and not self.inventory:
+            return
         selected = np.unique(self.mapping)
         unit = self.bytes_per_cell()
         batch = max(1, budget // unit)
@@ -168,28 +183,45 @@ def _cycles(req: Request, config: Config) -> list[Request]:
     ] + [req]
 
 
+def _driver(cfg: Config, epoch: datetime, first_row=0, threads=None):
+    e = cfg.execution
+    if e.ensemble == "single":
+        raise ValueError("Select a Balanced ensemble")
+    return DRIVERS[e.ensemble](
+        epoch,
+        first_row=first_row,
+        threads=threads or e.threads or 1,
+        adaptive_snow=e.adaptive_snow,
+    )
+
+
+def _epoch(cfg: Config, request: Request):
+    first = utc((cfg.execution.history or (request.cycle,))[0])
+    epoch = (
+        utc(cfg.execution.epoch)
+        if cfg.execution.epoch
+        else first.replace(month=1, day=1, hour=0)
+    )
+    if epoch > first:
+        raise ValueError("Forcing precedes the draw epoch")
+    return epoch
+
+
 def _compatibility(cfg: Config, last: Cycle, network: str, model: Model) -> dict:
     physics = cfg.physics.model_dump(mode="json")
-    balanced = cfg.execution.ensemble == "balanced"
+    balanced = cfg.execution.ensemble != "single"
+    engine = model.version
     if balanced:
-        first = utc((cfg.execution.history or (last.request.cycle,))[0])
-        epoch = (
-            utc(cfg.execution.epoch)
-            if cfg.execution.epoch
-            else first.replace(month=1, day=1, hour=0)
-        )
-        if epoch > first:
-            raise ValueError("Forcing precedes the draw epoch")
+        epoch = _epoch(cfg, last.request)
         physics.update(epoch=epoch.isoformat(), physical=list(DESIGN))
+        engine = _driver(cfg, epoch).design
     return dict(
         version=1,
         network=network,
         model=last.request.model,
-        grid=last.inventory["CLON", 0, 0].grid,
+        grid=last.grid,
         mapping=hashlib.sha256(last.mapping.tobytes()).hexdigest(),
-        engine=(ADAPTIVE_VERSION if cfg.execution.adaptive_snow else VERSION)
-        if balanced
-        else model.version,
+        engine=engine,
         forcing_version=2,
         physics=physics,
         scenarios=list(cfg.execution.scenarios),
@@ -209,7 +241,7 @@ def _restart(cfg: Config, key: dict, start: datetime) -> np.ndarray | None:
     file = source / "state.npy"
     contract = meta.get("restart_contract")
     if (
-        cfg.execution.ensemble == "balanced"
+        cfg.execution.ensemble != "single"
         and cfg.execution.epoch is None
         and isinstance(contract, dict)
         and isinstance(contract.get("physics"), dict)
@@ -377,7 +409,7 @@ def _groups(
     buffered: BufferedWriter | None = None,
 ) -> Generator[tuple[str, xr.Dataset]]:
     output = config.output
-    balanced = config.execution.ensemble == "balanced"
+    balanced = config.execution.ensemble != "single"
     members = cycles[-1].request.members
     needed = road_fields(output)
     names = output.export_variables
@@ -485,12 +517,7 @@ def _groups(
             mark = perf_counter()
             if simulate is None:
                 assert config.execution.epoch is not None
-                driver = Balanced(
-                    config.execution.epoch,
-                    first_row=start,
-                    threads=workers,
-                    adaptive_snow=config.execution.adaptive_snow,
-                )
+                driver = _driver(config, config.execution.epoch, start, workers)
                 road, end_state = driver._batch(
                     native,
                     points,
@@ -555,7 +582,7 @@ def _disk_plan(
         count
         * len(cfg.execution.scenarios)
         * len(cycles[-1].request.members)
-        * (len(DESIGN) if cfg.execution.ensemble == "balanced" else 1)
+        * (len(DESIGN) if cfg.execution.ensemble != "single" else 1)
         * len(STATE)
         * 8
     )
@@ -564,7 +591,7 @@ def _disk_plan(
     spill = 0
     for cycle in cycles:
         size = cycle.bytes_per_cell() * len(np.unique(cycle.mapping))
-        if size > resources.forcing_bytes_per_cycle:
+        if cycle.inventory and size > resources.forcing_bytes_per_cycle:
             spill += size
     required = state + spill + 1024**2
     if required > available:
@@ -581,7 +608,7 @@ def _disk_plan(
             count,
             cycles[-1].request.hours * (60 // cfg.output.interval_minutes),
             len(cycles[-1].request.members),
-            len(DESIGN) if cfg.execution.ensemble == "balanced" else 1,
+            len(DESIGN) if cfg.execution.ensemble != "single" else 1,
             len(cfg.execution.scenarios),
         ),
         estimated_spill_bytes=spill,
@@ -596,7 +623,7 @@ class Forecast:
         self, config: Config, loader: Loader | None = None, model: Model | None = None
     ):
         validate_output(config.output)
-        if model is not None and config.execution.ensemble == "balanced":
+        if model is not None and config.execution.ensemble != "single":
             raise ValueError("Custom models require execution.ensemble='single'")
         if model is None:
             physical = config.physics
@@ -616,6 +643,39 @@ class Forecast:
     def from_config(cls, path: Path | str, **overrides: Any) -> "Forecast":
         return cls(Config.load(path, **overrides))
 
+    def driver(self, epoch: datetime, *, first_row: int = 0) -> Balanced:
+        """Use the configured Balanced design for deterministic analysis and direct experiments."""
+        return _driver(self.config, utc(epoch), first_row)
+
+    def plan(self, model: str, init_time: datetime) -> dict:
+        """Offline preview. No guesses about actual network size, acquisition or checkpoint validity."""
+        req = self.config.plan(model, init_time)
+        cfg = self.config
+        e = cfg.execution
+        balanced = e.ensemble != "single"
+        epoch = _epoch(cfg, req) if balanced else None
+        paths = len(req.members) * (len(DESIGN) if balanced else 1)
+        pending = e.initialization in ("analysis", "restart") and e.epoch is None
+        return dict(
+            package_version=version("stradacast"),
+            build_id=build_id(),
+            model=req.model,
+            init_time=req.cycle.isoformat(),
+            hours=req.hours,
+            initialization=e.initialization,
+            epoch=epoch.isoformat() if epoch and not pending else None,
+            engine=_driver(cfg, epoch).design if epoch else self.model.version,
+            ensemble=e.ensemble,
+            adaptive_snow=e.adaptive_snow,
+            weather_members=list(req.members),
+            physical_draws=list(DESIGN) if balanced else [],
+            road_trajectories=paths,
+            trajectory_hours_per_sample=paths
+            * sum(c.hours for c in _cycles(req, cfg))
+            * len(e.scenarios),
+            output=planned_products(cfg.output, e.scenarios, req.members),
+        )
+
     def prepare(self) -> Path:
         return prepare(self.config.geography, self.config.cache)
 
@@ -631,7 +691,7 @@ class Forecast:
 
     @contextmanager
     def _validated(
-        self, request: Request
+        self, request: Request, weather: xr.Dataset | None = None
     ) -> Generator[
         tuple[gp.GeoDataFrame, list[Cycle], dict, np.ndarray | None], None, None
     ]:
@@ -654,7 +714,28 @@ class Forecast:
         points.attrs["network_attribution"] = info["attribution"]
         with ExitStack() as stack:
             cycles = []
-            for r in _cycles(request, cfg):
+            if weather is not None:
+                if self.loader is not None or cfg.execution.history:
+                    raise ValueError(
+                        "Pass one labelled cycle without a loader or spinup history"
+                    )
+                native, cells, digest = normalize(weather, request, points)
+                cycles.append(
+                    Cycle(
+                        request,
+                        {},
+                        cells,
+                        decoded=native,
+                        streamed_assets=[
+                            dict(
+                                file="hourly-weather",
+                                sha256=digest,
+                                bytes=native.nbytes,
+                            )
+                        ],
+                    )
+                )
+            for r in [] if weather is not None else _cycles(request, cfg):
                 if (
                     cfg.weather.loader == "ogd"
                     and cfg.weather.cache is not True
@@ -690,6 +771,8 @@ class Forecast:
                 prior, driver = AnalysisState(cfg.execution.analysis)._open(
                     points, request.cycle, cfg.execution.epoch
                 )
+                if type(driver) is not DRIVERS[cfg.execution.ensemble]:
+                    raise StorageError("Incompatible analysis checkpoint ensemble")
                 key["physics"]["epoch"] = driver.epoch.isoformat()
             else:
                 prior = _restart(cfg, key, request.cycle)
@@ -707,8 +790,10 @@ class Forecast:
             ),
         )
 
-    def validate(self, model: str, init_time: datetime) -> dict:
-        with self._validated(self.config.plan(model, init_time)) as (
+    def validate(
+        self, model: str, init_time: datetime, *, weather: xr.Dataset | None = None
+    ) -> dict:
+        with self._validated(self.config.plan(model, init_time), weather) as (
             points,
             cycles,
             key,
@@ -728,6 +813,10 @@ class Forecast:
                 messages=[len(c.inventory) for c in cycles],
                 native_selection=[c.selection() for c in cycles],
                 contract=key,
+                plan={
+                    **self.plan(model, init_time),
+                    "epoch": key["physics"].get("epoch"),
+                },
             )
 
     def forcing_blocks(
@@ -765,13 +854,20 @@ class Forecast:
         assert isinstance(report, dict)
         return report
 
-    def run(self, model: str, init_time: datetime) -> Result:
-        result = self._execute(model, init_time, compute_only=False)
+    def run(
+        self, model: str, init_time: datetime, *, weather: xr.Dataset | None = None
+    ) -> Result:
+        result = self._execute(model, init_time, compute_only=False, weather=weather)
         assert isinstance(result, Result)
         return result
 
     def _execute(
-        self, model: str, init_time: datetime, *, compute_only: bool
+        self,
+        model: str,
+        init_time: datetime,
+        *,
+        compute_only: bool,
+        weather: xr.Dataset | None = None,
     ) -> Result | dict:
         cfg = self.config
         r = cfg.plan(model, init_time)
@@ -780,8 +876,8 @@ class Forecast:
         root = cfg.output.path
         identifier = new_id()
         LOG.info("validating model=%s cycle=%s", r.model, r.cycle.isoformat())
-        with self._validated(r) as (points, cycles, key, restart):
-            balanced = cfg.execution.ensemble == "balanced"
+        with self._validated(r, weather) as (points, cycles, key, restart):
+            balanced = cfg.execution.ensemble != "single"
             if balanced:
                 execution = cfg.execution.model_copy(
                     update={"epoch": datetime.fromisoformat(key["physics"]["epoch"])}
@@ -938,7 +1034,13 @@ class Forecast:
                     )
                 assert stage is not None
                 end = r.cycle + timedelta(hours=r.hours)
-                if self.loader is not None:
+                if weather is not None:
+                    weather_source = (
+                        "Synthetic hourly weather"
+                        if cfg.weather.synthetic
+                        else "User-supplied hourly weather"
+                    )
+                elif self.loader is not None:
                     weather_source = "Custom weather loader"
                 elif cfg.weather.synthetic:
                     weather_source = "Synthetic GRIB"
@@ -953,6 +1055,19 @@ class Forecast:
                         package_version=version("stradacast"),
                         disk=disk,
                         revision=_source(),
+                        provenance=dict(
+                            schema=1,
+                            build_id=build_id(),
+                            input_kind="labelled" if weather is not None else "grib",
+                            engine=key["engine"],
+                            ensemble=cfg.execution.ensemble,
+                            epoch=key["physics"].get("epoch"),
+                            adaptive_snow=cfg.execution.adaptive_snow,
+                            weather_count=len(r.members),
+                            physical_count=len(DESIGN) if balanced else 1,
+                            weighting="equal",
+                            initialization=cfg.execution.initialization,
+                        ),
                         init_time=r.cycle.isoformat(),
                         model=r.model,
                         forcing_version=2,
@@ -962,8 +1077,14 @@ class Forecast:
                             float(points.lon.max()),
                             float(points.lat.max()),
                         ],
-                        grid_resolution_m=1000 if r.model == "ch1" else 2100,
-                        horizontal_mapping="land-v1: minimise horizontal distance + twice absolute altitude mismatch + 4000 m water penalty among 8 nearest cells",
+                        grid_resolution_m=None
+                        if weather is not None
+                        else 1000
+                        if r.model == "ch1"
+                        else 2100,
+                        horizontal_mapping="supplied source_cell"
+                        if weather is not None
+                        else "land-v1: minimise horizontal distance + twice absolute altitude mismatch + 4000 m water penalty among 8 nearest cells",
                         elevation_correction="profile gradient clipped to +/-0.01 K/m, limited to +/-5 K"
                         if r.advanced
                         else "-0.0065 K/m, limited to +/-5 K",
@@ -1006,7 +1127,9 @@ class Forecast:
                             state=0,
                             bits="consult quality/supported",
                         ),
-                        first_hour="hold +1 h instantaneous fields, retain original interval fields",
+                        first_hour="supplied initial instantaneous fields"
+                        if weather is not None and weather.sizes["time"] == r.hours + 1
+                        else "hold +1 h instantaneous fields, retain original interval fields",
                         mode="balanced"
                         if balanced
                         else "deterministic"

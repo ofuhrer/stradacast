@@ -1,10 +1,17 @@
 # Changelog
 
-## Unreleased
+## Unreleased · 2.1.0.dev1
 
-- Add [experimental partial shade](docs/guide/components.md#partial-shade-in-balanced) for small Balanced batches with five horizon profiles per road interval. Default forecasts and standard checkpoints are unchanged.
+- Add the installed offline demo, labelled hourly forcing, offline planning, driver selection and named sample/time reads. See [the walkthrough](docs/guide/installed.md).
+- Identify builds by a digest of installed Python and native code. Add optional provenance schema 1 to native forecast schema 2. Existing schema 2 outputs stay readable. Sample ordering and the checkpoint contract remain strict. Labelled input has its own grid identity and requires a matching restart.
 
-- Enable [adaptive snow integration](docs/snow-clock.md) for Balanced forecasts and ensemble spin-up. Deterministic analyses and single mode retain the five-second snow limit. Reuse existing fixed analyses. Set `execution.adaptive_snow = false` to reproduce fixed forecasts or resume their checkpoints. Regenerate experimental `adaptive-snow-1` histories and forecasts before switching to `adaptive-snow-2`.
+
+- Default to `balanced-v2` for CLI and Python forecasts. Vary bridge wearing course, effective depth and water retention across the existing 16 draws. Keep the native solver, draw labels, static inputs and array layout. Resolve retained and free water with each draw's own capacity.
+- Use `BalancedV2` for new analyses and regenerate v2 checkpoints from weather. Explicit `ensemble = "balanced"` and `Balanced` retain v1. Forecast restarts require the original design and snow clock. Existing results remain readable.
+
+- Add [experimental partial shade](docs/guide/components.md#partial-shade-in-balanced) for small Balanced batches with five horizon profiles per road interval. This separate experiment uses v1 materials and its own checkpoint identity.
+
+- Enable [adaptive snow integration](docs/snow-clock.md) for Balanced forecasts and ensemble spin-up. Deterministic analyses and single mode retain the five-second snow limit. Reuse fixed analyses of the matching ensemble version. Set `execution.adaptive_snow = false` to reproduce fixed forecasts or resume their checkpoints. Regenerate experimental `adaptive-snow-1` histories and forecasts before switching to `adaptive-snow-2`.
 
 - Document the [standalone core and integrations](docs/guide/system.md). During early development, interface changes can ship without a deprecation period. Pin a release for a fixed interface.
 - Build documentation with Python 3.13, Sphinx 9.2 and Docutils 0.23.1 in a separate environment. Core installation and tests still support Python 3.12.

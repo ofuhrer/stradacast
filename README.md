@@ -2,9 +2,40 @@
 
 Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCast runs a Rust pavement model for each ICON-CH1-EPS or ICON-CH2-EPS trajectory. The Python package prepares road geometry, reads one explicit forecast cycle, applies local exposure and elevation corrections and writes arrays for downstream applications.
 
-**2.0.0 · experimental forecasts.** [Balanced](docs/guide/science.md) now runs by default in the CLI and Python Forecast client. Each weather member drives 16 physical draws under untreated representative traffic. CH1 produces 176 road trajectories, CH2 produces 336 and control-only runs produce 16. Observations remain confined to separate offline verification.
+**Development version · experimental forecasts.** [Balanced v2](docs/guide/science.md) runs by default in the CLI and Python Forecast client. Each weather member drives 16 physical draws under untreated representative traffic. CH1 produces 176 road trajectories, CH2 produces 336 and control-only runs produce 16. Observations remain confined to separate offline verification.
+
+The new ensemble varies bridge structure and surface water retention. Start a fresh history for v2. To keep a v1 history, set `ensemble = "balanced"` under `[execution]` and retain the original forecast clock. See [migration](docs/guide/development.md#compatibility).
 
 The [migration guide](docs/guide/release.md) covers the new array layout, single-configuration experiments and restart requirements. Do not use these experimental forecasts to direct traffic, maintenance or public warnings.
+
+## Try the installed package
+
+The development build is **2.1.0.dev1**. The published 2.0.0 tag retains Balanced v1.
+Install the matching wheel into a Python 3.12 environment. Dependencies need a package
+index or a populated cache. The example itself runs offline from an empty directory.
+
+```sh
+python -m pip install /path/to/stradacast-2.1.0.dev1-*.whl
+stradacast --version
+stradacast demo ./valley
+```
+
+This creates a synthetic open-sky point, a complete CH1-shaped ensemble, summary
+statistics and a restart checkpoint. The JSON response includes the effective plan,
+pinned network, result directory and eight mean pavement temperatures in °C.
+Inspect the same publication from a new Python process.
+
+```python
+from stradacast import Result
+
+run = Result.latest("valley/runs")
+print(run.verify()["provenance"])
+print(run.series("valley/network", ["valley"], ["water", "pavement_temperature"]))
+```
+
+See [the installed example](docs/guide/installed.md) for changing hourly weather,
+estimating work, reading a time range and resuming. From an existing development
+checkout, use `uv sync --locked` and `uv run --locked stradacast demo ./valley`.
 
 ## What a frontend receives
 
@@ -14,15 +45,15 @@ Set `output.profile = "full"` for the previous comprehensive fields and `weather
 
 ## Choosing a workload
 
-For maps, start with `output.profile = "compact"` to publish mean pavement temperature, subzero and wet-subzero probabilities and valid counts. Use [probabilistic output](examples/probabilistic.toml) for quantiles and road-state probabilities. A frontend can [read a window](docs/guide/data.md) of a published run without loading the full domain.
+For pavement-only maps, start with `output.profile = "compact"` to publish mean pavement temperature, subzero and wet-subzero probabilities and valid counts. The standalone viewer requires surface temperature and state. Use [probabilistic output](examples/probabilistic.toml) for quantiles and road-state probabilities. A frontend can [read a window](docs/guide/data.md) of a published run without loading the full domain.
 
 For continuous initialization, [advance a deterministic analysis history](docs/guide/history.md) independently of forecast delivery. Each checkpoint can start both forecast systems. The caller supplies the analyses and chooses when to launch a forecast.
 
 Use the [motorway example](examples/motorways.toml) to start with a smaller network. The [national Balanced trials](docs/national.md#balanced-20-measurements) cover 1,877,618 samples on road vectors. On a 128-core server, the [unreleased solver with simultaneous multithreading](docs/acceleration.md) published all hourly road members under open sky in 26 min 32 s for CH1 (116 GB) and 4 h 56 min 4 s for CH2 (856 GB). These times improve on 2.0 but still exceed the 10- and 30-minute targets. Use `validate` to estimate storage before running the [open-sky workload](examples/scale.toml). Zstandard compression is available with `output.compression = "zstd"`.
 
-## Run a forecast offline
+## Reproduce the 2.0.0 source release
 
-Use the v2.0.0 tag for this release. There is no PyPI release. In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required. If macOS reports a LINKEDIT error, use the [Apple Silicon build instructions](docs/guide/development.md#apple-silicon-builds).
+The following historical example uses Balanced v1. To exercise the new default from a development checkout, skip the clone and change-directory steps. There is no PyPI release. In a source checkout, use CPython 3.12, uv 0.13.17 and Rust 1.95 with a system linker. Development targets are Apple Silicon and Linux x86-64. Slim Linux images also need runtime libraries including libexpat. Dependency installation needs network access or a populated cache. No service credentials are required. If macOS reports a LINKEDIT error, use the [Apple Silicon build instructions](docs/guide/development.md#apple-silicon-builds).
 
 ```sh
 git clone --branch v2.0.0 --depth 1 https://github.com/ofuhrer/stradacast.git

@@ -1,4 +1,4 @@
-"""Balanced v1. Explicit physical draws crossed with weather members."""
+"""Balanced v1 and v2. Explicit physical draws crossed with weather members."""
 
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from itertools import product
 from math import prod
+from typing import ClassVar
 
 import geopandas as gp
 import numpy as np
@@ -30,7 +31,9 @@ DESIGN = {
     for stir in (0, 3)
 }
 VERSION = "column-3/balanced-1"
-ADAPTIVE_VERSION = VERSION + "/adaptive-snow-2"
+ADAPTIVE_SUFFIX = "/adaptive-snow-2"
+ADAPTIVE_VERSION = VERSION + ADAPTIVE_SUFFIX
+V2 = "column-3/balanced-2"
 
 
 def _column(traffic, pavement):
@@ -446,7 +449,7 @@ class _Driver:
             cycle=start.isoformat(),
             kind="history" if history else "forecast",
         )
-        if self.adaptive_snow and not history:
+        if not history and isinstance(self, Balanced):
             result.attrs["model_version"] = self.design
         return result
 
@@ -485,6 +488,7 @@ class RoadDriver(_Driver):
 class Balanced(_Driver):
     """Untreated representative traffic. Epoch and row order define the draw streams."""
 
+    analysis_version: ClassVar[str] = VERSION
     design: str = field(default=ADAPTIVE_VERSION, init=False)
     adaptive_snow: bool = field(default=True, kw_only=True)
     epoch: datetime
@@ -496,7 +500,7 @@ class Balanced(_Driver):
         if type(self.adaptive_snow) is not bool:
             raise ValueError("Expected a boolean adaptive_snow")
         if not self.adaptive_snow:
-            object.__setattr__(self, "design", VERSION)
+            object.__setattr__(self, "design", self.analysis_version)
         if (
             not isinstance(self.draws, tuple)
             or not self.draws
@@ -515,7 +519,7 @@ class Balanced(_Driver):
     def _settings(self):
         return dict(
             # Deterministic analysis always uses the original five-second limit.
-            design=VERSION,
+            design=self.analysis_version,
             epoch=_hour(self.epoch).isoformat(),
             first_row=self.first_row,
         )
@@ -552,7 +556,11 @@ class Balanced(_Driver):
                 )
             local, base = bases[shelter]
             weather = terms.apply(local, draw, base, signals[stir])
-            yield _column(traffic, pavement), local, weather
+            yield self._model(draw), local, weather
+
+    @staticmethod
+    def _model(draw):
+        return _column(*draw[:2])
 
     def _batch(self, native, points, cells, state, minutes, fields):
         """Continue one state per physical × weather path, including across spin-up."""
@@ -574,6 +582,7 @@ class Balanced(_Driver):
             keep.update(("snow", "snow_density"))
         if "salt_fraction" in keep:
             keep.add("salt")
+        capacities = np.empty((len(points), count))
         buffers = {}
         result = xr.Dataset()
         final = np.empty((len(points), count, len(STATE)))
@@ -597,7 +606,8 @@ class Balanced(_Driver):
                     },
                     attrs=road.attrs,
                 )
-                result["retention_capacity"] = road.retention_capacity
+                # Preserve the capacity of each draw through product reduction.
+                result["retention_capacity"] = (("sample", "member"), capacities)
                 for name in road.data_vars:
                     if name in keep:
                         buf = np.empty(
@@ -606,12 +616,52 @@ class Balanced(_Driver):
                         )
                         buffers[name] = buf
                         result[name] = (("sample", "member", "time"), buf)
+            capacities[:, i * members : (i + 1) * members] = (
+                road.retention_capacity.values[:, None]
+            )
             for name, buf in buffers.items():
                 buf[:, i * members : (i + 1) * members] = road[name].values
         result.attrs.update(
             model_version=self.design, epoch=_hour(self.epoch).isoformat()
         )
         return result, final
+
+
+@dataclass(frozen=True)
+class BalancedV2(Balanced):
+    """Stratify liquid retention and bridge properties over the same 16 draws."""
+
+    analysis_version: ClassVar[str] = V2
+    design: str = field(default=V2 + ADAPTIVE_SUFFIX, init=False)
+
+    @staticmethod
+    def _model(draw):
+        traffic, pavement, exchange, _, stir = draw
+        model = _column(traffic, pavement)
+        wind = 1 if stir else -1
+        # Each capacity appears four times and each deck depth eight times.
+        retention = {
+            (False, False): 0.08,
+            (False, True): 0.15,
+            (True, False): 0.18,
+            (True, True): 0.30,
+        }[exchange * wind < 0, traffic * exchange > 0]
+        asphalt = model.cfg.asphalt.model_copy(update={"retention_mm": retention})
+        deck = model.cfg.deck
+        lower = (0.16, 0.30) if pavement * exchange * wind > 0 else (0.10, 0.16)
+        deck = deck.model_copy(
+            update=dict(
+                thickness_m=(0.02, 0.04, *lower),
+                conductivity=asphalt.conductivity[:2] + deck.conductivity[2:],
+                heat_capacity=asphalt.heat_capacity[:2] + deck.heat_capacity[2:],
+                retention_mm=retention,
+            )
+        )
+        physics = model.cfg.model_copy(update=dict(asphalt=asphalt, deck=deck))
+        return ColumnModel(physics, traffic_scale=model.traffic_scale)
+
+
+DRIVERS = {"balanced": Balanced, "balanced-v2": BalancedV2}
 
 
 def member_axes(

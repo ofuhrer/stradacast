@@ -99,7 +99,7 @@ def trial(
     cfg = api.config
     req = cfg.plan(model, init)
     with api._validated(req) as (points, cycles, contract, initial):
-        balanced = cfg.execution.ensemble == "balanced"
+        balanced = cfg.execution.ensemble != "single"
         draws = len(DESIGN) if balanced else 1
         if balanced:
             epoch = datetime.fromisoformat(contract["physics"]["epoch"])
@@ -242,7 +242,7 @@ if __name__ == "__main__":
     if args.spatial_workers is not None:
         overrides["spatial_workers"] = args.spatial_workers
     api = Forecast(Config.load(args.config, execution=overrides))
-    default_strips = 1 if api.config.execution.ensemble == "balanced" else 16
+    default_strips = 1 if api.config.execution.ensemble != "single" else 16
     result = trial(
         api,
         args.model,

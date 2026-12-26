@@ -12,6 +12,7 @@ from collections.abc import Generator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from itertools import batched
 from pathlib import Path
 from time import perf_counter
@@ -19,6 +20,7 @@ from typing import BinaryIO
 from uuid import uuid4
 
 import numpy as np
+import pandas as pd
 import xarray as xr
 import zarr
 import zarr.codecs
@@ -26,7 +28,8 @@ from numcodecs import Zstd
 from zarr.core.buffer import Buffer
 from zarr.storage import LocalStore
 
-from .config import Output
+from .config import Output, utc
+from .exposure import network_manifest
 from .ogd import checksum
 
 VERSIONS = {
@@ -97,6 +100,28 @@ class Result:
                 "Incomplete forecast. Open a completed run or rerun the forecast."
             )
         require_versions(data, "forecast", "schema", "classification")
+        if "provenance" in data:
+            p = data["provenance"]
+            try:
+                if (
+                    p["schema"] != 1
+                    or p["engine"] != data["restart_contract"]["engine"]
+                    or not re.fullmatch("[0-9a-f]{64}", p["build_id"])
+                    or p["physical_count"] != (len(data["physical_draws"]) or 1)
+                    or p["weather_count"] != len(data["expected_members"])
+                    or p["physical_count"] * p["weather_count"]
+                    != data["road_trajectories"]
+                    or p["epoch"] != data["restart_contract"]["physics"].get("epoch")
+                    or p["initialization"] != data["initialization"]["method"]
+                    or p["ensemble"] != data["config"]["execution"]["ensemble"]
+                    or p["adaptive_snow"]
+                    != data["config"]["execution"]["adaptive_snow"]
+                ):
+                    raise ValueError("Inconsistent provenance")
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                raise StorageError(
+                    "Invalid or unsupported forecast provenance"
+                ) from exc
         groups = data.get("groups")
         if not isinstance(groups, dict) or any(
             not name or any(part in ("", ".", "..") for part in name.split("/"))
@@ -156,6 +181,90 @@ class Result:
         return xr.open_zarr(
             self.path / group, consolidated=False, mask_and_scale=False, chunks={}
         )
+
+    def series(
+        self,
+        network: str | Path,
+        samples: list[str],
+        variables: list[str],
+        *,
+        group: str = "representative/members",
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> xr.Dataset:
+        """Load a labelled inclusive UTC window with support flags and applicable counts.
+
+        Supply the pinned version directory returned by prepare or its parent.
+        """
+        meta = self.metadata
+        if not re.fullmatch("[0-9a-f]{64}", meta["network_version"]):
+            raise StorageError("Invalid network identity")
+        folder = Path(network)
+        if not (folder / "network.json").is_file():
+            folder = folder / meta["network_version"]
+        if (
+            not (folder / "network.json").is_file()
+            or folder.name != meta["network_version"]
+            or network_manifest(folder)["points"] != meta["samples"]
+        ):
+            raise StorageError("Network does not match forecast")
+        if (
+            not samples
+            or isinstance(samples, str)
+            or len(set(samples)) != len(samples)
+            or not variables
+            or isinstance(variables, str)
+        ):
+            raise ValueError("Supply distinct sample IDs and one or more variables")
+        index = pd.Index(
+            pd.read_parquet(folder / "samples.parquet", columns=["sample_id"]).sample_id
+        )
+        rows = index.get_indexer(samples)
+        if (rows < 0).any():
+            raise KeyError("Unknown sample ID in pinned network")
+
+        def bound(value):
+            return (
+                np.datetime64(utc(value).replace(tzinfo=None), "ns")
+                if value is not None
+                else None
+            )
+
+        with self.open(group) as ds, self.open("quality") as quality:
+            names = list(variables)
+            for k in variables:
+                if k not in ds.data_vars or "time" not in ds[k].dims:
+                    raise KeyError(k)
+                for attr in ("denominator", "coverage"):
+                    link = ds[k].attrs.get(attr)
+                    if link and link not in names:
+                        names.append(link)
+            result = (
+                ds[names]
+                .isel(sample=rows)
+                .sel(time=slice(bound(start), bound(end)))
+                .load()
+            )
+            if not result.sizes["time"]:
+                raise ValueError("No valid times in requested window")
+            result = result.assign_coords(sample_id=("sample", samples))
+            for flag in (
+                "supported",
+                "coverage_reason",
+                "mapping_uncertain",
+                "terrain_incomplete",
+                "local_incomplete",
+            ):
+                result[flag] = quality[flag].isel(sample=rows).load()
+        result.attrs.update(
+            run_id=meta["id"],
+            network_version=folder.name,
+            init_time=meta["init_time"],
+            engine=meta["restart_contract"]["engine"],
+            package_version=meta["package_version"],
+            timezone="UTC",
+        )
+        return result.swap_dims({"sample": "sample_id"})
 
     def window(
         self,

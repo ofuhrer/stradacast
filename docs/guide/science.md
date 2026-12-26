@@ -1,6 +1,6 @@
 # Winter physics and physical ensembles
 
-The CLI and Python Forecast client run **Balanced v1** by default. This is an experimental ensemble of untreated roads with representative traffic. The only built-in integrator is column-3.
+The CLI and Python Forecast client run **Balanced v2** by default. This is an experimental ensemble of untreated roads with representative traffic. The only built-in integrator is column-3.
 
 ## Choose the model
 
@@ -8,7 +8,7 @@ The following settings reproduce the default selection. The draw epoch defaults 
 
 ```toml
 [execution]
-ensemble = "balanced"
+ensemble = "balanced-v2"
 adaptive_snow = true
 scenarios = ["representative"]
 # epoch = 2025-01-01T00:00:00Z
@@ -35,7 +35,7 @@ See [materials and surface processes](materials.md) for the four-volume solver. 
 
 Balanced forecasts use adaptive snow integration by default. Set
 `adaptive_snow = false` in `[execution]` or use
-`Balanced(epoch, adaptive_snow=False)` to reproduce the fixed snow clock.
+`BalancedV2(epoch, adaptive_snow=False)` to reproduce the fixed snow clock.
 With snow
 present or falling, a dry column without rain can take up to 15 s if both
 pavement and surface are below −0.5 °C, or 30 s if both are below −2 °C.
@@ -50,11 +50,11 @@ the usual minute step. Reporting frequency is independent of this choice.
 Deterministic `history` and `advance` always use the five-second snow limit.
 This prevents a small common ice error from shifting every weather member
 in a draw across the reporting threshold together. Both forecast clocks
-can use the same original five-second analysis checkpoint.
+can share a five-second analysis checkpoint within the same ensemble version.
 
 Ensemble spin-up is part of the forecast. Its clock follows the plan.
-Forecast restarts must match the original forecast clock. The new identifier
-is `column-3/balanced-1/adaptive-snow-2`. To resume a fixed-clock forecast,
+Forecast restarts must match the original forecast clock. The default identifier
+is `column-3/balanced-2/adaptive-snow-2`. To resume a fixed-clock forecast,
 set `adaptive_snow = false`. Regenerate experimental `adaptive-snow-1`
 analyses and forecasts from their meteorological inputs. The two adaptive
 designs have different initialization rules. Numerical changes can affect
@@ -67,12 +67,12 @@ After generating and preparing the [offline example](usage.md), run this from th
 ```python
 from datetime import UTC, datetime
 
-from stradacast import Balanced, Forecast
+from stradacast import BalancedV2, Forecast
 
 source = Forecast.from_config("examples/offline.toml")
 issue = datetime(2026, 1, 1, tzinfo=UTC)
 for first, points, weather, cells in source.forcing_blocks("ch1", issue):
-    driver = Balanced(epoch=issue, first_row=first)
+    driver = BalancedV2(epoch=issue, first_row=first)
     forecast = driver.forecast(weather, points, cells, minutes=15)
     pavement = forecast.pavement_temperature
     assert pavement.dims == ("sample", "physical", "member", "time")
@@ -86,7 +86,7 @@ The example uses a dry, damped cold start. The quantity is the fraction of draws
 
 ## Continuous state
 
-Use `RoadDriver()` for an explicit single untreated configuration. Use `Balanced(epoch=origin, first_row=first)` for one independent road history per physical draw. These drivers accept the same normalized hourly interface. They have no scheduler or analysis-provider dependencies.
+Use `RoadDriver()` for an explicit single untreated configuration. Use `BalancedV2(epoch=origin, first_row=first)` for one independent road history per physical draw. These drivers accept the same normalized hourly interface. They have no scheduler or analysis-provider dependencies.
 
 ```python
 # Each chunk includes its starting instant and all subsequent hourly endpoints.
@@ -106,6 +106,17 @@ For external producers, follow the dataset returned by forcing_blocks. Use uniqu
 ### Solar calendar limitation
 
 For numerical continuity with 1.1, solar geometry uses a 365-day angular approximation. A forecast crossing the end of a leap year continues its angular time from the issue date. Its January solar phase can be one day ahead of a fresh January run. Deterministic histories re-anchor at each UTC hour to preserve restart consistency. Exercise care interpreting shading and beam differences at this boundary.
+
+## Balanced v2
+
+Version 2 reuses the 16 v1 draws, standard road horizons, column solver and eleven state variables. It varies two material assumptions without adding forecast paths.
+
+- The top 6 cm of the bridge deck use the draw's asphalt conductivity and volumetric heat capacity. Eight draws use a 32 cm effective deck and eight use 52 cm. The lower two layers are 10 and 16 cm or 16 and 30 cm, respectively. These are model depths, independent of any measured structure.
+- Each draw uses the same liquid retention capacity on asphalt and deck. Four draws each use 0.08, 0.15, 0.18 and 0.30 mm. Retained water is the smaller of total liquid and that path's capacity. Excess liquid is free water.
+
+Treat L and H as −1 and +1. Assign stirring speeds 0 and 3 the signs −1 and +1. A positive product of pavement, exchange and stirring signs selects the deeper deck. A positive exchange × stirring product selects the lower capacity pair. Within a pair, positive traffic × exchange selects the larger capacity. The design couples uncertainties and cannot identify their independent effects.
+
+For v1, use `ensemble = "balanced"` or the `Balanced` driver. Both versions have the same member labels. Read the execution configuration and engine identifier to distinguish them. Existing results can be opened directly. Rebuild analyses and forecast checkpoints when changing versions.
 
 ## Balanced v1
 

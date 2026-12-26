@@ -36,6 +36,8 @@ From the repository root run `uv run --locked python -m verification.report .wor
 
 ## Compatibility
 
+**Development migration.** An omitted ensemble now selects `balanced-v2` with adaptive snow. Preserve the original plan and output directory. For a v1 replay set `ensemble = "balanced"` explicitly under `[execution]` and match the original `adaptive_snow` flag (false for 2.0.0). Existing networks and result arrays remain usable. Analysis schema 1 distinguishes `column-3/balanced-2` from `column-3/balanced-1` through the design and geometry digest. The forecast contract also records the forecast clock. Use a new analysis and restart lineage for each design. To roll back, restore the v1 plan and its matching checkpoints.
+
 The [2.0 release](release.md) uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
 
 | Component | Version 2.0 | Migration from older snapshots |
