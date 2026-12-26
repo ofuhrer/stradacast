@@ -103,6 +103,7 @@ repositories. Access to private services is never a requirement for public tests
 | --- | --- | --- |
 | Static network | Core, publisher, verification | Network version and ordered sample index, road IDs and offsets, masks, provenance |
 | Analysis checkpoint | Core, workflow, analysis exporter | Compatible design, history epoch, exact valid time and sample order |
+| [Optional road temperatures](observations.md) | Core and scientific clients | Local packet 1, two unassisted analysis checkpoints, optional result group 1 |
 | Native forecast | Scientific clients | Completed manifest, versioned Zarr v3 arrays, quality, units and checksums |
 | Standalone viewer file | Browser | GeoParquet geometry, versioned metadata and time-indexed values |
 | Operational feed | Browser | Small JSON catalogue referencing immutable compressed Arrow IPC geometry, frames and histories |

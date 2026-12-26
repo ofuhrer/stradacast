@@ -42,6 +42,7 @@ class Resources:
         *,
         compute_only: bool = False,
         native: bool = True,
+        observation_bytes: int = 0,
     ) -> "Resources":
         """Estimate peak in-flight arrays, not a process-wide RSS guarantee."""
         execution = config.execution
@@ -65,6 +66,11 @@ class Resources:
         fixed = (
             256 * MIB + network_bytes + samples * (8 * len(requests) + resident_state)
         )
+        if config.observations is not None:
+            # The previous checkpoint closes after computing sparse increments.
+            fixed += observation_bytes
+            if config.observations.mode != "measured":
+                fixed += min(threads, execution.spatial_workers or 4) * 4 * MIB
         spare = execution.memory_mib * MIB - fixed
         forcing = min(execution.forcing_memory_mib * MIB, max(0, spare // 3))
         # Include hourly weather, optional 80-level profile temporaries, model
@@ -91,6 +97,10 @@ class Resources:
         # Per-scenario simulation state and, when requested, a contiguous
         # output block. Only the incoming restart may span the whole network.
         point += state_bytes * (1 if skip_state else 2)
+        if config.observations is not None:
+            point += resident_state + 256
+            if config.observations.mode != "measured":
+                point += 8 * steps * (2 * members * draws + 6)
         batch = min(samples, output.block_points, (spare - forcing) // point)
         per_cycle = forcing // len(requests)
         if batch < 1 or per_cycle < 8 * (

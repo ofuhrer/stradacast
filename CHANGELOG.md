@@ -2,6 +2,8 @@
 
 ## Unreleased · 2.1.0.dev1
 
+- Add [optional road temperatures](docs/guide/observations.md) for Balanced v2 analysis forecasts. Local packets and the optional result group use schema 1. Measured updates create terminal forks. Nearby estimates leave physical forecasts intact. Forecast schema 2 and the observation-free default remain unchanged.
+
 - Add the installed offline demo, labelled hourly forcing, offline planning, driver selection and named sample/time reads. See [the walkthrough](docs/guide/installed.md).
 - Identify builds by a digest of installed Python and native code. Add optional provenance schema 1 to native forecast schema 2. Existing schema 2 outputs stay readable. Sample ordering and the checkpoint contract remain strict. Labelled input has its own grid identity and requires a matching restart.
 

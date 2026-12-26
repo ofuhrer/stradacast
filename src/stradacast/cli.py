@@ -235,6 +235,8 @@ def main(argv: list[str] | None = None) -> int:
             elapsed = perf_counter() - start
             data = {"result": str(result.path), "elapsed_s": elapsed}
             if args.stage == "benchmark":
+                if "observations" in result.metadata:
+                    data["observations"] = result.metadata["observations"]
                 data.update(
                     peak_rss_bytes=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
                     * (1 if sys.platform == "darwin" else 1024),

@@ -27,7 +27,7 @@ For 2.0 use the [programmatic interfaces](docs/guide/components.md), [continuous
                        local downscaling
                                 ↓
   cold start, spin-up  →  physical × weather simulation
-  or restart                    ↓
+  or restart or analysis        ↓
                     state flags and diagnostics
                                 ↓
                   optional ensemble reductions
@@ -36,7 +36,7 @@ For 2.0 use the [programmatic interfaces](docs/guide/components.md), [continuous
                                 ↓
                      complete local result
                        ↙               ↘
-            external frontend      verification only ← observations
+            external frontend      verification ← independent observations
 ```
 
 A developer can call each stage independently. The top-level API and CLI produce the same validated plan and use the same stage implementations. No stage schedules subsequent runs. A failed invocation reports its cause and leaves previous results intact.
@@ -49,6 +49,7 @@ A developer can call each stage independently. The top-level API and CLI produce
 | `geography` | Road selection or point coordinates, swisstopo layers | Static GeoParquet network, terrain metadata, coverage masks and geometry version |
 | `forcing` | One model, reference time, member set, field requirements and time bounds | Interchangeable OGD and directory loaders, message inventory, grid constants, normalized xarray batches |
 | `downscaling` | Native forcing and prepared locations for one grid | Local member forcing with time bounds, units, exposure and confidence flags |
+| `observations` (opt-in) | Normalized local packet and two consecutive hourly analyses | [Sparse Balanced v2 initialization and separate temperature estimate](docs/guide/observations.md) |
 | `physics` | Local forcing, layer profiles, scenario schedules and prior state | New state, fluxes, transfers, conservation residuals and optional checkpoints |
 | `products` | Member trajectories and diagnosed quantities | Versioned state and process flags, optional statistics and event predicates at output times |
 | `storage` | Selected fields, coordinates, IDs, schemas and provenance | Staged writes, consistency checks, committed manifest and lazy result reader |
@@ -111,7 +112,7 @@ Normalize units and coordinates using labelled arrays outside the numerical loop
 | Member products | sample, physical (Balanced roads), member, time per scenario | Keep IDs stable across batches and exported variables. |
 | Summaries | sample, time, scenario, statistic or class | Derive from a complete member set before filtering member output. |
 
-The default `execution.ensemble = "balanced"` uses `ensemble.Balanced` with column-3 and representative traffic. The executor preserves each draw and meteorological member across cycle boundaries. It orders restart paths by physical draw first, then weather member. Statistics and joint events use all paths before output selection. The member product restores both coordinates. Native weather products have no physical axis. Explicit single mode runs each selected scenario with a fixed configuration.
+The development default `execution.ensemble = "balanced-v2"` uses `ensemble.BalancedV2` with column-3 and representative traffic. The executor preserves each draw and meteorological member across cycle boundaries. It orders restart paths by physical draw first, then weather member. Statistics and joint events use all paths before output selection. The member product restores both coordinates. Native weather products have no physical axis. Explicit single mode runs each selected scenario with a fixed configuration.
 
 Different solver implementations declare their required forcing and state schema. Compare equivalent physics across languages. Use RoadSurf as a separate scientific comparator. Differences between physical models cannot measure the cost of an implementation language.
 

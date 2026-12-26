@@ -3,11 +3,12 @@
 from importlib.metadata import version
 
 from . import _core
-from .config import Config
+from .config import Config, ObservationOptions
 from .ensemble import Balanced, BalancedV2, RoadDriver
 from .example import example
 from .execution import Forecast
 from .labelled import example_weather, labelled_weather
+from .observations import Installation, Reading, RoadObservations
 from .state import AnalysisState
 from .storage import Result, StorageError
 
@@ -18,6 +19,10 @@ __all__ = [
     "RoadDriver",
     "Config",
     "Forecast",
+    "ObservationOptions",
+    "RoadObservations",
+    "Installation",
+    "Reading",
     "example",
     "example_weather",
     "labelled_weather",

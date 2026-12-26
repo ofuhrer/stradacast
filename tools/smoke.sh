@@ -4,7 +4,7 @@ set -eu
 bin="$(cd "$1" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-cp examples/point.toml examples/offline.toml examples/synthetic.py "$work/"
+cp examples/point.toml examples/offline.toml examples/synthetic.py examples/observations.py "$work/"
 cd "$work"
 unset PYTHONPATH
 "$bin/stradacast" --help >/dev/null
@@ -31,6 +31,16 @@ assert next_run.verify()["initialization"]["restart_sha256"]==meta["state_digest
 print("Installed standalone example, named series and restart OK",__version__)
 PYTHON
 "$bin/python" synthetic.py
+"$bin/python" -I observations.py
+"$bin/python" - <<'PYTHON'
+from pathlib import Path
+from observations import prepare
+root = Path("assisted")
+root.mkdir()
+prepare(root, Path("data/synthetic"))
+PYTHON
+"$bin/stradacast" forecast --config assisted/forecast.toml --model ch1 --init-time 2026-01-01T00:00Z
+"$bin/stradacast" inspect --config assisted/forecast.toml --verify >/dev/null
 "$bin/stradacast" prepare --config offline.toml
 "$bin/stradacast" forecast --config offline.toml --model ch1 --init-time 2026-01-01T00:00Z
 "$bin/python" - <<'PY'

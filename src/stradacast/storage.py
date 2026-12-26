@@ -130,6 +130,56 @@ class Result:
             raise StorageError(
                 "Invalid forecast groups. Restore or rerun the forecast."
             )
+        if "observations" in data or "observations" in groups:
+            try:
+                obs = data["observations"]
+                fields = groups["observations"]
+                required = {"age_minutes", "initialized", "deployed", "heat_j_m2"}
+                if obs["mode"] != "measured":
+                    required.update(
+                        (
+                            "donor_count",
+                            "nearest_km",
+                            "third_km",
+                            "nearby_applied",
+                            "pavement_temperature_estimate",
+                        )
+                    )
+                    if not 0 < obs["radius_km"] <= 500:
+                        raise ValueError
+                elif obs["radius_km"] is not None:
+                    raise ValueError
+                if (
+                    type(obs["schema"]) is not int
+                    or obs["schema"] != 1
+                    or obs["mode"] not in ("measured", "both", "nearby")
+                    or not required.issubset(fields)
+                    or data["config"]["execution"]["ensemble"] != "balanced-v2"
+                    or data["initialization"]["method"] != "analysis"
+                    or any(
+                        type(obs[k]) is not int
+                        for k in ("active", "initialized", "eligible")
+                    )
+                    or obs["cutoff"] != data["init_time"]
+                    or not 0
+                    <= obs["initialized"]
+                    <= obs["eligible"]
+                    <= obs["active"]
+                    <= data["samples"]
+                    or obs["initialized"]
+                    != (0 if obs["mode"] == "nearby" else obs["eligible"])
+                    or data["restart_contract"].get("observation_update")
+                    != (obs["packet_sha256"] if obs["initialized"] else None)
+                    or any(
+                        not re.fullmatch("[0-9a-f]{64}", obs[name + "_sha256"])
+                        for name in ("packet", "previous", "analysis")
+                    )
+                ):
+                    raise ValueError
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                raise StorageError(
+                    "Invalid or unsupported observation provenance"
+                ) from exc
         return data
 
     def verify(self) -> dict:

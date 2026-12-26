@@ -30,6 +30,7 @@ from .grib import Request
 from .identity import build_id
 from .labelled import normalize
 from .metadata import quality
+from .observations import ObservationPlan, RoadObservations
 from .ogd import checksum
 from .physics import (
     MAINTENANCE,
@@ -237,6 +238,10 @@ def _restart(cfg: Config, key: dict, start: datetime) -> np.ndarray | None:
     if (source / "CURRENT").exists():
         source = current(source)
     meta = Result(source).metadata
+    if meta.get("observations", {}).get("initialized"):
+        raise StorageError(
+            "Cannot restart an observation-initialized forecast. Use unassisted analysis."
+        )
     require_versions(meta, "state", "parameters", restart=True)
     file = source / "state.npy"
     contract = meta.get("restart_contract")
@@ -309,6 +314,7 @@ def _write_batch(
     final: np.ndarray | None,
     workers: int,
     times: dict[str, float],
+    observations: ObservationPlan | None = None,
 ) -> None:
     count = _section_count(config, model, len(points), workers)
     buffered = writer if isinstance(writer, BufferedWriter) else None
@@ -324,6 +330,7 @@ def _write_batch(
             workers,
             times,
             buffered,
+            observations,
         ):
             mark = perf_counter()
             writer.write(name, start, ds)
@@ -352,6 +359,7 @@ def _write_batch(
                 per_section + int(i < extra),
                 clocks[i],
                 buffered,
+                observations,
             )
         )
     writing = 0.0
@@ -407,11 +415,15 @@ def _groups(
     workers: int,
     times: dict[str, float],
     buffered: BufferedWriter | None = None,
+    observations: ObservationPlan | None = None,
 ) -> Generator[tuple[str, xr.Dataset]]:
     output = config.output
     balanced = config.execution.ensemble != "single"
     members = cycles[-1].request.members
     needed = road_fields(output)
+    simulated = needed
+    if observations is not None and observations.donors is not None:
+        simulated |= {"pavement_temperature"}
     names = output.export_variables
     need_weather = (
         names is None
@@ -474,7 +486,10 @@ def _groups(
     if config.execution.analysis is not None:
         assert restart is not None
         # Fork each deterministic draw to all native members only for this block.
-        states = [np.repeat(restart[region], len(members), axis=1)]
+        initial = restart[region]
+        if observations is not None:
+            initial = observations.fork(start, initial)
+        states = [np.repeat(initial, len(members), axis=1)]
     else:
         states = [
             None if restart is None else restart[region, j]
@@ -524,7 +539,7 @@ def _groups(
                     cells,
                     states[j],
                     output.interval_minutes,
-                    needed if c is cycles[-1] else frozenset(),
+                    simulated if c is cycles[-1] else frozenset(),
                 )
             else:
                 road, end_state = simulate(scenarios[j], states[j])
@@ -550,6 +565,11 @@ def _groups(
                 flags = quality(points, config.physics, forcing, cells)
                 times["quality"] += perf_counter() - mark
                 yield "quality", flags
+                if observations is not None:
+                    mark = perf_counter()
+                    diagnostics = observations.diagnostics(start, points, road)
+                    times["observations"] += perf_counter() - mark
+                    yield "observations", diagnostics
                 if need_weather:
                     mark = perf_counter()
                     met = weather_products(
@@ -593,6 +613,12 @@ def _disk_plan(
         size = cycle.bytes_per_cell() * len(np.unique(cycle.mapping))
         if cycle.inventory and size > resources.forcing_bytes_per_cycle:
             spill += size
+    steps = cycles[-1].request.hours * (60 // cfg.output.interval_minutes)
+    extra = 0
+    if cfg.observations is not None:
+        extra = count * (2 + 4 * (3 + len(DESIGN)))
+        if cfg.observations.mode != "measured":
+            extra += count * (9 + 5 * steps)
     required = state + spill + 1024**2
     if required > available:
         raise StorageError(
@@ -603,10 +629,11 @@ def _disk_plan(
         checkpoint_bytes=state,
         estimated_uncompressed_product_bytes=0
         if compute_only
-        else product_bytes(
+        else extra
+        + product_bytes(
             cfg.output,
             count,
-            cycles[-1].request.hours * (60 // cfg.output.interval_minutes),
+            steps,
             len(cycles[-1].request.members),
             len(DESIGN) if cfg.execution.ensemble != "single" else 1,
             len(cfg.execution.scenarios),
@@ -620,8 +647,16 @@ class Forecast:
     """Forecast entry point. A custom loader or model is optional."""
 
     def __init__(
-        self, config: Config, loader: Loader | None = None, model: Model | None = None
+        self,
+        config: Config,
+        loader: Loader | None = None,
+        model: Model | None = None,
+        *,
+        observations: RoadObservations | None = None,
     ):
+        if observations is not None and config.observations is None:
+            raise ValueError("Enable observations in the configuration first")
+        self.observations = observations
         validate_output(config.output)
         if model is not None and config.execution.ensemble != "single":
             raise ValueError("Custom models require execution.ensemble='single'")
@@ -656,6 +691,10 @@ class Forecast:
         epoch = _epoch(cfg, req) if balanced else None
         paths = len(req.members) * (len(DESIGN) if balanced else 1)
         pending = e.initialization in ("analysis", "restart") and e.epoch is None
+        output = planned_products(cfg.output, e.scenarios, req.members)
+        if cfg.observations is not None:
+            output["groups"].append("observations")
+            output["observations"] = cfg.observations.mode
         return dict(
             package_version=version("stradacast"),
             build_id=build_id(),
@@ -673,7 +712,7 @@ class Forecast:
             trajectory_hours_per_sample=paths
             * sum(c.hours for c in _cycles(req, cfg))
             * len(e.scenarios),
-            output=planned_products(cfg.output, e.scenarios, req.members),
+            output=output,
         )
 
     def prepare(self) -> Path:
@@ -778,6 +817,27 @@ class Forecast:
                 prior = _restart(cfg, key, request.cycle)
             yield points, cycles, key, prior
 
+    def _observation_plan(self, points, cycles, key, initial):
+        options = self.config.observations
+        if options is None:
+            return None
+        assert self.config.execution.analysis is not None
+        issue = cycles[-1].request.cycle
+        driver = self.driver(datetime.fromisoformat(key["physics"]["epoch"]))
+        plan = ObservationPlan.prepare(
+            options,
+            self.observations,
+            points,
+            issue,
+            driver,
+            initial,
+            self.config.execution.analysis,
+        )
+        if plan.metadata["initialized"]:
+            # An assisted fork is terminal, even for readers predating this option.
+            key["observation_update"] = plan.metadata["packet_sha256"]
+        return plan
+
     def _resource_report(self, resources: Resources) -> dict:
         return dict(
             **asdict(resources),
@@ -797,14 +857,16 @@ class Forecast:
             points,
             cycles,
             key,
-            _,
+            initial,
         ):
+            observations = self._observation_plan(points, cycles, key, initial)
             resources = Resources.plan(
                 self.config,
                 [c.request for c in cycles],
                 len(points),
                 int(points.memory_usage(deep=True).sum()),
                 native=type(self.model) is ColumnModel,
+                observation_bytes=observations.resident_bytes if observations else 0,
             )
             return dict(
                 resources=self._resource_report(resources),
@@ -813,6 +875,7 @@ class Forecast:
                 messages=[len(c.inventory) for c in cycles],
                 native_selection=[c.selection() for c in cycles],
                 contract=key,
+                **({"observations": observations.metadata} if observations else {}),
                 plan={
                     **self.plan(model, init_time),
                     "epoch": key["physics"].get("epoch"),
@@ -877,6 +940,8 @@ class Forecast:
         identifier = new_id()
         LOG.info("validating model=%s cycle=%s", r.model, r.cycle.isoformat())
         with self._validated(r, weather) as (points, cycles, key, restart):
+            observations = self._observation_plan(points, cycles, key, restart)
+            info = {"observations": observations.metadata} if observations else {}
             balanced = cfg.execution.ensemble != "single"
             if balanced:
                 execution = cfg.execution.model_copy(
@@ -908,6 +973,7 @@ class Forecast:
                 int(points.memory_usage(deep=True).sum()),
                 compute_only=compute_only,
                 native=type(self.model) is ColumnModel,
+                observation_bytes=observations.resident_bytes if observations else 0,
             )
             disk = _disk_plan(
                 cfg, cycles, resources, len(points), compute_only=compute_only
@@ -916,6 +982,7 @@ class Forecast:
                 downscaling=0.0,
                 simulation=0.0,
                 quality=0.0,
+                **({"observations": 0.0} if observations else {}),
                 road_products=0.0,
                 weather_products=0.0,
                 serialization=0.0,
@@ -993,6 +1060,7 @@ class Forecast:
                             final,
                             resources.compute_threads,
                             times,
+                            observations,
                         )
                         if stream is not None and final is not None:
                             mark = perf_counter()
@@ -1021,7 +1089,8 @@ class Forecast:
                         network_version=key["network"],
                         engine=key["engine"],
                         native_selection=[c.selection() for c in cycles],
-                        settings=cfg.model_dump(mode="json"),
+                        settings=cfg.model_dump(mode="json", exclude={"observations"}),
+                        **info,
                         inputs=hashes,
                         resources=self._resource_report(resources),
                         disk=disk,
@@ -1149,7 +1218,8 @@ class Forecast:
                         issue_time=None,
                         state_time=end.isoformat(),
                         restart_contract=key,
-                        config=cfg.model_dump(mode="json"),
+                        config=cfg.model_dump(mode="json", exclude={"observations"}),
+                        **info,
                         input_assets=hashes,
                         native_selection=[c.selection() for c in cycles],
                         states=STATES,

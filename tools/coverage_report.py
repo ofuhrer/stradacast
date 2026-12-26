@@ -25,6 +25,7 @@ science = {
     "melt.rs",
     "ensemble.py",
     "state.py",
+    "observations.py",
     "evaluation.py",
 }
 data = {}

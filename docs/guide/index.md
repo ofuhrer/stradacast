@@ -11,6 +11,7 @@ system
 release
 components
 history
+observations
 data
 materials
 science

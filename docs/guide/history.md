@@ -59,6 +59,8 @@ Point Forecast or the CLI at the same prepared geography and request an issue at
 
 The forecast writer can separately save all trajectory endpoints for restart within the same system. A full member restart has a different shape and compatibility policy. It cannot replace a deterministic analysis checkpoint. Use a new lineage when changing the road order, geometry, solver or physical design.
 
+For [optional road temperatures](observations.md), retain the previous hourly checkpoint as well. A physically updated forecast cannot be restarted.
+
 ## Python reference
 
 ```{autoclass} stradacast.AnalysisState

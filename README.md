@@ -2,7 +2,7 @@
 
 Experimental road weather forecasts for Switzerland and Liechtenstein. StradaCast runs a Rust pavement model for each ICON-CH1-EPS or ICON-CH2-EPS trajectory. The Python package prepares road geometry, reads one explicit forecast cycle, applies local exposure and elevation corrections and writes arrays for downstream applications.
 
-**Development version · experimental forecasts.** [Balanced v2](docs/guide/science.md) runs by default in the CLI and Python Forecast client. Each weather member drives 16 physical draws under untreated representative traffic. CH1 produces 176 road trajectories, CH2 produces 336 and control-only runs produce 16. Observations remain confined to separate offline verification.
+**Development version · experimental forecasts.** [Balanced v2](docs/guide/science.md) runs by default in the CLI and Python Forecast client. Each weather member drives 16 physical draws under untreated representative traffic. CH1 produces 176 road trajectories, CH2 produces 336 and control-only runs produce 16. The default needs no road observations. [Optional road temperatures](docs/guide/observations.md) can initialize measured roads or provide separate estimates at ungauged locations.
 
 The new ensemble varies bridge structure and surface water retention. Start a fresh history for v2. To keep a v1 history, set `ensemble = "balanced"` under `[execution]` and retain the original forecast clock. See [migration](docs/guide/development.md#compatibility).
 

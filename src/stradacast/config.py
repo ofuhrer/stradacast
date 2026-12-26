@@ -314,6 +314,7 @@ def _load(path: Path, chain: tuple[Path, ...]) -> dict[str, Any]:
     for group, fields in {
         "weather": ["path"],
         "execution": ["restart", "analysis"],
+        "observations": ["path", "previous_analysis"],
         "output": ["path"],
         "geography": ["network", "polygon"],
         "": ["cache"],
@@ -334,6 +335,21 @@ def _load(path: Path, chain: tuple[Path, ...]) -> dict[str, Any]:
     return _merge(base, data)
 
 
+class ObservationOptions(Settings):
+    """An explicit opt-in. Omit path only for a packet supplied to Forecast."""
+
+    mode: Literal["measured", "nearby", "both"]
+    previous_analysis: Path
+    path: Path | None = None
+    radius_km: float | None = Field(None, gt=0, le=500, strict=True)
+
+    @model_validator(mode="after")
+    def locality(self) -> Self:
+        if (self.mode != "measured") != (self.radius_km is not None):
+            raise ValueError("Supply radius_km only and always for nearby or both")
+        return self
+
+
 class Config(Settings):
     schema_version: Literal[1] = 1
     _check_schema = field_validator("schema_version", mode="before")(_schema_version)
@@ -341,6 +357,9 @@ class Config(Settings):
     geography: Geography = Geography()
     physics: Physics = Physics()
     execution: Execution = Execution()
+    observations: ObservationOptions | None = Field(
+        None, exclude_if=lambda v: v is None
+    )
     output: Output = Output()
     cache: Path = Path("static")
 
@@ -392,6 +411,10 @@ class Config(Settings):
             raise ValueError(
                 "Only Balanced analysis mode accepts and requires execution.analysis"
             )
+        if self.observations is not None and (
+            e.initialization != "analysis" or e.ensemble != "balanced-v2"
+        ):
+            raise ValueError("Observations require balanced-v2 analysis initialization")
         if (e.initialization == "restart") != (e.restart is not None):
             raise ValueError("Only restart mode requires a restart path")
         if (e.initialization == "spinup") != bool(e.history):

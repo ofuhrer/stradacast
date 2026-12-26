@@ -87,6 +87,8 @@ class AnalysisState:
             mask = points.supported.to_numpy(dtype=bool)
             cursor = 0
             for offset, state in blocks:
+                if "observation_update" in state.attrs:
+                    raise ValueError("Analysis history must be observation-free")
                 end = offset + len(state)
                 if (
                     offset < cursor

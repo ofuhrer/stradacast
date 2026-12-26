@@ -2,6 +2,8 @@
 
 Open the directory named in CURRENT once and pin that version. Read manifest.json for the cycle, model, member lists, configuration, variable schemas, provenance, restart contract and checksum index. Private local paths can appear in run manifests. Review them before sharing any outputs. Use the versioned network named by network_version, even if a newer network exists.
 
+See [optional road temperatures](observations.md) for the observation group, initialization heat, ungauged estimate and terminal restart rule.
+
 ## Spatial and temporal axes
 
 Use the zero-based sample coordinate to address the corresponding row of samples.parquet. Join to roads.parquet by road ID and use the source offset and along-line distance where geometry has been clipped. Store sample IDs with the network version. Distances, elevation and length weights are metres. GeoParquet geometry uses LV95 (EPSG:2056). Longitude and latitude use WGS84 degrees. Bearings and horizon azimuths start at north and increase clockwise. Sky view is a fraction. Inspect terrain and local incompleteness flags before interpreting shade.
