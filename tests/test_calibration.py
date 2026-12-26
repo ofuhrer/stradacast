@@ -75,6 +75,8 @@ def test_calibrated_series(tmp_path, system):
     selected = ["valley", "deck", "under"]
     ds = loaded.apply(result, net.parent, selected)
     assert ds.sizes["time"] == 2
+    assert ds.attrs["source_interval_minutes"] == 15
+    assert ds.attrs["interval_minutes"] == 60
     assert list(ds.sample_id.values) == selected
     assert ds.attrs["fit_sha256"] == params["fit_sha256"]
     raw = result.series(net, selected, ["pavement_temperature"]).pavement_temperature

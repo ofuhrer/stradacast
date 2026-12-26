@@ -133,6 +133,8 @@ class TemperatureCalibration(BaseModel):
                 {"units": unit},
             )
         out.attrs.update(
+            source_interval_minutes=data.attrs["interval_minutes"],
+            interval_minutes=60,
             calibration_sha256=sha256(self.model_dump_json().encode()).hexdigest(),
             fit_sha256=self.fit_sha256,
             calibration_cutoff=self.cutoff.isoformat(),

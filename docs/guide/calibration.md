@@ -71,7 +71,7 @@ hourly leads 1–24. Shorter runs return the available subset. Control runs,
 observation-assisted forecasts and summary-only products are ineligible.
 The returned xarray dataset contains `raw_mean`, `raw_spread`, `raw_subzero`
 and corresponding `calibrated_*` fields. Unsupported rows remain missing.
-The attributes retain the run identity, build, cutoff, training manifest digest
+The attributes record hourly output and the original sampling interval, the run identity, build, cutoff, training manifest digest
 and SHA-256 of the normalized calibration JSON.
 
 Fitting, QC and held-out scoring belong in a separate evaluation environment.
