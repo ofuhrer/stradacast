@@ -55,6 +55,31 @@ variables = ["surface_temperature", "state"]
 - Output intervals of 10, 15, 30 or 60 minutes do not change native information content. Default products are all members. Choose summaries or both to add statistics. Export subsets do not reduce the simulation population. Per-variable overrides replace the default statistic and quantile lists. Named event reductions combine continuous predicates on the same member and instant. See the Rhine example.
 - Execution uses available CPUs up to the configured thread limit. Set threads to 1 for serial work. The default 4096 MiB memory budget estimates resident data and reduces the configured spatial block size when necessary. The 512 MiB forcing budget is shared between cycles and capped at a third of the remaining budget. Larger selections spill to temporary arrays on the output volume. The budget is a planning estimate. Library allocations, temporary buffers and filesystem pages may increase process memory. Inspect resources in the manifest for effective settings. Tune spatial and temporal blocks to balance peak memory, file counts and viewport reads.
 
+### Per-road spacing
+
+For a complete selection, supply `geography.road_plan` as a Parquet file relative to the TOML and `geography.road_plan_sha256` as its lowercase SHA-256. Use exactly two columns in order, unique string `UUID` from the pinned road release and numeric `spacing` in metres greater than zero and at most 1000. Each line is sampled at the midpoint of every interval, including the final partial interval. Omit other selectors and scalar spacing. Preparation rejects changed bytes, missing links and ineligible IDs. Adjacent tunnels still inform portal detection.
+
+This layout orders supported locations first, then masked locations, each in latitude, longitude and sample ID order. When changing a plan, prepare a fresh network, rebuild all analysis history and regenerate forecasts and maps. The physical random stream depends on absolute row position.
+
+### Reduced CH2 forecasts
+
+Set `execution.ch2_sampling = "rotating-4-v1"` with Balanced v2, all weather members and unassisted analysis or cold initialization. Use the following summary settings. Omit member selection. CH1 and analysis keep all their physical draws.
+
+```toml
+[execution]
+ch2_sampling = "rotating-4-v1"
+
+[output]
+profile = "probabilistic"
+products = "summaries"
+checkpoint = false
+interval_minutes = 60
+statistics = ["mean"]
+quantiles = []
+```
+
+With the default `"full"` setting each CH2 weather member uses all 16 draws. Rotation selects two complementary pairs per member before the solver. The assignment stays fixed across space and time. The 84 equal-weight paths preserve equal weather weights. Physical frequencies vary from four to six uses per setting. This changes joint probabilities and requires independent validation.
+
 ## Spatial concurrency
 
 A spatial batch is the set of road samples computed and published together. StradaCast can divide that batch into sections and compute the same output group concurrently across sections. Each section retains all its ensemble members and times. An ordered writer assembles each chunk directly from those sections. This keeps the batch and chunk sizes fixed when the number of workers changes.

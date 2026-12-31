@@ -120,6 +120,8 @@ def _algorithm(selection: dict) -> str:
         selection.get(k)
         for k in ("bbox", "polygon_digest", "cantons", "municipalities")
     )
+    if selection.get("road_plan_sha256"):
+        return VERSION + "-road-plan-1"
     return VERSION + "-clip-2" if clipped else VERSION
 
 
@@ -155,7 +157,7 @@ def prepare(cfg: Geography, cache: Path) -> Path:
     """Build an immutable network and return its version directory."""
     roads, points = prepare_samples(cfg, cache)
     points, sources = exposure(points, cache, cfg.exposure)
-    selection = cfg.model_dump(mode="json", exclude={"network", "polygon"})
+    selection = cfg.model_dump(mode="json", exclude={"network", "polygon", "road_plan"})
     if cfg.polygon:
         selection["polygon_digest"] = checksum(cfg.polygon)
     if not cfg.points:

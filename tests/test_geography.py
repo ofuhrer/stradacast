@@ -181,6 +181,35 @@ def test_portal_survives_road_filters(tmp_path, monkeypatch):
     assert list(selected.road_id) == ["approach"]
     assert list(p.sort_values("distance_m").portal) == [False, True]
 
+    import hashlib
+
+    import pandas as pd
+
+    file = tmp_path / "roads.parquet"
+
+    def planned(ids, steps):
+        pd.DataFrame(dict(UUID=ids, spacing=steps)).to_parquet(file, index=False)
+        return Geography(
+            road_plan=file,
+            road_plan_sha256=hashlib.sha256(file.read_bytes()).hexdigest(),
+        )
+
+    cfg = planned(["tube", "approach"], [200, 100])
+    _, points = geography.prepare_samples(cfg, tmp_path)
+    assert points.road_id.value_counts().to_dict() == {"approach": 2, "tube": 1}
+    assert list(points.supported) == [True, True, False]
+    _, points = geography.prepare_samples(planned(["approach"], [100]), tmp_path)
+    assert points.portal.sum() == 1
+    with pytest.raises(ValueError, match="checksum"):
+        geography.prepare_samples(cfg, tmp_path)
+    for ids, steps in [
+        (["missing"], [200]),
+        (["tube", "tube"], [100, 200]),
+        (["tube"], [0]),
+    ]:
+        with pytest.raises(ValueError, match="road plan"):
+            geography.prepare_samples(planned(ids, steps), tmp_path)
+
 
 @pytest.mark.parametrize("height", [3, 6])
 def test_clipped_closed_line(tmp_path, monkeypatch, height):

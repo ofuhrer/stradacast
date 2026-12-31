@@ -5,7 +5,7 @@ run a forecast and read the results with StradaCast alone. A road maintenance an
 be able to open a portable dataset in the viewer without installing a model. Continuous
 production and observation-based evaluation are optional clients of the scientific package.
 
-This design uses four independent repositories. The baseline is the 2.2.0 source release.
+This design uses four independent repositories. The baseline is the 2.3.0 source release.
 Forecasts are experimental. The examples establish software behaviour, not operational skill.
 
 ## Dependencies and ownership
@@ -139,4 +139,4 @@ compatibility decisions. For a contract change, update producer and reader tests
 retain a small redistributable fixture and describe migration before retiring an old
 reader. Exercise standalone preparation, checkpoint replay, local file viewing and
 feed refresh independently. Operational scheduling and private evaluation are
-outside the 2.2 core release.
+outside the 2.3 core release.

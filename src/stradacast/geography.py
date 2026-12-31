@@ -1,6 +1,7 @@
 """Sample roads by true along-line distance in LV95. Preserve source Z for decks."""
 
 import hashlib
+import io
 import json
 import tempfile
 from pathlib import Path
@@ -121,9 +122,38 @@ def _partition(root: Path, item: dict, bounds) -> gp.GeoDataFrame:
     return gp.read_parquet(path, bbox=bounds)
 
 
+def road_plan(cfg: Geography) -> pd.Series | None:
+    """Read and authenticate the exact ID-to-spacing table before selecting roads."""
+    if cfg.road_plan is None:
+        return None
+    payload = cfg.road_plan.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != cfg.road_plan_sha256:
+        raise ValueError("Road plan checksum mismatch")
+    frame = pd.read_parquet(io.BytesIO(payload))
+    if (
+        list(frame.columns) != ["UUID", "spacing"]
+        or frame.empty
+        or not pd.api.types.is_string_dtype(frame.UUID)
+        or frame.UUID.isna().any()
+        or not frame.UUID.is_unique
+        or frame.UUID.str.strip().eq("").any()
+        or not (
+            pd.api.types.is_integer_dtype(frame.spacing)
+            or pd.api.types.is_float_dtype(frame.spacing)
+        )
+        or frame.spacing.isna().any()
+        or not frame.spacing.between(0, 1000, inclusive="right").all()
+    ):
+        raise ValueError(
+            "Expected a nonempty road plan with unique UUID and spacing in (0, 1000] metres"
+        )
+    return frame.set_index("UUID").spacing
+
+
 def _selection_with_tunnels(
     cfg: Geography, cache: Path
 ) -> tuple[gp.GeoDataFrame, np.ndarray]:
+    plan = road_plan(cfg)
     area = _selection(cfg, cache)
     if area is not None and area.is_empty:
         raise ValueError("Empty selection")
@@ -149,7 +179,17 @@ def _selection_with_tunnels(
         keep &= frame.OBJEKTART.isin(cfg.categories)
     if cfg.road_ids:
         keep &= frame.UUID.isin(cfg.road_ids)
+    if plan is not None:
+        keep &= frame.UUID.isin(plan.index)
     frame = frame.loc[keep].copy()
+    if plan is not None:
+        if (
+            len(frame) != len(plan)
+            or not frame.UUID.is_unique
+            or not (frame.length > 1.0e-6).all()
+        ):
+            raise ValueError("Missing, duplicate or ineligible UUID in road plan")
+        frame["spacing_m"] = frame.UUID.map(plan).astype(float)
     frame["structure"] = frame.KUNSTBAUTE.map(STRUCTURES).fillna("open")
     frame = frame.rename(columns={"UUID": "road_id", "OBJEKTART": "category"})
     frame["offset_m"] = 0.0
@@ -183,19 +223,27 @@ def select_roads(cfg: Geography, cache: Path) -> gp.GeoDataFrame:
 
 
 def sample(
-    roads: gp.GeoDataFrame, spacing: float = 100.0, *, tunnels: np.ndarray | None = None
+    roads: gp.GeoDataFrame,
+    spacing: float | np.ndarray = 100.0,
+    *,
+    tunnels: np.ndarray | None = None,
 ) -> gp.GeoDataFrame:
     """Input features must already be split at changes in structure and have Z."""
-    if spacing <= 0 or roads.crs is None or roads.crs.to_epsg() != LV95:
+    steps = np.broadcast_to(np.asarray(spacing, dtype=float), (len(roads),))
+    if (
+        not np.all(np.isfinite(steps) & (steps > 0))
+        or roads.crs is None
+        or roads.crs.to_epsg() != LV95
+    ):
         raise ValueError("Require LV95 and positive spacing")
     lengths = roads.length.to_numpy()
     if not np.all(lengths > 0):
         raise ValueError("Zero length road")
-    n = np.ceil(lengths / spacing).astype(int)
+    n = np.ceil(lengths / steps).astype(int)
     owner = np.repeat(np.arange(len(roads)), n)
     position = np.arange(len(owner)) - np.repeat(np.cumsum(n) - n, n)
-    left = position * spacing
-    right = np.minimum(left + spacing, lengths[owner])
+    left = position * steps[owner]
+    right = np.minimum(left + steps[owner], lengths[owner])
     rows = roads.iloc[owner]
     lines = rows[
         "source_geometry" if "source_geometry" in rows else "geometry"
@@ -265,7 +313,10 @@ def prepare_samples(
         roads = gp.GeoDataFrame({"geometry": []}, crs=LV95)
     else:
         roads, tunnels = _selection_with_tunnels(cfg, cache)
-        points = sample(roads, cfg.spacing_m, tunnels=tunnels)
+        if cfg.road_plan is None:
+            points = sample(roads, cfg.spacing_m, tunnels=tunnels)
+        else:
+            points = sample(roads, roads.spacing_m.to_numpy(), tunnels=tunnels)
         if "source_geometry" in roads:
             roads = roads.drop(columns="source_geometry")
     if cfg.elevation:
@@ -278,8 +329,15 @@ def prepare_samples(
     points["lon"], points["lat"] = TO_WGS.transform(
         points.geometry.x.to_numpy(), points.geometry.y.to_numpy()
     )
+    keys = ["lat", "lon", "sample_id"]
+    if cfg.road_plan is not None:
+        # History advances contiguous supported spans. Avoid fragmenting each
+        # batch at every tunnel, while keeping the original order for old plans.
+        keys.insert(0, "supported")
     return gp.GeoDataFrame(roads), gp.GeoDataFrame(
-        points.sort_values(["lat", "lon", "sample_id"]).reset_index(drop=True)
+        points.sort_values(
+            keys, ascending=[key != "supported" for key in keys]
+        ).reset_index(drop=True)
     )
 
 

@@ -38,9 +38,9 @@ From the repository root run `uv run --locked python -m verification.report .wor
 
 **2.2 migration.** An omitted ensemble now selects `balanced-v2` with adaptive snow. Preserve the original plan and output directory. For a v1 replay set `ensemble = "balanced"` explicitly under `[execution]` and match the original `adaptive_snow` flag (false for 2.0.0). Existing networks and result arrays remain usable. Analysis schema 1 distinguishes `column-3/balanced-2` from `column-3/balanced-1` through the design and geometry digest. The forecast contract also records the forecast clock. Use a new analysis and restart lineage for each design. To roll back, restore the v1 plan and its matching checkpoints.
 
-The [2.2 release](release.md) uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
+The [2.3 release](release.md) uses the contracts below. Earlier development snapshots shared the name 0.1.0.dev0. Identify the preview by source revision as well as package version. The reference preview is 65c7c57.
 
-| Component | Version 2.2 | Migration from older snapshots |
+| Component | Version 2.3 | Migration from older snapshots |
 |---|---|---|
 | Configuration | Integer schema_version 1, also the default | Check included plans separately. To request the former complete output set, choose profile = "full" in the output table. To retain downloaded GRIB files set cache = true in the weather table. |
 | Prepared network | Schema 1, algorithm lv95-rays-3-portals-2 with suffix -clip-2 for area selections | Run prepare in a fresh directory to rebuild exposure on the aligned LV95 pixel grid. Keep the original geometry with the original forecasts. |
@@ -60,9 +60,14 @@ With two isolated installations, run `python tools/check_balanced.py /path/to/1.
 
 ### Public interface changes
 
-During early development, public APIs and configuration may change without a
-deprecation period. Coordinate changes across the core, workflow, viewer and
-evaluation tools. Record the change and migration or regeneration instructions in
-the changelog. Version data formats independently and reject incompatible inputs
-explicitly. Existing release tags remain reproducible. Revisit the deprecation
-policy when the maintainer announces external adoption.
+Personal deployments can follow main. While no forecasters or external consumers
+depend on a stable interface, small tested changes can land immediately, including
+breaking changes. Remove obsolete paths in the same change without a deprecation
+period. Update clients, pins, tests and examples across the core, workflow, viewer
+and verification tools together. Test all three clients against the candidate,
+then update both Python lockfiles to the same tagged core commit and refresh
+the viewer fixtures at each release. Preserve archived campaign pins.
+Record migration or regeneration instructions in
+the changelog. Version changed formats and reject incompatible inputs explicitly.
+Keep tags and research evidence reproducible. Revisit these expectations when
+someone outside the maintainer's own deployment needs a stable interface.

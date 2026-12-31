@@ -1,17 +1,27 @@
 # Software contract and migration
 
-This page describes the tagged 2.2 interface. Development on main follows the [early development policy](development.md#public-interface-changes). Road temperature, road state, hazard probabilities and treatment responses remain experimental. No independent evaluation supports safety decisions. Keep evaluation outcomes separate from forecast inputs.
+This page describes the tagged 2.3 interface. Development on main follows the [main branch policy](development.md#public-interface-changes). Road temperature, road state, hazard probabilities and treatment responses remain experimental. No independent evaluation supports safety decisions. Keep evaluation outcomes separate from forecast inputs.
 
 ## Supported surface
 
-| Area | Commitment for 2.x |
+| Area | Interface in 2.3.0 |
 |---|---|
 | Python | Import Forecast, Result, AnalysisState, Balanced, BalancedV2, TemperatureCalibration, RoadDriver, StorageError and __version__ from stradacast. Use Forecast.from_config, prepare, download, validate, run and benchmark_compute. Result accepts a concrete run directory as a pathlib.Path. It exposes path, metadata, latest, verify, open, series and window. Use the documented driver methods and [analysis checkpoints](history.md). Existing stradacast.storage imports remain available. |
 | Command line | Use the [documented subcommands and overrides](usage.md). Parse standard output as JSON for successful subcommands. Errors use a nonzero exit status and structured diagnostics. Help and version are plain text. |
 | Configuration | Use schema_version = 1. Relative paths resolve from the file declaring each setting. Preserve included files when moving a plan. |
 | Files | Use versioned manifests, the [output dictionary](data.md) and the [compatibility matrix](development.md#compatibility). Ignore additional unrecognized metadata fields. Unsupported schema versions are rejected. |
 
-Internal modules, the Rust ABI, research interfaces under stradacast.experimental, verification scripts, benchmark timings and byte-for-byte floating point identity across platforms are outside the stability commitment. Configuration defaults and scientific behaviour can evolve with documented changes. Pin the exact release, network, weather inventory, settings and checkpoint for reproducibility. Applications that require a fixed interface should use the corresponding release tag.
+Internal modules, the Rust ABI, research interfaces under stradacast.experimental, verification scripts, benchmark timings and byte-for-byte floating point identity across platforms are outside the documented interface. Configuration defaults and scientific behaviour can evolve with documented changes. Pin the exact release, network, weather inventory, settings and checkpoint for reproducibility. Applications that require a fixed interface should use the corresponding release tag.
+
+## Upgrade from 2.2
+
+Rebuild the package and use a fresh workflow root. The default ensemble layout
+is unchanged. To adopt [per-road spacing](usage.md#per-road-spacing), prepare
+the network again and regenerate the analysis and forecast products from the
+original weather. For [rotating CH2](usage.md#reduced-ch2-forecasts), update
+readers for [provenance schema 2](data.md#rotating-forecast-provenance) and
+regenerate the viewer feed from the new native summaries. Preserve the old
+software, inputs and state for historical replays.
 
 ## Upgrade from 2.0
 

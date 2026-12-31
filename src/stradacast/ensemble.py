@@ -20,6 +20,7 @@ from .exposure import AZIMUTHS
 from .grib import GRID, INSTANT, INTERVAL
 from .physics import STATE, ColumnModel, _ColumnBatch
 from .products import classify
+from .sampling import ROTATION, WEATHER_IDS
 
 HOUR = timedelta(hours=1)
 _PREFETCH_VALUES = 32768
@@ -293,7 +294,17 @@ class _Driver:
         raise NotImplementedError
 
     def _trajectories(
-        self, native, points, cells, start, history, minutes, initial, keep=None
+        self,
+        native,
+        points,
+        cells,
+        start,
+        history,
+        minutes,
+        initial,
+        keep=None,
+        *,
+        rotate=False,
     ):
         # Release one worker from a large pool to prepare the next draw while
         # the GIL is released by the solver. At most two packed draws are live.
@@ -307,12 +318,24 @@ class _Driver:
         workers = _core.Workers(threads)
         inputs = self._inputs(native, points, cells, start, history)
         batches = (
-            _ColumnBatch(model, weather, local, minutes, threads)
-            for model, local, weather in inputs
+            _ColumnBatch(
+                model,
+                weather.isel(member=list(ROTATION[i])) if rotate else weather,
+                local,
+                minutes,
+                threads,
+            )
+            for i, (model, local, weather) in enumerate(inputs)
         )
         ready = _prefetch(batches) if overlap else batches
         for i, (label, batch) in enumerate(zip(self.draws, ready, strict=True)):
             state = None if initial is None else initial[:, i]
+            if rotate and state is not None:
+                # Each sparse path inherits the corresponding deterministic
+                # analysis draw. No full Cartesian forecast state is allocated.
+                state = np.broadcast_to(
+                    state[:, None, :], (len(points), len(ROTATION[i]), len(STATE))
+                )
             ds, end = batch.run(
                 self.scenario,
                 state,
@@ -562,13 +585,22 @@ class Balanced(_Driver):
     def _model(draw):
         return _column(*draw[:2])
 
-    def _batch(self, native, points, cells, state, minutes, fields):
+    def _batch(self, native, points, cells, state, minutes, fields, *, rotate=False):
         """Continue one state per physical × weather path, including across spin-up."""
         start = _hour(datetime.fromisoformat(native.attrs["cycle"]))
         members = native.sizes["member"]
-        count = len(self.draws) * members
+        if rotate and (
+            type(self) is not BalancedV2
+            or self.draws != tuple(DESIGN)
+            or not np.array_equal(native.member.values, np.arange(21))
+        ):
+            raise ValueError(
+                "Rotating draws require the complete ordered Balanced v2 CH2 ensemble"
+            )
+        count = len(WEATHER_IDS) if rotate else len(self.draws) * members
+        state_count = len(self.draws) if rotate else count
         if state is not None and (
-            state.shape != (len(points), count, len(STATE))
+            state.shape != (len(points), state_count, len(STATE))
             or np.any(state[..., 8] != 0)
         ):
             raise ValueError("Invalid untreated Balanced state")
@@ -586,17 +618,29 @@ class Balanced(_Driver):
         buffers = {}
         result = xr.Dataset()
         final = np.empty((len(points), count, len(STATE)))
-        initial = (
-            None
-            if state is None
-            else state.reshape(len(points), len(self.draws), members, len(STATE))
-        )
+        initial = state
+        if state is not None and not rotate:
+            initial = state.reshape(len(points), len(self.draws), members, len(STATE))
+        offset = 0
         for i, (_, road, end) in enumerate(
             self._trajectories(
-                native, points, cells, start, False, minutes, initial, keep
+                native,
+                points,
+                cells,
+                start,
+                False,
+                minutes,
+                initial,
+                keep,
+                rotate=rotate,
             )
         ):
-            final[:, i * members : (i + 1) * members] = end
+            if rotate and not np.array_equal(road.member.values, ROTATION[i]):
+                raise ValueError("Rotating forecast changed weather identity")
+            stop = offset + road.sizes["member"]
+            block = slice(offset, stop)
+            offset = stop
+            final[:, block] = end
             if i == 0:
                 result = xr.Dataset(
                     coords={
@@ -616,11 +660,9 @@ class Balanced(_Driver):
                         )
                         buffers[name] = buf
                         result[name] = (("sample", "member", "time"), buf)
-            capacities[:, i * members : (i + 1) * members] = (
-                road.retention_capacity.values[:, None]
-            )
+            capacities[:, block] = road.retention_capacity.values[:, None]
             for name, buf in buffers.items():
-                buf[:, i * members : (i + 1) * members] = road[name].values
+                buf[:, block] = road[name].values
         result.attrs.update(
             model_version=self.design, epoch=_hour(self.epoch).isoformat()
         )

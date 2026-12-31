@@ -29,8 +29,10 @@ from zarr.core.buffer import Buffer
 from zarr.storage import LocalStore
 
 from .config import Output, utc
+from .ensemble import DESIGN
 from .exposure import network_manifest
 from .ogd import checksum
+from .sampling import WEATHER_IDS, sampling_metadata
 
 VERSIONS = {
     "forecast": 1,
@@ -100,16 +102,40 @@ class Result:
                 "Incomplete forecast. Open a completed run or rerun the forecast."
             )
         require_versions(data, "forecast", "schema", "classification")
-        if "provenance" in data:
-            p = data["provenance"]
+        if "provenance" in data or (
+            data.get("model") == "ch2"
+            and data.get("config", {}).get("execution", {}).get("ch2_sampling")
+            == "rotating-4-v1"
+        ):
             try:
+                p = data["provenance"]
+                execution = data["config"]["execution"]
+                rotate = (
+                    data["model"] == "ch2"
+                    and execution.get("ch2_sampling") == "rotating-4-v1"
+                )
+                if rotate and (
+                    any(p[k] != v for k, v in sampling_metadata().items())
+                    or data["expected_members"] != list(range(21))
+                    or data["physical_draws"] != list(DESIGN)
+                    or execution["ensemble"] != "balanced-v2"
+                    or data["config"]["output"]["products"] != "summaries"
+                    or p["weighting"] != "equal"
+                ):
+                    raise ValueError("Invalid rotating forecast")
                 if (
-                    p["schema"] != 1
+                    p["schema"] != (2 if rotate else 1)
+                    or data["restart_contract"]["physics"].get("sampling")
+                    != (execution["ch2_sampling"] if rotate else None)
                     or p["engine"] != data["restart_contract"]["engine"]
                     or not re.fullmatch("[0-9a-f]{64}", p["build_id"])
                     or p["physical_count"] != (len(data["physical_draws"]) or 1)
                     or p["weather_count"] != len(data["expected_members"])
-                    or p["physical_count"] * p["weather_count"]
+                    or (
+                        len(WEATHER_IDS)
+                        if rotate
+                        else p["physical_count"] * p["weather_count"]
+                    )
                     != data["road_trajectories"]
                     or p["epoch"] != data["restart_contract"]["physics"].get("epoch")
                     or p["initialization"] != data["initialization"]["method"]

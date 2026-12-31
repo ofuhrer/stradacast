@@ -56,6 +56,7 @@ from .products import (
     weather_products,
 )
 from .resources import Resources
+from .sampling import WEATHER_IDS, rotating, sampling_metadata
 from .state import AnalysisState
 from .storage import (
     BufferedWriter,
@@ -215,6 +216,8 @@ def _compatibility(cfg: Config, last: Cycle, network: str, model: Model) -> dict
     if balanced:
         epoch = _epoch(cfg, last.request)
         physics.update(epoch=epoch.isoformat(), physical=list(DESIGN))
+        if rotating(cfg.execution, last.request):
+            physics["sampling"] = cfg.execution.ch2_sampling
         engine = _driver(cfg, epoch).design
     return dict(
         version=1,
@@ -420,6 +423,7 @@ def _groups(
     output = config.output
     balanced = config.execution.ensemble != "single"
     members = cycles[-1].request.members
+    rotate = rotating(config.execution, cycles[-1].request)
     needed = road_fields(output)
     simulated = needed
     if observations is not None and observations.donors is not None:
@@ -462,7 +466,9 @@ def _groups(
             if balanced and weather is not None:
                 # Align each road path with its own unperturbed meteorological member.
                 weather = weather.isel(
-                    member=np.tile(members, len(DESIGN))
+                    member=list(WEATHER_IDS)
+                    if rotate
+                    else np.tile(members, len(DESIGN))
                 ).assign_coords(member=road.member)
             fields = (
                 diagnosis
@@ -489,7 +495,7 @@ def _groups(
         initial = restart[region]
         if observations is not None:
             initial = observations.fork(start, initial)
-        states = [np.repeat(initial, len(members), axis=1)]
+        states = [initial if rotate else np.repeat(initial, len(members), axis=1)]
     else:
         states = [
             None if restart is None else restart[region, j]
@@ -540,6 +546,7 @@ def _groups(
                     states[j],
                     output.interval_minutes,
                     simulated if c is cycles[-1] else frozenset(),
+                    rotate=rotate,
                 )
             else:
                 road, end_state = simulate(scenarios[j], states[j])
@@ -547,7 +554,7 @@ def _groups(
                 states[index] = end_state
             if not np.array_equal(
                 road.member.values,
-                np.arange(len(DESIGN) * len(members))
+                np.arange(len(WEATHER_IDS) if rotate else len(DESIGN) * len(members))
                 if balanced
                 else c.request.members,
             ) or not np.array_equal(road["sample"].values, points.sample_id):
@@ -689,7 +696,12 @@ class Forecast:
         e = cfg.execution
         balanced = e.ensemble != "single"
         epoch = _epoch(cfg, req) if balanced else None
-        paths = len(req.members) * (len(DESIGN) if balanced else 1)
+        rotate = rotating(e, req)
+        paths = (
+            len(WEATHER_IDS)
+            if rotate
+            else len(req.members) * (len(DESIGN) if balanced else 1)
+        )
         pending = e.initialization in ("analysis", "restart") and e.epoch is None
         output = planned_products(cfg.output, e.scenarios, req.members)
         if cfg.observations is not None:
@@ -709,6 +721,7 @@ class Forecast:
             weather_members=list(req.members),
             physical_draws=list(DESIGN) if balanced else [],
             road_trajectories=paths,
+            **(sampling_metadata() if rotate else {}),
             trajectory_hours_per_sample=paths
             * sum(c.hours for c in _cycles(req, cfg))
             * len(e.scenarios),
@@ -738,7 +751,7 @@ class Forecast:
         network = current(cfg.geography.network)
         info = network_manifest(network)
         selection = cfg.geography.model_dump(
-            mode="json", exclude={"network", "polygon"}
+            mode="json", exclude={"network", "polygon", "road_plan"}
         )
         if cfg.geography.polygon:
             selection["polygon_digest"] = checksum(cfg.geography.polygon)
@@ -943,6 +956,7 @@ class Forecast:
             observations = self._observation_plan(points, cycles, key, restart)
             info = {"observations": observations.metadata} if observations else {}
             balanced = cfg.execution.ensemble != "single"
+            rotate = rotating(cfg.execution, r)
             if balanced:
                 execution = cfg.execution.model_copy(
                     update={"epoch": datetime.fromisoformat(key["physics"]["epoch"])}
@@ -992,7 +1006,9 @@ class Forecast:
             shape = (
                 len(points),
                 len(cfg.execution.scenarios),
-                len(r.members) * (len(DESIGN) if balanced else 1),
+                len(WEATHER_IDS)
+                if rotate
+                else len(r.members) * (len(DESIGN) if balanced else 1),
                 len(STATE),
             )
             root.mkdir(parents=True, exist_ok=True)
@@ -1125,7 +1141,8 @@ class Forecast:
                         disk=disk,
                         revision=_source(),
                         provenance=dict(
-                            schema=1,
+                            schema=2 if rotate else 1,
+                            **(sampling_metadata() if rotate else {}),
                             build_id=build_id(),
                             input_kind="labelled" if weather is not None else "grib",
                             engine=key["engine"],
@@ -1184,7 +1201,9 @@ class Forecast:
                             if isinstance(restart, np.memmap) and restart.filename
                             else None,
                         ),
-                        raw_ensemble_policy="equal physical × weather weights, no calibration"
+                        raw_ensemble_policy="equal weights over 84 rotating paths, no calibration"
+                        if rotate
+                        else "equal physical × weather weights, no calibration"
                         if balanced
                         else "equal weights, control included once, no calibration"
                         if not r.control
@@ -1205,8 +1224,7 @@ class Forecast:
                         if r.control
                         else "raw_ensemble",
                         physical_draws=list(DESIGN) if balanced else [],
-                        road_trajectories=len(r.members)
-                        * (len(DESIGN) if balanced else 1),
+                        road_trajectories=shape[2],
                         expected_members=list(r.members),
                         exported_members=[]
                         if cfg.output.products == "summaries"

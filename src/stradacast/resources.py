@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from .config import Config
 from .ensemble import DESIGN
 from .grib import Request
+from .sampling import rotating
 
 MIB = 1024**2
 
@@ -53,7 +54,8 @@ class Resources:
         if execution.overlap_writes and not compute_only and native and threads >= 4:
             compression = min(32, max(1, threads // 8))
         members = len(requests[-1].members)
-        draws = len(DESIGN) if execution.ensemble != "single" else 1
+        analysis_draws = len(DESIGN) if execution.ensemble != "single" else 1
+        draws = 4 if rotating(execution, requests[-1]) else analysis_draws
         hours = max(r.hours for r in requests)
         steps = hours * (60 // output.interval_minutes)
         # Fixed allowance includes loaded libraries, GRIB handles, grid indices,
@@ -62,7 +64,7 @@ class Resources:
         skip_state = compute_only or not output.checkpoint
         resident_state = 0 if execution.restart is None else state_bytes
         if execution.analysis is not None:
-            resident_state = 8 * 11 * draws
+            resident_state = 8 * 11 * analysis_draws
         fixed = (
             256 * MIB + network_bytes + samples * (8 * len(requests) + resident_state)
         )

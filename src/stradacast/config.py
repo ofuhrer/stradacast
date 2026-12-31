@@ -52,12 +52,32 @@ class Geography(Settings):
     municipalities: tuple[int, ...] = ()
     categories: tuple[str, ...] = ()
     road_ids: tuple[str, ...] = ()
+    road_plan: Path | None = Field(None, exclude_if=lambda v: v is None)
+    road_plan_sha256: str | None = Field(
+        None, pattern="^[a-f0-9]{64}$", exclude_if=lambda v: v is None
+    )
     elevation: tuple[float, float] | None = None
     spacing_m: float = Field(100, gt=0, le=1000)
     exposure: Literal["terrain", "surface", "open"] = "surface"
 
     @model_validator(mode="after")
     def validate_selection(self) -> Self:
+        if (self.road_plan is None) != (self.road_plan_sha256 is None):
+            raise ValueError("Supply road_plan and road_plan_sha256 together")
+        if self.road_plan is not None and (
+            self.points
+            or self.bbox
+            or self.polygon
+            or self.cantons
+            or self.municipalities
+            or self.categories
+            or self.road_ids
+            or self.elevation
+            or self.spacing_m != 100
+        ):
+            raise ValueError(
+                "The road plan supplies the complete selection and spacing"
+            )
         if self.bbox:
             w, s, e, n = self.bbox
             if not (-180 <= w < e <= 180 and -90 <= s < n <= 90):
@@ -145,6 +165,9 @@ class Physics(Settings):
 
 class Execution(Settings):
     control: bool = False
+    ch2_sampling: Literal["full", "rotating-4-v1"] = Field(
+        "full", exclude_if=lambda v: v == "full"
+    )
     hours: int | None = Field(default=None, ge=1, le=120, strict=True)
     ensemble: Literal["balanced-v2", "balanced", "single"] = "balanced-v2"
     adaptive_snow: bool = Field(
@@ -316,7 +339,7 @@ def _load(path: Path, chain: tuple[Path, ...]) -> dict[str, Any]:
         "execution": ["restart", "analysis"],
         "observations": ["path", "previous_analysis"],
         "output": ["path"],
-        "geography": ["network", "polygon"],
+        "geography": ["network", "polygon", "road_plan"],
         "": ["cache"],
     }.items():
         section = data.get(group, {}) if group else data
@@ -461,6 +484,21 @@ class Config(Settings):
             self.execution.control,
             self.physics.mode == "advanced",
         )
+        if name == "ch2" and self.execution.ch2_sampling == "rotating-4-v1":
+            e, o = self.execution, self.output
+            if (
+                e.control
+                or e.ensemble != "balanced-v2"
+                or e.initialization not in ("analysis", "cold")
+                or self.observations is not None
+                or o.checkpoint
+                or o.products != "summaries"
+                or o.members
+            ):
+                raise ValueError(
+                    "CH2 rotating-4-v1 requires all weather members, Balanced v2, "
+                    "unassisted analysis or cold initialization, summaries only and checkpoint=false"
+                )
         if self.output.members and not set(self.output.members).issubset(req.members):
             raise ValueError("Requested export member not in execution")
         previous = None

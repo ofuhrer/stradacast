@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.0 · Per-road spacing and rotating CH2 forecasts
+
+- Select roads and spacing with a SHA-256 pinned Parquet plan. A new plan changes row order and requires a fresh network and analysis history.
+- Optionally run four complementary physical draws per CH2 member. Forecast provenance schema 2 records the 84 paths. Use the matching viewer to regenerate exports. For individual member output or distribution scoring, rerun with full sampling. The default Cartesian layout retains provenance schema 1.
+
 ## 2.2.0 · Balanced v2 and optional temperature calibration
 
 - Apply a frozen [temperature calibration](docs/guide/calibration.md) to a verified full unassisted forecast with `TemperatureCalibration.apply`. Fit schema 1 binds the system, initialization, input kind, build and training cutoff. Raw forecasts and stored formats stay unchanged. The release includes no fitted parameters or independent skill claim.

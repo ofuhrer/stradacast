@@ -60,6 +60,10 @@ Each flag array in quality uses 0 for false and 1 for true. Read supported befor
 
 Preserve the run manifest, SHA256SUMS, matching network version and its network.json for audit. Use source_cell only with the exact grid identity in the run. Carry the recorded upstream attribution through to downstream views and preserve the source and version of any separately supplied geometry. Attribute the meteorological source to MeteoSwiss and the Swiss topographic products to the Federal Office of Topography swisstopo. Review each input provider's applicable terms for the intended redistribution. The project's software licence covers the source code.
 
+### Rotating forecast provenance
+
+For CH2 with `rotating-4-v1`, provenance schema 2 adds `sampling`, `draws_per_member` and `weather_by_draw`. For each of the 16 entries in `physical_draws`, the corresponding list contains the simulated weather IDs in ascending order. The sum of the list lengths is `road_trajectories` (84). Road and mixed events use these paths. Weather-only summaries use the 21 weather members. Always read the valid count for the particular field. Schema 1 retains the Cartesian layout. Readers missing schema 2 support must reject rotated forecasts. Recompute from the same analysis with full sampling to obtain the unsampled combinations.
+
 ## Choosing products
 
 Set `output.profile` in TOML. These are defaults. Explicit settings, including inherited settings in a composed file, take precedence.

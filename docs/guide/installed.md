@@ -1,13 +1,13 @@
 # Installed package walkthrough
 
-This walkthrough uses **2.2.0**. Balanced v2 is the reference with 16 equally weighted physical draws per weather member and adaptive snow integration. The example creates synthetic data and requires no network access after installation. It tests the software only. See [the scientific description](science.md) for assumptions and limits.
+This walkthrough uses **2.3.0**. Balanced v2 is the reference with 16 equally weighted physical draws per weather member and adaptive snow integration. The example creates synthetic data and requires no network access after installation. It tests the software only. See [the scientific description](science.md) for assumptions and limits.
 
 ## First run from an empty folder
 
 Use a virtual environment with CPython 3.12 and the wheel for your platform. A source archive also works with the Rust toolchain and a system linker. There is no need to install the workflow, viewer or observation software.
 
 ```sh
-python -m pip install /path/to/stradacast-2.2.0-*.whl
+python -m pip install /path/to/stradacast-2.3.0-*.whl
 stradacast --version
 stradacast demo valley
 ```
